@@ -396,3 +396,43 @@ completed over plus the legal balls of the last over. Five miscounted
 overs affected successful chases in 335994, 336015, 392198, 501255 and
 1136564. The historical tests pin both counts. Supplementary washouts
 award one point per side and add no NRR credits.
+
+## IPL batter versus bowler matchups
+
+From a checkout containing the matchup module, initialize [incremental Silver](INCREMENTAL.md)
+and run the following command from the project root.
+
+```powershell
+. .\setup-spark.ps1
+.\.venv\Scripts\python.exe -m cricsheet_lakehouse.matchups
+```
+
+The command prints the output folder under data/gold and a Kohli versus
+Bumrah example. Read directories containing manifest.json. Join batter_id
+and bowler_id separately to dim_person from the same snapshot.
+
+| Delta table | Key | Historical rows |
+| --- | --- | ---: |
+| ipl_matchup_innings | Year, match, innings, batter and bowler | 61,399 |
+| ipl_matchup_season | Year, batter and bowler | 52,009 |
+| ipl_matchup_career | Batter and bowler | 31,367 |
+
+Each pair appears if the bowler delivered to the striker, even if the only
+delivery was a wide. Runs come off the bat. Wides do not count as balls
+faced. No-balls count. Dots require zero team runs. Fours and sixes exclude
+non-boundary runs. Only bowler-credited dismissals of the striker count.
+Average is runs per such dismissal. Strike rate is runs per 100 balls.
+A zero denominator yields null. Super overs and void match 1473495 are
+excluded.
+
+Set MATCHUP_RUN to the printed directory and IPL_RUN to the full historical
+landing directory for the version-zero regression. The test checks six
+counts at all three levels against source JSON and compares Kohli versus
+Bumrah with [AdvanceCricket](https://advancecricket.com/player-battle/virat-kohli-vs-jasprit-bumrah/83755737-27633916).
+The through-2026 fixture has 159 runs, 108 balls, five dismissals,
+16 fours, six sixes and a strike rate of 147.22.
+
+```powershell
+$env:TEST_SPARK = '1'
+.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_matchups.py
+```
