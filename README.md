@@ -1,5 +1,9 @@
 ﻿# Cricsheet Lakehouse
 
+[![Offline tests](https://github.com/Kchmouli/cricsheet-lakehouse/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/Kchmouli/cricsheet-lakehouse/actions/workflows/tests.yml)
+[![Release](https://img.shields.io/github/v/release/Kchmouli/cricsheet-lakehouse)](https://github.com/Kchmouli/cricsheet-lakehouse/releases/latest)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue)](LICENSE)
+
 Independent community project for reproducible cricket analytics.
 The pipeline builds [16 Silver tables](SILVER.md) from a validated
 local snapshot. Landing uses only the Python 3.11+ standard library.

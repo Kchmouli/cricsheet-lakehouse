@@ -1,10 +1,14 @@
 [project]
 name = "cricsheet-lakehouse"
-version = "0.1.0.dev0"
+version = "0.1.0"
 requires-python = ">=3.11"
 dependencies = []
 license = "Apache-2.0"
 license-files = ["LICENSE"]
+
+[project.urls]
+Repository = "https://github.com/Kchmouli/cricsheet-lakehouse"
+Issues = "https://github.com/Kchmouli/cricsheet-lakehouse/issues"
 
 [project.scripts]
 cricsheet = "cricsheet_lakehouse.__main__:main"
