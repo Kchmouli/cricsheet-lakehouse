@@ -4,6 +4,37 @@ Independent community project for reproducible cricket analytics.
 The pipeline builds [16 Silver tables](SILVER.md) from a validated
 local snapshot. Landing uses only the Python 3.11+ standard library.
 
+## Architecture
+
+```mermaid
+flowchart TD
+    Feed["Cricsheet ZIP or local replay"] --> Landing["Landing: ZIP and manifest"]
+    Landing --> Bronze["Bronze: raw_matches in Delta"]
+    Registers["Cricsheet register CSVs"] --> Silver
+    Bronze --> Silver["Silver: 16 linked tables"]
+    Silver --> Accepted["Validated baseline"]
+    Accepted --> Snapshot["Committed snapshot"]
+    Landing -->|Recent archive| Batch["Validate revisions and replace changed matches"]
+    Batch --> Snapshot
+    Snapshot --> Player["Gold: IPL batting, bowling and fielding"]
+    Snapshot --> Team["Gold: team results and league points"]
+    Reports["Sourced washouts"] --> Team
+    Team --> Rates["Net run rate and standings"]
+    Snapshot -->|Pinned innings and deliveries| Rates
+```
+
+Start with a full archive and the [Silver build](SILVER.md). The
+[incremental loader](INCREMENTAL.md) pins the baseline, then publishes
+validated batches under a local commit version. Gold readers combine the
+baseline and the batches for one version. Rebuild Gold after a refresh.
+The standings calculation uses the version recorded in the team manifest.
+
+The standard library handles landing. The local transformation pipeline
+uses PySpark and Delta Lake. Downloaded archives and generated tables live
+under `data/` and stay outside Git.
+
+[Contributing](CONTRIBUTING.md) | [Historical checks](BRONZE_VALIDATION.md) | [IPL validation](IPL_VALIDATION.md)
+
 ## Run from the repository root
 
 ```powershell
@@ -70,17 +101,13 @@ Windows may log a missing winutils warning and a failed Delta checksum
 sidecar write. The local test verified the transaction log, restart, merge
 and payload hashes. This profile is for local development only.
 
-## Next milestones
-
-1. Validate format transitions. See [historical validation](BRONZE_VALIDATION.md).
-2. Implement incremental Silver refreshes and repeat [snapshot acceptance](SILVER.md#reproduce-from-the-project-root).
-3. Validate Gold statistics against the same snapshot in the reference project.
-
 ## Data source
 
 Match data provided by [Cricsheet](https://cricsheet.org/downloads/).
 See [Cricsheet licensing](https://cricsheet.org/licensing/) for the Open Data
-Commons Attribution License applicable to JSON. Preserve archive notices.
+Commons Attribution License applicable to JSON and register data.
+Preserve archive notices. The validation reports cite additional sources.
+
 Software license selection is pending.
 
 
