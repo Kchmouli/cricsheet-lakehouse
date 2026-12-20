@@ -3,12 +3,14 @@ name = "cricsheet-lakehouse"
 version = "0.1.0.dev0"
 requires-python = ">=3.11"
 dependencies = []
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 
 [project.scripts]
 cricsheet = "cricsheet_lakehouse.__main__:main"
 
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 [project.optional-dependencies]
 spark = ["pyspark==4.0.1", "delta-spark==4.0.0"]

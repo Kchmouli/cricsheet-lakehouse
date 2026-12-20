@@ -108,7 +108,11 @@ See [Cricsheet licensing](https://cricsheet.org/licensing/) for the Open Data
 Commons Attribution License applicable to JSON and register data.
 Preserve archive notices. The validation reports cite additional sources.
 
-Software license selection is pending.
+## Software license
+
+The original software in this repository is licensed under the
+[Apache License, Version 2.0](LICENSE). Cricsheet data, third-party
+reference materials and dependencies retain their respective licenses.
 
 
 
