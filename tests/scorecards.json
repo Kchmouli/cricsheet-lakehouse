@@ -1,0 +1,34 @@
+{
+  "335982": [
+    {
+      "team": "Kolkata Knight Riders", "score": [222,3,120],
+      "extras": {"byes":4,"legbyes":4,"wides":9},
+      "bat": {"SC Ganguly":[10,12,2,0],"BB McCullum":[158,73,10,13],"RT Ponting":[20,20,1,1],"DJ Hussey":[12,12,1,0],"Mohammad Hafeez":[5,3,1,0]},
+      "bowl": {"P Kumar":[24,38,0],"Z Khan":[24,38,1],"AA Noffke":[24,40,1],"JH Kallis":[24,48,1],"SB Joshi":[18,26,0],"CL White":[6,24,0]},
+      "fall": [["SC Ganguly",61],["RT Ponting",112],["DJ Hussey",172]]
+    },
+    {
+      "team": "Royal Challengers Bangalore", "score": [82,10,91],
+      "extras": {"legbyes":8,"wides":11},
+      "bat": {"R Dravid":[2,3,0,0],"W Jaffer":[6,16,0,0],"V Kohli":[1,5,0,0],"JH Kallis":[8,7,0,1],"CL White":[6,10,0,0],"MV Boucher":[7,9,1,0],"B Akhil":[0,2,0,0],"AA Noffke":[9,10,1,0],"P Kumar":[18,15,1,2],"Z Khan":[3,8,0,0],"SB Joshi":[3,6,0,0]},
+      "bowl": {"AB Dinda":[18,9,2],"I Sharma":[18,7,1],"AB Agarkar":[24,25,3],"SC Ganguly":[24,21,2],"LR Shukla":[7,12,1]},
+      "fall": [["R Dravid",4],["V Kohli",9],["JH Kallis",24],["W Jaffer",24],["MV Boucher",38],["B Akhil",38],["CL White",43],["AA Noffke",57],["Z Khan",70],["SB Joshi",82]]
+    }
+  ],
+  "1415755": [
+    {
+      "team": "India", "score": [176,7,120],
+      "extras": {"wides":6,"noballs":1},
+      "bat": {"RG Sharma":[9,5,2,0],"V Kohli":[76,59,6,2],"RR Pant":[0,2,0,0],"SA Yadav":[3,4,0,0],"AR Patel":[47,31,1,4],"S Dube":[27,16,3,1],"HH Pandya":[5,2,1,0],"RA Jadeja":[2,2,0,0]},
+      "bowl": {"M Jansen":[24,49,1],"KA Maharaj":[18,23,2],"K Rabada":[24,36,1],"AK Markram":[12,16,0],"A Nortje":[24,26,2],"T Shamsi":[18,26,0]},
+      "fall": [["RG Sharma",23],["RR Pant",23],["SA Yadav",34],["AR Patel",106],["V Kohli",163],["S Dube",174],["RA Jadeja",176]]
+    },
+    {
+      "team": "South Africa", "score": [169,8,120],
+      "extras": {"byes":1,"legbyes":4,"wides":3,"noballs":1},
+      "bat": {"RR Hendricks":[4,5,1,0],"Q de Kock":[39,31,4,1],"AK Markram":[4,5,1,0],"T Stubbs":[31,21,3,1],"H Klaasen":[52,27,2,5],"DA Miller":[21,17,1,1],"M Jansen":[2,4,0,0],"KA Maharaj":[2,7,0,0],"K Rabada":[4,3,1,0],"A Nortje":[1,1,0,0]},
+      "bowl": {"Arshdeep Singh":[24,20,2],"JJ Bumrah":[24,18,2],"AR Patel":[24,49,1],"Kuldeep Yadav":[24,45,0],"HH Pandya":[18,20,3],"RA Jadeja":[6,12,0]},
+      "fall": [["RR Hendricks",7],["AK Markram",12],["T Stubbs",70],["Q de Kock",106],["H Klaasen",151],["M Jansen",156],["DA Miller",161],["K Rabada",168]]
+    }
+  ]
+}

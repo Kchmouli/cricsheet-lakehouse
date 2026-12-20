@@ -1,0 +1,147 @@
+year,standing,team,played,wins,losses,no_results,points,nrr,source
+2008,1,Rajasthan Royals,14,11,3,0,22,0.632,https://en.wikipedia.org/wiki/2008_Indian_Premier_League
+2008,2,Kings XI Punjab,14,10,4,0,20,0.509,https://en.wikipedia.org/wiki/2008_Indian_Premier_League
+2008,3,Chennai Super Kings,14,8,6,0,16,-0.192,https://en.wikipedia.org/wiki/2008_Indian_Premier_League
+2008,4,Delhi Daredevils,14,7,6,1,15,0.342,https://en.wikipedia.org/wiki/2008_Indian_Premier_League
+2008,5,Mumbai Indians,14,7,7,0,14,0.570,https://en.wikipedia.org/wiki/2008_Indian_Premier_League
+2008,6,Kolkata Knight Riders,14,6,7,1,13,-0.147,https://en.wikipedia.org/wiki/2008_Indian_Premier_League
+2008,7,Royal Challengers Bangalore,14,4,10,0,8,-1.160,https://en.wikipedia.org/wiki/2008_Indian_Premier_League
+2008,8,Deccan Chargers,14,2,12,0,4,-0.467,https://en.wikipedia.org/wiki/2008_Indian_Premier_League
+2009,1,Delhi Daredevils,14,10,4,0,20,0.311,https://en.wikipedia.org/wiki/2009_Indian_Premier_League
+2009,2,Chennai Super Kings,14,8,5,1,17,0.951,https://en.wikipedia.org/wiki/2009_Indian_Premier_League
+2009,3,Royal Challengers Bangalore,14,8,6,0,16,-0.191,https://en.wikipedia.org/wiki/2009_Indian_Premier_League
+2009,4,Deccan Chargers,14,7,7,0,14,0.203,https://en.wikipedia.org/wiki/2009_Indian_Premier_League
+2009,5,Kings XI Punjab,14,7,7,0,14,-0.483,https://en.wikipedia.org/wiki/2009_Indian_Premier_League
+2009,6,Rajasthan Royals,14,6,7,1,13,-0.352,https://en.wikipedia.org/wiki/2009_Indian_Premier_League
+2009,7,Mumbai Indians,14,5,8,1,11,0.297,https://en.wikipedia.org/wiki/2009_Indian_Premier_League
+2009,8,Kolkata Knight Riders,14,3,10,1,7,-0.789,https://en.wikipedia.org/wiki/2009_Indian_Premier_League
+2010,1,Mumbai Indians,14,10,4,0,20,1.084,https://en.wikipedia.org/wiki/2010_Indian_Premier_League
+2010,2,Deccan Chargers,14,8,6,0,16,-0.297,https://en.wikipedia.org/wiki/2010_Indian_Premier_League
+2010,3,Chennai Super Kings,14,7,7,0,14,0.274,https://en.wikipedia.org/wiki/2010_Indian_Premier_League
+2010,4,Royal Challengers Bangalore,14,7,7,0,14,0.219,https://en.wikipedia.org/wiki/2010_Indian_Premier_League
+2010,5,Delhi Daredevils,14,7,7,0,14,0.021,https://en.wikipedia.org/wiki/2010_Indian_Premier_League
+2010,6,Kolkata Knight Riders,14,7,7,0,14,-0.341,https://en.wikipedia.org/wiki/2010_Indian_Premier_League
+2010,7,Rajasthan Royals,14,6,8,0,12,-0.514,https://en.wikipedia.org/wiki/2010_Indian_Premier_League
+2010,8,Kings XI Punjab,14,4,10,0,8,-0.478,https://en.wikipedia.org/wiki/2010_Indian_Premier_League
+2011,1,Royal Challengers Bangalore,14,9,4,1,19,0.326,https://en.wikipedia.org/wiki/2011_Indian_Premier_League
+2011,2,Chennai Super Kings,14,9,5,0,18,0.443,https://en.wikipedia.org/wiki/2011_Indian_Premier_League
+2011,3,Mumbai Indians,14,9,5,0,18,0.040,https://en.wikipedia.org/wiki/2011_Indian_Premier_League
+2011,4,Kolkata Knight Riders,14,8,6,0,16,0.433,https://en.wikipedia.org/wiki/2011_Indian_Premier_League
+2011,5,Kings XI Punjab,14,7,7,0,14,-0.051,https://en.wikipedia.org/wiki/2011_Indian_Premier_League
+2011,6,Rajasthan Royals,14,6,7,1,13,-0.691,https://en.wikipedia.org/wiki/2011_Indian_Premier_League
+2011,7,Deccan Chargers,14,6,8,0,12,0.222,https://en.wikipedia.org/wiki/2011_Indian_Premier_League
+2011,8,Kochi Tuskers Kerala,14,6,8,0,12,-0.214,https://en.wikipedia.org/wiki/2011_Indian_Premier_League
+2011,9,Pune Warriors India,14,4,9,1,9,-0.134,https://en.wikipedia.org/wiki/2011_Indian_Premier_League
+2011,10,Delhi Daredevils,14,4,9,1,9,-0.448,https://en.wikipedia.org/wiki/2011_Indian_Premier_League
+2012,1,Delhi Daredevils,16,11,5,0,22,0.617,https://en.wikipedia.org/wiki/2012_Indian_Premier_League
+2012,2,Kolkata Knight Riders,16,10,5,1,21,0.561,https://en.wikipedia.org/wiki/2012_Indian_Premier_League
+2012,3,Mumbai Indians,16,10,6,0,20,-0.100,https://en.wikipedia.org/wiki/2012_Indian_Premier_League
+2012,4,Chennai Super Kings,16,8,7,1,17,0.100,https://en.wikipedia.org/wiki/2012_Indian_Premier_League
+2012,5,Royal Challengers Bangalore,16,8,7,1,17,-0.022,https://en.wikipedia.org/wiki/2012_Indian_Premier_League
+2012,6,Kings XI Punjab,16,8,8,0,16,-0.216,https://en.wikipedia.org/wiki/2012_Indian_Premier_League
+2012,7,Rajasthan Royals,16,7,9,0,14,0.201,https://en.wikipedia.org/wiki/2012_Indian_Premier_League
+2012,8,Deccan Chargers,16,4,11,1,9,-0.509,https://en.wikipedia.org/wiki/2012_Indian_Premier_League
+2012,9,Pune Warriors India,16,4,12,0,8,-0.551,https://en.wikipedia.org/wiki/2012_Indian_Premier_League
+2013,1,Chennai Super Kings,16,11,5,0,22,0.530,https://en.wikipedia.org/wiki/2013_Indian_Premier_League
+2013,2,Mumbai Indians,16,11,5,0,22,0.441,https://en.wikipedia.org/wiki/2013_Indian_Premier_League
+2013,3,Rajasthan Royals,16,10,6,0,20,0.322,https://en.wikipedia.org/wiki/2013_Indian_Premier_League
+2013,4,Sunrisers Hyderabad,16,10,6,0,20,0.003,https://en.wikipedia.org/wiki/2013_Indian_Premier_League
+2013,5,Royal Challengers Bangalore,16,9,7,0,18,0.457,https://en.wikipedia.org/wiki/2013_Indian_Premier_League
+2013,6,Kings XI Punjab,16,8,8,0,16,0.226,https://en.wikipedia.org/wiki/2013_Indian_Premier_League
+2013,7,Kolkata Knight Riders,16,6,10,0,12,-0.095,https://en.wikipedia.org/wiki/2013_Indian_Premier_League
+2013,8,Pune Warriors India,16,4,12,0,8,-1.006,https://en.wikipedia.org/wiki/2013_Indian_Premier_League
+2013,9,Delhi Daredevils,16,3,13,0,6,-0.848,https://en.wikipedia.org/wiki/2013_Indian_Premier_League
+2014,1,Kings XI Punjab,14,11,3,0,22,0.968,https://en.wikipedia.org/wiki/2014_Indian_Premier_League
+2014,2,Kolkata Knight Riders,14,9,5,0,18,0.418,https://en.wikipedia.org/wiki/2014_Indian_Premier_League
+2014,3,Chennai Super Kings,14,9,5,0,18,0.385,https://en.wikipedia.org/wiki/2014_Indian_Premier_League
+2014,4,Mumbai Indians,14,7,7,0,14,0.095,https://en.wikipedia.org/wiki/2014_Indian_Premier_League
+2014,5,Rajasthan Royals,14,7,7,0,14,0.060,https://en.wikipedia.org/wiki/2014_Indian_Premier_League
+2014,6,Sunrisers Hyderabad,14,6,8,0,12,-0.399,https://en.wikipedia.org/wiki/2014_Indian_Premier_League
+2014,7,Royal Challengers Bangalore,14,5,9,0,10,-0.428,https://en.wikipedia.org/wiki/2014_Indian_Premier_League
+2014,8,Delhi Daredevils,14,2,12,0,4,-1.182,https://en.wikipedia.org/wiki/2014_Indian_Premier_League
+2015,1,Chennai Super Kings,14,9,5,0,18,0.709,https://en.wikipedia.org/wiki/2015_Indian_Premier_League
+2015,2,Mumbai Indians,14,8,6,0,16,-0.043,https://en.wikipedia.org/wiki/2015_Indian_Premier_League
+2015,3,Royal Challengers Bangalore,14,7,5,2,16,1.037,https://en.wikipedia.org/wiki/2015_Indian_Premier_League
+2015,4,Rajasthan Royals,14,7,5,2,16,0.062,https://en.wikipedia.org/wiki/2015_Indian_Premier_League
+2015,5,Kolkata Knight Riders,14,7,6,1,15,0.253,https://en.wikipedia.org/wiki/2015_Indian_Premier_League
+2015,6,Sunrisers Hyderabad,14,7,7,0,14,-0.239,https://en.wikipedia.org/wiki/2015_Indian_Premier_League
+2015,7,Delhi Daredevils,14,5,8,1,11,-0.049,https://en.wikipedia.org/wiki/2015_Indian_Premier_League
+2015,8,Kings XI Punjab,14,3,11,0,6,-1.436,https://en.wikipedia.org/wiki/2015_Indian_Premier_League
+2016,1,Gujarat Lions,14,9,5,0,18,-0.374,https://en.wikipedia.org/wiki/2016_Indian_Premier_League
+2016,2,Royal Challengers Bangalore,14,8,6,0,16,0.932,https://en.wikipedia.org/wiki/2016_Indian_Premier_League
+2016,3,Sunrisers Hyderabad,14,8,6,0,16,0.245,https://en.wikipedia.org/wiki/2016_Indian_Premier_League
+2016,4,Kolkata Knight Riders,14,8,6,0,16,0.106,https://en.wikipedia.org/wiki/2016_Indian_Premier_League
+2016,5,Mumbai Indians,14,7,7,0,14,-0.146,https://en.wikipedia.org/wiki/2016_Indian_Premier_League
+2016,6,Delhi Daredevils,14,7,7,0,14,-0.155,https://en.wikipedia.org/wiki/2016_Indian_Premier_League
+2016,7,Rising Pune Supergiants,14,5,9,0,10,0.015,https://en.wikipedia.org/wiki/2016_Indian_Premier_League
+2016,8,Kings XI Punjab,14,4,10,0,8,-0.646,https://en.wikipedia.org/wiki/2016_Indian_Premier_League
+2017,1,Mumbai Indians,14,10,4,0,20,0.784,https://en.wikipedia.org/wiki/2017_Indian_Premier_League
+2017,2,Rising Pune Supergiant,14,9,5,0,18,0.176,https://en.wikipedia.org/wiki/2017_Indian_Premier_League
+2017,3,Sunrisers Hyderabad,14,8,5,1,17,0.599,https://en.wikipedia.org/wiki/2017_Indian_Premier_League
+2017,4,Kolkata Knight Riders,14,8,6,0,16,0.641,https://en.wikipedia.org/wiki/2017_Indian_Premier_League
+2017,5,Kings XI Punjab,14,7,7,0,14,-0.009,https://en.wikipedia.org/wiki/2017_Indian_Premier_League
+2017,6,Delhi Daredevils,14,6,8,0,12,-0.512,https://en.wikipedia.org/wiki/2017_Indian_Premier_League
+2017,7,Gujarat Lions,14,4,10,0,8,-0.412,https://en.wikipedia.org/wiki/2017_Indian_Premier_League
+2017,8,Royal Challengers Bangalore,14,3,10,1,7,-1.299,https://en.wikipedia.org/wiki/2017_Indian_Premier_League
+2018,1,Sunrisers Hyderabad,14,9,5,0,18,0.284,https://en.wikipedia.org/wiki/2018_Indian_Premier_League
+2018,2,Chennai Super Kings,14,9,5,0,18,0.253,https://en.wikipedia.org/wiki/2018_Indian_Premier_League
+2018,3,Kolkata Knight Riders,14,8,6,0,16,-0.070,https://en.wikipedia.org/wiki/2018_Indian_Premier_League
+2018,4,Rajasthan Royals,14,7,7,0,14,-0.250,https://en.wikipedia.org/wiki/2018_Indian_Premier_League
+2018,5,Mumbai Indians,14,6,8,0,12,0.317,https://en.wikipedia.org/wiki/2018_Indian_Premier_League
+2018,6,Royal Challengers Bangalore,14,6,8,0,12,0.129,https://en.wikipedia.org/wiki/2018_Indian_Premier_League
+2018,7,Kings XI Punjab,14,6,8,0,12,-0.502,https://en.wikipedia.org/wiki/2018_Indian_Premier_League
+2018,8,Delhi Daredevils,14,5,9,0,10,-0.222,https://en.wikipedia.org/wiki/2018_Indian_Premier_League
+2019,1,Mumbai Indians,14,9,5,0,18,0.421,https://en.wikipedia.org/wiki/2019_Indian_Premier_League
+2019,2,Chennai Super Kings,14,9,5,0,18,0.131,https://en.wikipedia.org/wiki/2019_Indian_Premier_League
+2019,3,Delhi Capitals,14,9,5,0,18,0.044,https://en.wikipedia.org/wiki/2019_Indian_Premier_League
+2019,4,Sunrisers Hyderabad,14,6,8,0,12,0.577,https://en.wikipedia.org/wiki/2019_Indian_Premier_League
+2019,5,Kolkata Knight Riders,14,6,8,0,12,0.028,https://en.wikipedia.org/wiki/2019_Indian_Premier_League
+2019,6,Kings XI Punjab,14,6,8,0,12,-0.251,https://en.wikipedia.org/wiki/2019_Indian_Premier_League
+2019,7,Rajasthan Royals,14,5,8,1,11,-0.449,https://en.wikipedia.org/wiki/2019_Indian_Premier_League
+2019,8,Royal Challengers Bangalore,14,5,8,1,11,-0.607,https://en.wikipedia.org/wiki/2019_Indian_Premier_League
+2020,1,Mumbai Indians,14,9,5,0,18,1.107,https://en.wikipedia.org/wiki/2020_Indian_Premier_League
+2020,2,Delhi Capitals,14,8,6,0,16,-0.109,https://en.wikipedia.org/wiki/2020_Indian_Premier_League
+2020,3,Sunrisers Hyderabad,14,7,7,0,14,0.608,https://en.wikipedia.org/wiki/2020_Indian_Premier_League
+2020,4,Royal Challengers Bangalore,14,7,7,0,14,-0.172,https://en.wikipedia.org/wiki/2020_Indian_Premier_League
+2020,5,Kolkata Knight Riders,14,7,7,0,14,-0.214,https://en.wikipedia.org/wiki/2020_Indian_Premier_League
+2020,6,Kings XI Punjab,14,6,8,0,12,-0.162,https://en.wikipedia.org/wiki/2020_Indian_Premier_League
+2020,7,Chennai Super Kings,14,6,8,0,12,-0.455,https://en.wikipedia.org/wiki/2020_Indian_Premier_League
+2020,8,Rajasthan Royals,14,6,8,0,12,-0.569,https://en.wikipedia.org/wiki/2020_Indian_Premier_League
+2021,1,Delhi Capitals,14,10,4,0,20,0.481,https://en.wikipedia.org/wiki/2021_Indian_Premier_League
+2021,2,Chennai Super Kings,14,9,5,0,18,0.455,https://en.wikipedia.org/wiki/2021_Indian_Premier_League
+2021,3,Royal Challengers Bangalore,14,9,5,0,18,-0.140,https://en.wikipedia.org/wiki/2021_Indian_Premier_League
+2021,4,Kolkata Knight Riders,14,7,7,0,14,0.587,https://en.wikipedia.org/wiki/2021_Indian_Premier_League
+2021,5,Mumbai Indians,14,7,7,0,14,0.116,https://en.wikipedia.org/wiki/2021_Indian_Premier_League
+2021,6,Punjab Kings,14,6,8,0,12,-0.001,https://en.wikipedia.org/wiki/2021_Indian_Premier_League
+2021,7,Rajasthan Royals,14,5,9,0,10,-0.993,https://en.wikipedia.org/wiki/2021_Indian_Premier_League
+2021,8,Sunrisers Hyderabad,14,3,11,0,6,-0.545,https://en.wikipedia.org/wiki/2021_Indian_Premier_League
+2022,1,Gujarat Titans,14,10,4,0,20,0.316,https://en.wikipedia.org/wiki/2022_Indian_Premier_League
+2022,2,Rajasthan Royals,14,9,5,0,18,0.298,https://en.wikipedia.org/wiki/2022_Indian_Premier_League
+2022,3,Lucknow Super Giants,14,9,5,0,18,0.251,https://en.wikipedia.org/wiki/2022_Indian_Premier_League
+2022,4,Royal Challengers Bangalore,14,8,6,0,16,-0.253,https://en.wikipedia.org/wiki/2022_Indian_Premier_League
+2022,5,Delhi Capitals,14,7,7,0,14,0.204,https://en.wikipedia.org/wiki/2022_Indian_Premier_League
+2022,6,Punjab Kings,14,7,7,0,14,0.126,https://en.wikipedia.org/wiki/2022_Indian_Premier_League
+2022,7,Kolkata Knight Riders,14,6,8,0,12,0.146,https://en.wikipedia.org/wiki/2022_Indian_Premier_League
+2022,8,Sunrisers Hyderabad,14,6,8,0,12,-0.379,https://en.wikipedia.org/wiki/2022_Indian_Premier_League
+2022,9,Chennai Super Kings,14,4,10,0,8,-0.203,https://en.wikipedia.org/wiki/2022_Indian_Premier_League
+2022,10,Mumbai Indians,14,4,10,0,8,-0.506,https://en.wikipedia.org/wiki/2022_Indian_Premier_League
+2025,1,Punjab Kings,14,9,4,1,19,0.372,https://en.wikipedia.org/wiki/2025_Indian_Premier_League
+2025,2,Royal Challengers Bengaluru,14,9,4,1,19,0.301,https://en.wikipedia.org/wiki/2025_Indian_Premier_League
+2025,3,Gujarat Titans,14,9,5,0,18,0.254,https://en.wikipedia.org/wiki/2025_Indian_Premier_League
+2025,4,Mumbai Indians,14,8,6,0,16,1.142,https://en.wikipedia.org/wiki/2025_Indian_Premier_League
+2025,5,Delhi Capitals,14,7,6,1,15,0.011,https://www.ipl.com/rankinfo/delhi-capitals-format-t20-date-2025-indian-premier-league
+2025,6,Sunrisers Hyderabad,14,6,7,1,13,-0.241,https://en.wikipedia.org/wiki/2025_Indian_Premier_League
+2025,7,Lucknow Super Giants,14,6,8,0,12,-0.376,https://en.wikipedia.org/wiki/2025_Indian_Premier_League
+2025,8,Kolkata Knight Riders,14,5,7,2,12,-0.305,https://en.wikipedia.org/wiki/2025_Indian_Premier_League
+2025,9,Rajasthan Royals,14,4,10,0,8,-0.549,https://en.wikipedia.org/wiki/2025_Indian_Premier_League
+2025,10,Chennai Super Kings,14,4,10,0,8,-0.647,https://en.wikipedia.org/wiki/2025_Indian_Premier_League
+2026,1,Royal Challengers Bengaluru,14,9,5,0,18,0.783,https://en.wikipedia.org/wiki/2026_Indian_Premier_League
+2026,2,Gujarat Titans,14,9,5,0,18,0.695,https://en.wikipedia.org/wiki/2026_Indian_Premier_League
+2026,3,Sunrisers Hyderabad,14,9,5,0,18,0.524,https://en.wikipedia.org/wiki/2026_Indian_Premier_League
+2026,4,Rajasthan Royals,14,8,6,0,16,0.189,https://en.wikipedia.org/wiki/2026_Indian_Premier_League
+2026,5,Punjab Kings,14,7,6,1,15,0.309,https://en.wikipedia.org/wiki/2026_Indian_Premier_League
+2026,6,Delhi Capitals,14,7,7,0,14,-0.651,https://en.wikipedia.org/wiki/2026_Indian_Premier_League
+2026,7,Kolkata Knight Riders,14,6,7,1,13,-0.147,https://en.wikipedia.org/wiki/2026_Indian_Premier_League
+2026,8,Chennai Super Kings,14,6,8,0,12,-0.345,https://en.wikipedia.org/wiki/2026_Indian_Premier_League
+2026,9,Mumbai Indians,14,4,10,0,8,-0.584,https://en.wikipedia.org/wiki/2026_Indian_Premier_League
+2026,10,Lucknow Super Giants,14,4,10,0,8,-0.740,https://en.wikipedia.org/wiki/2026_Indian_Premier_League

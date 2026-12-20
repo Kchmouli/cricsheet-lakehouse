@@ -1,0 +1,17 @@
+[project]
+name = "cricsheet-lakehouse"
+version = "0.1.0.dev0"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.scripts]
+cricsheet = "cricsheet_lakehouse.__main__:main"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+[project.optional-dependencies]
+spark = ["pyspark==4.0.1", "delta-spark==4.0.0"]
+
+[tool.setuptools]
+packages = ["cricsheet_lakehouse"]
