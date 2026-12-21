@@ -45,7 +45,9 @@ with server(Path("data/analytics.sqlite"), 0) as api, sync_playwright() as drive
             page.locator("#detail .bar").first.wait_for()
             assert page.locator("#detail .bar").count() == 19
             page.get_by_label("Recent matches").select_option("10")
-            assert page.locator("#detail tbody tr").count() == 10
+            assert page.locator("#detail table").first.locator("tbody tr").count() == 10
+            page.get_by_label("Filter by bowler").fill("Starc")
+            assert "MA Starc" in page.locator("#detail tbody").nth(1).inner_text()
             page.get_by_text("Close", exact=True).click()
             tab("Compare")
             page.fill("#search", "Sharma")
@@ -66,6 +68,9 @@ with server(Path("data/analytics.sqlite"), 0) as api, sync_playwright() as drive
             assert "India 240/10" in " ".join(
                 page.locator("#detail").inner_text().split()
             )
+            assert "240/10" in page.locator("#detail output").first.inner_text()
+            page.get_by_label("India scoring progression").press("Home")
+            assert "Over 1 " in page.locator("#detail output").first.inner_text()
             assert "TM Head" in page.locator("#detail").inner_text()
             tab("Competitions")
             change("level", "club")

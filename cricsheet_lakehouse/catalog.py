@@ -30,6 +30,15 @@ CREATE TABLE IF NOT EXISTS figures(
  outs INTEGER, legal_balls INTEGER, conceded INTEGER, wickets INTEGER,
  catches INTEGER, stumpings INTEGER, run_outs INTEGER,
  PRIMARY KEY(match_id,number,team,player_id));
+CREATE TABLE IF NOT EXISTS duels(
+ match_id TEXT REFERENCES matches ON DELETE CASCADE, number INTEGER,
+ batter_id TEXT, bowler_id TEXT, bowler TEXT, runs INTEGER, balls INTEGER, dismissals INTEGER,
+ PRIMARY KEY(match_id,number,batter_id,bowler_id));
+CREATE INDEX IF NOT EXISTS by_batter ON duels(batter_id);
+CREATE TABLE IF NOT EXISTS progression(
+ match_id TEXT REFERENCES matches ON DELETE CASCADE, number INTEGER,
+ over_number INTEGER, score INTEGER, fallen INTEGER, legal INTEGER,
+ PRIMARY KEY(match_id,number,over_number));
 CREATE INDEX IF NOT EXISTS by_scope ON matches(level,format,gender,year);
 CREATE INDEX IF NOT EXISTS by_event ON matches(competition,season);
 CREATE INDEX IF NOT EXISTS by_player ON figures(player_id);
@@ -74,7 +83,10 @@ def insert(db, mid, raw, digest):
             continue
         team = inn["team"]
         opponent = next(t for t in teams if t != team)
-        score = sum(inn.get("penalty_runs", {}).values())
+        penalty = inn.get("penalty_runs", {})
+        score = penalty.get("pre", 0)
+        duels = defaultdict(lambda: [0, 0, 0])
+        points = []
         outs = legal = 0
         players = defaultdict(lambda: [0] * 10)
         labels = {}
@@ -84,7 +96,7 @@ def insert(db, mid, raw, digest):
             labels[key] = name
             return players[key]
 
-        for over in inn.get("overs", []):
+        for idx, over in enumerate(inn.get("overs", [])):
             for ball in over["deliveries"]:
                 r = ball["runs"]
                 extras = ball.get("extras", {})
@@ -95,6 +107,9 @@ def insert(db, mid, raw, digest):
                 bat[0] = line(team, ball["non_striker"])[0] = 1
                 bat[1] += r["batter"]
                 bat[2] += "wides" not in extras
+                duel = duels[people[ball["batter"]], ball["bowler"]]
+                duel[0] += r["batter"]
+                duel[1] += "wides" not in extras
                 bowl = line(opponent, ball["bowler"])
                 bowl[4] += valid
                 bowl[5] += (
@@ -107,6 +122,7 @@ def insert(db, mid, raw, digest):
                         dismissed = line(team, wicket["player_out"])
                         dismissed[0] = dismissed[3] = 1
                     bowl[6] += kind in CREDIT
+                    duel[2] += kind in CREDIT and wicket["player_out"] == ball["batter"]
                     if kind == "caught and bowled":
                         bowl[7] += 1
                     elif kind in ("caught", "stumped", "run out"):
@@ -114,6 +130,16 @@ def insert(db, mid, raw, digest):
                         for f in wicket.get("fielders", []):
                             if f.get("name"):
                                 line(opponent, f["name"])[index] += 1
+            points.append((mid, num, over.get("over", idx) + 1, score, outs, legal))
+        score += penalty.get("post", 0)
+        db.executemany("INSERT INTO progression VALUES (?,?,?,?,?,?)", points)
+        db.executemany(
+            "INSERT INTO duels VALUES (?,?,?,?,?,?,?,?)",
+            (
+                (mid, num, bid, people[name], name, *stats)
+                for (bid, name), stats in duels.items()
+            ),
+        )
         if sum(p[4] for p in players.values()) != legal:
             raise ValueError(f"Legal ball mismatch: {mid}")
         forfeited = bool(inn.get("forfeited"))
@@ -164,7 +190,10 @@ def refresh(source, path):
                     or json.loads(history) != state["batches"][:version]
                 ):
                     raise ValueError("Source history changed. Use a new database.")
-                if version == state["version"]:
+                if db.execute("PRAGMA user_version").fetchone()[0] == 0:
+                    old = None
+                    version = 0
+                elif version == state["version"]:
                     return 0
             else:
                 version = 0
@@ -201,6 +230,7 @@ def refresh(source, path):
                     json.dumps(state["batches"]),
                 ),
             )
+            db.execute("PRAGMA user_version=1")
             return len(sources)
 
 

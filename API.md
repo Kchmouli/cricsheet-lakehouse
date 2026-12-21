@@ -108,3 +108,20 @@ aliases and league adjustments.
 For a historical regression, set CATALOG_DB to data/analytics.sqlite and run
 `python -m unittest tests.test_catalog -v`. See the [scorecard references](FORMAT_TESTS.md).
 The synthetic suite checks archive rollback, replay, corrections and HTTP errors.
+
+## Batting matchups and scoring progression
+
+Run `python -m cricsheet_lakehouse.catalog` once after upgrading from v0.3.0.
+The first refresh backfills existing matches from the original local archives.
+Restart the API and reload Explorer.
+
+- Open a player profile and filter batting matchups by bowler name. The table shows
+  the 15 most frequently faced matching bowlers under the active filters.
+  `/v1/matchups?batter_id=ba607b88&competition=Indian%20Premier%20League`
+  accepts an optional `bowler_id`. Runs exclude extras. Balls faced exclude wides
+  and include no-balls. Dismissals exclude run-outs and other uncredited wickets.
+- Open a scorecard and move the slider to inspect each recorded over, including
+  a partial final over. `/v1/progression?match_id=1384439` returns cumulative runs,
+  wickets and legal balls by innings and one-based over number. Post-innings
+  penalties appear only in final totals. Both endpoints exclude Super Overs
+  and support limit and offset.

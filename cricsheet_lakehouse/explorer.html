@@ -145,6 +145,13 @@ async function get(route,params={}){
  if(version!=null&&version!==data.version)throw Error('The catalog changed. Reload to see the new snapshot.');
  version=data.version;return data.rows
 }
+async function allRows(route,params){
+ const rows=[];
+ for(let offset=0;;offset+=500){
+  const batch=await get(route,{...params,limit:500,offset});
+  rows.push(...batch);if(batch.length<500)return rows
+ }
+}
 function filters(){
  const [format,balls_per_over]=$('format').value.split('|');
  return {level:$('level').value,gender:$('gender').value,format,balls_per_over,competition:$('competition').value,year:$('year').value}
@@ -246,9 +253,18 @@ function profile(r){
    table(['Date','Team','Against','Runs','Balls','Wickets'],part.map(x=>[x.date,x.team,x.opponent,x.innings?x.runs:'DNB',x.balls,x.wickets])))
   }
   recent(5);
+  const duels=await allRows('matchups',{...filters(),batter_id:r.player_id});
+  const search=el('input'),results=el('div');
+  search.placeholder='Filter by bowler';search.setAttribute('aria-label','Filter by bowler');
+  function renderDuels(){
+   const rows=duels.filter(d=>d.bowler.toLowerCase().includes(search.value.trim().toLowerCase()));
+   results.replaceChildren(table(['Bowler','Runs','Balls','Dismissals','Strike rate'],rows.slice(0,15).map(d=>[d.bowler,d.runs,d.balls,d.dismissals,d.strike_rate])))
+  }
+  search.oninput=renderDuels;renderDuels();
+  const matchups=duels.length?[el('h3','Batting matchups'),el('p','Top 15 by balls faced. Only bowler-credited dismissals count.'),search,results]:[];
   const heading=el('div',null,'row');
   heading.append(el('h3','Recent form'),select('Recent matches',[5,10,20].map(n=>[n,'Last '+n]),5,recent));
-  return [heading,block,el('h3','Yearly '+ranks[order].toLowerCase()+' / all years in this competition selection'),bars(trend.map(x=>[x.year,x[order]]))]
+  return [heading,block,...matchups,el('h3','Yearly '+ranks[order].toLowerCase()+' / all years in this competition selection'),bars(trend.map(x=>[x.year,x[order]]))]
  })
 }
 async function matches(){
@@ -263,14 +279,42 @@ async function matches(){
   button(r.team1+' vs '+r.team2,()=>scorecard(r.match_id),'link'),r.date,r.winner||r.result,r.competition,r.venue])));
  paged(p,rows);return [p]
 }
+function progression(points,team){
+ const box=el('div'),chart=el('canvas'),slider=el('input'),label=el('output');
+ chart.width=960;chart.height=180;chart.style.width='100%';
+ chart.setAttribute('aria-hidden','true');
+ slider.type='range';slider.min=0;slider.max=points.length-1;slider.value=slider.max;
+ slider.style.width='100%';slider.setAttribute('aria-label',team+' scoring progression');
+ const ctx=chart.getContext('2d'),max=Math.max(1,...points.map(p=>p.score));
+ function draw(){
+  const index=Number(slider.value),p=points[index];
+  label.textContent='Over '+p.over_number+' ? '+p.score+'/'+p.fallen+' ? '+p.legal+' legal balls';
+  slider.setAttribute('aria-valuetext',label.textContent);
+  ctx.clearRect(0,0,960,180);ctx.beginPath();ctx.moveTo(6,170);
+  const x=i=>6+948*(i+1)/points.length,y=i=>170-160*points[i].score/max;
+  points.forEach((_,i)=>ctx.lineTo(x(i),y(i)));
+  ctx.strokeStyle='#159786';ctx.lineWidth=4;ctx.stroke();
+  points.forEach((v,i)=>{
+   if(i!==index&&v.fallen===(points[i-1]?.fallen||0))return;
+   ctx.beginPath();ctx.arc(x(i),y(i),i===index?6:4,0,2*Math.PI);
+   ctx.fillStyle=i===index?'#2664cc':'#dc6739';ctx.fill()
+  })
+ }
+ slider.oninput=draw;draw();
+ box.append(el('h4','Cumulative runs by over'),chart,slider,label,el('p','Orange marks wicket overs. Move the slider to inspect the score before any post-innings penalties.'));
+ return box
+}
 function scorecard(match_id){
  show('Scorecard / '+match_id,async()=>{
   const [m]=await get('matches',{match_id});if(!m)return [el('p','Match ID not found.')];
   const innings=await get('innings',{match_id}),figures=await get('figures',{match_id,limit:500});
+  const points=await allRows('progression',{match_id});
   const parts=[el('p',[m.date,m.competition||m.format,m.venue,m.winner?m.winner+' won':m.result].join(' / '))];
   for(const i of innings){
    const group=figures.filter(r=>r.number===i.number);
    parts.push(el('h3',i.team+'   '+(i.forfeited?'Forfeited':i.runs+'/'+i.wickets+' in '+i.legal_balls+' legal balls')));
+   const series=points.filter(p=>p.number===i.number);
+   if(series.length)parts.push(progression(series,i.team));
    if(!i.forfeited)parts.push(table(['Batter','Runs','Balls','Status'],group.filter(r=>r.batted).map(r=>[r.player,r.runs,r.balls,r.outs?'Out':'Not out'])),
     table(['Bowler','Legal balls','Runs conceded','Wickets'],group.filter(r=>r.legal_balls||r.wickets||r.conceded).map(r=>[r.player,r.legal_balls,r.conceded,r.wickets])))
   }

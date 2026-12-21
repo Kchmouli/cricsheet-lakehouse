@@ -1,6 +1,7 @@
 import hashlib
 import json
 import os
+import sqlite3
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -78,6 +79,49 @@ class Catalog(unittest.TestCase):
         data = api.fetch(self.db, "/v1/players", {"player_id": "1"})
         self.assertEqual(data["version"], 1)
         self.assertEqual(data["rows"][0]["runs"], 6)
+
+        rows = api.fetch(self.db, "/v1/matchups", {"batter_id": "1"})["rows"]
+        self.assertEqual(len(rows), 1)
+        self.assertEqual(
+            (rows[0]["bowler"], rows[0]["balls"], rows[0]["runs"]), ("z", 1, 6)
+        )
+        points = api.fetch(self.db, "/v1/progression", {"match_id": "1"})["rows"]
+        self.assertEqual([(r["over_number"], r["score"]) for r in points], [(1, 6)])
+
+    def test_duel_extras_and_penalties(self):
+        with ZipFile(self.root / "source.zip") as archive:
+            doc = json.loads(archive.read("1.json"))
+        inn = doc["innings"][0]
+        inn["penalty_runs"] = {"pre": 5, "post": 5}
+        balls = inn["overs"][0]["deliveries"]
+        balls.extend(
+            [
+                dict(
+                    balls[0],
+                    extras={"wides": 1},
+                    runs={"total": 1, "batter": 0},
+                    wickets=[{"kind": "run out", "player_out": "y"}],
+                ),
+                dict(balls[0], extras={"noballs": 1}, runs={"total": 3, "batter": 2}),
+                dict(
+                    balls[0],
+                    runs={"total": 0, "batter": 0},
+                    wickets=[{"kind": "bowled", "player_out": "x"}],
+                ),
+            ]
+        )
+        raw = json.dumps(doc).encode()
+        with sqlite3.connect(":memory:") as db:
+            db.row_factory = sqlite3.Row
+            db.executescript(catalog.SCHEMA)
+            catalog.insert(db, "1", raw, hashlib.sha256(raw).hexdigest())
+            (row,) = api.query(db, "/v1/matchups", {"batter_id": "1"})
+            self.assertEqual((row["runs"], row["balls"], row["dismissals"]), (6, 3, 1))
+            (point,) = api.query(db, "/v1/progression", {"match_id": "1"})
+            self.assertEqual(
+                (point["score"], point["fallen"], point["legal"]), (13, 2, 2)
+            )
+            self.assertEqual(api.query(db, "/v1/innings", {})[0]["runs"], 18)
 
     def test_http(self):
         catalog.refresh(self.root, self.db)

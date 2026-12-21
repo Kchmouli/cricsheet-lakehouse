@@ -73,6 +73,24 @@ def query(db, path, params):
         )
         group = "team," + SCOPE
         order = "played DESC,team," + SCOPE
+    elif path == "/v1/matchups":
+        if not params.get("batter_id"):
+            raise ValueError("Choose a batter")
+        allowed = FILTERS | {"batter_id", "bowler_id"}
+        sql = (
+            "SELECT batter_id,bowler_id,max(bowler) AS bowler,"
+            + SCOPE
+            + """,sum(runs) AS runs,sum(balls) AS balls,sum(dismissals) AS dismissals,
+               round(100.0*sum(runs)/sum(balls),2) AS strike_rate
+               FROM duels JOIN matches USING(match_id)"""
+        )
+        group = "batter_id,bowler_id," + SCOPE
+        order = "balls DESC,runs DESC,bowler_id," + SCOPE
+    elif path == "/v1/progression":
+        if not params.get("match_id"):
+            raise ValueError("Choose a match")
+        sql = "SELECT p.* FROM progression p JOIN matches USING(match_id)"
+        order = "number,over_number"
     elif path == "/v1/figures":
         if not params.get("match_id"):
             raise ValueError("Choose a match")
