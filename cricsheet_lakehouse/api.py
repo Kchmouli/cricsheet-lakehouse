@@ -73,6 +73,26 @@ def query(db, path, params):
         )
         group = "team," + SCOPE
         order = "played DESC,team," + SCOPE
+    elif path == "/v1/partnerships":
+        if not params.get("match_id"):
+            raise ValueError("Choose a match")
+        sql = "SELECT p.* FROM partnerships p JOIN matches USING(match_id)"
+        order = "number,stand"
+    elif path in ("/v1/phases", "/v1/venues"):
+        if not params.get("player_id"):
+            raise ValueError("Choose a player")
+        allowed = FILTERS | {"player_id"}
+        dimension, source = (
+            ("phase", "phases") if path == "/v1/phases" else ("venue", "figures")
+        )
+        sql = f"""SELECT {dimension},{SCOPE},count(distinct match_id) as played,
+            sum(runs) as runs,sum(balls) as balls,
+            round(100.0*sum(runs)/sum(balls),2) as strike_rate,
+            sum(legal_balls) as legal_balls,sum(conceded) as conceded,sum(wickets) as wickets,
+            round(1.0*balls_per_over*sum(conceded)/sum(legal_balls),2) as economy
+            FROM {source} JOIN matches USING(match_id)"""
+        group = dimension + "," + SCOPE
+        order = ("phase," if dimension == "phase" else "played DESC,venue,") + SCOPE
     elif path == "/v1/matchups":
         if not params.get("batter_id"):
             raise ValueError("Choose a batter")

@@ -125,3 +125,18 @@ Restart the API and reload Explorer.
   wickets and legal balls by innings and one-based over number. Post-innings
   penalties appear only in final totals. Both endpoints exclude Super Overs
   and support limit and offset.
+
+## Player splits and partnerships
+
+Refresh the catalog after upgrading and restart Explorer. The first refresh
+rebuilds the new tables from local archives. Filters follow the player profile.
+
+- `/v1/venues?player_id=ba607b88` groups by exact source venue name. Alternate
+  spellings remain separate. Expand Venue records to search.
+- `/v1/phases?player_id=ba607b88` uses phases 1, 2 and 3 for opening, middle
+  and death overs. Six-ball T20 and IT20 use overs 1?6, 7?15 and 16 onward.
+  ODI and ODM use 1?10, 11?40 and 41 onward. These fixed bands do not adjust
+  to rain or competition-specific fielding restrictions. Other formats are omitted.
+- `/v1/partnerships?match_id=1384439` lists consecutive batting pairs by innings.
+  A change of partner starts a new stand. Strike rotation preserves the stand.
+  Totals include delivery extras and exclude separate innings penalties and Super Overs.

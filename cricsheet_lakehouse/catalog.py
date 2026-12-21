@@ -30,6 +30,15 @@ CREATE TABLE IF NOT EXISTS figures(
  outs INTEGER, legal_balls INTEGER, conceded INTEGER, wickets INTEGER,
  catches INTEGER, stumpings INTEGER, run_outs INTEGER,
  PRIMARY KEY(match_id,number,team,player_id));
+CREATE TABLE IF NOT EXISTS phases(
+ match_id TEXT REFERENCES matches ON DELETE CASCADE, number INTEGER, phase INTEGER,
+ player_id TEXT, runs INTEGER, balls INTEGER, legal_balls INTEGER, conceded INTEGER, wickets INTEGER,
+ PRIMARY KEY(match_id,number,phase,player_id));
+CREATE INDEX IF NOT EXISTS phase_player ON phases(player_id);
+CREATE TABLE IF NOT EXISTS partnerships(
+ match_id TEXT REFERENCES matches ON DELETE CASCADE, number INTEGER, stand INTEGER,
+ first_batter TEXT, second_batter TEXT, runs INTEGER, legal_balls INTEGER,
+ PRIMARY KEY(match_id,number,stand));
 CREATE TABLE IF NOT EXISTS duels(
  match_id TEXT REFERENCES matches ON DELETE CASCADE, number INTEGER,
  batter_id TEXT, bowler_id TEXT, bowler TEXT, runs INTEGER, balls INTEGER, dismissals INTEGER,
@@ -87,6 +96,15 @@ def insert(db, mid, raw, digest):
         score = penalty.get("pre", 0)
         duels = defaultdict(lambda: [0, 0, 0])
         points = []
+        phases = defaultdict(lambda: [0] * 5)
+        stands = []
+        limits = (
+            {"T20": (6, 15), "IT20": (6, 15), "ODI": (10, 40), "ODM": (10, 40)}.get(
+                info["match_type"]
+            )
+            if info["balls_per_over"] == 6
+            else None
+        )
         outs = legal = 0
         players = defaultdict(lambda: [0] * 10)
         labels = {}
@@ -97,12 +115,20 @@ def insert(db, mid, raw, digest):
             return players[key]
 
         for idx, over in enumerate(inn.get("overs", [])):
+            index = over.get("over", idx)
+            if limits:
+                phase = 1 + (index >= limits[0]) + (index >= limits[1])
             for ball in over["deliveries"]:
                 r = ball["runs"]
                 extras = ball.get("extras", {})
                 score += r["total"]
                 valid = "wides" not in extras and "noballs" not in extras
                 legal += valid
+                pair = sorted([ball["batter"], ball["non_striker"]])
+                if not stands or stands[-1][:2] != pair:
+                    stands.append([*pair, 0, 0])
+                stands[-1][2] += r["total"]
+                stands[-1][3] += valid
                 bat = line(team, ball["batter"])
                 bat[0] = line(team, ball["non_striker"])[0] = 1
                 bat[1] += r["batter"]
@@ -112,9 +138,17 @@ def insert(db, mid, raw, digest):
                 duel[1] += "wides" not in extras
                 bowl = line(opponent, ball["bowler"])
                 bowl[4] += valid
-                bowl[5] += (
+                charged = (
                     r["batter"] + extras.get("wides", 0) + extras.get("noballs", 0)
                 )
+                bowl[5] += charged
+                if limits:
+                    batting = phases[phase, people[ball["batter"]]]
+                    bowling = phases[phase, people[ball["bowler"]]]
+                    batting[0] += r["batter"]
+                    batting[1] += "wides" not in extras
+                    bowling[2] += valid
+                    bowling[3] += charged
                 for wicket in ball.get("wickets", []):
                     kind = wicket["kind"]
                     if kind not in NOT_OUT:
@@ -122,6 +156,8 @@ def insert(db, mid, raw, digest):
                         dismissed = line(team, wicket["player_out"])
                         dismissed[0] = dismissed[3] = 1
                     bowl[6] += kind in CREDIT
+                    if limits:
+                        bowling[4] += kind in CREDIT
                     duel[2] += kind in CREDIT and wicket["player_out"] == ball["batter"]
                     if kind == "caught and bowled":
                         bowl[7] += 1
@@ -131,6 +167,14 @@ def insert(db, mid, raw, digest):
                             if f.get("name"):
                                 line(opponent, f["name"])[index] += 1
             points.append((mid, num, over.get("over", idx) + 1, score, outs, legal))
+        db.executemany(
+            "INSERT INTO phases VALUES (?,?,?,?,?,?,?,?,?)",
+            ((mid, num, phase, pid, *stats) for (phase, pid), stats in phases.items()),
+        )
+        db.executemany(
+            "INSERT INTO partnerships VALUES (?,?,?,?,?,?,?)",
+            ((mid, num, n, *stand) for n, stand in enumerate(stands, 1)),
+        )
         score += penalty.get("post", 0)
         db.executemany("INSERT INTO progression VALUES (?,?,?,?,?,?)", points)
         db.executemany(
@@ -190,7 +234,7 @@ def refresh(source, path):
                     or json.loads(history) != state["batches"][:version]
                 ):
                     raise ValueError("Source history changed. Use a new database.")
-                if db.execute("PRAGMA user_version").fetchone()[0] == 0:
+                if db.execute("PRAGMA user_version").fetchone()[0] < 2:
                     old = None
                     version = 0
                 elif version == state["version"]:
@@ -230,7 +274,7 @@ def refresh(source, path):
                     json.dumps(state["batches"]),
                 ),
             )
-            db.execute("PRAGMA user_version=1")
+            db.execute("PRAGMA user_version=2")
             return len(sources)
 
 

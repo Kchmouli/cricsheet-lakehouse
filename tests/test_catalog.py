@@ -123,6 +123,23 @@ class Catalog(unittest.TestCase):
             )
             self.assertEqual(api.query(db, "/v1/innings", {})[0]["runs"], 18)
 
+            (stand,) = api.query(db, "/v1/partnerships", {"match_id": "1"})
+            self.assertEqual((stand["runs"], stand["legal_balls"]), (8, 2))
+            for route in ("/v1/phases", "/v1/venues"):
+                (row,) = api.query(db, route, {"player_id": "3"})
+                self.assertEqual(
+                    (row["wickets"], row["conceded"], row["economy"]), (1, 8, 24)
+                )
+            for fmt, bounds in [("T20", [5, 6, 14, 15]), ("ODI", [9, 10, 39, 40])]:
+                doc["info"]["match_type"] = fmt
+                inn["overs"] = [{"over": n, "deliveries": [balls[0]]} for n in bounds]
+                raw = json.dumps(doc).encode()
+                catalog.insert(db, fmt, raw, hashlib.sha256(raw).hexdigest())
+                rows = api.query(db, "/v1/phases", {"player_id": "1", "match_id": fmt})
+                self.assertEqual(
+                    [(x["phase"], x["runs"]) for x in rows], [(1, 4), (2, 8), (3, 4)]
+                )
+
     def test_http(self):
         catalog.refresh(self.root, self.db)
         with api.server(self.db, 0) as http:

@@ -242,6 +242,24 @@ async function show(title,load){
  const note=el('p','Loading...');detail.append(note);
  try{const parts=await load();if(ticket===token){note.remove();detail.append(...parts)}}catch(e){note.textContent=e.message}
 }
+async function splits(f){
+ const venues=await allRows('venues',f),phases=await allRows('phases',f),nodes=[];
+ const labels=['T20','IT20'].includes(f.format)?['Opening 1?6','Middle 7?15','Death 16+']:['Opening 1?10','Middle 11?40','Death 41+'];
+ function stats(key,rows){
+  return table([key,'Runs','Balls faced','Strike rate','Legal balls bowled','Conceded','Wickets','Economy'],
+   rows.map(x=>[x.venue??labels[x.phase-1],x.runs,x.balls,x.strike_rate,x.legal_balls,x.conceded,x.wickets,x.economy]))
+ }
+ if(phases.length)nodes.push(el('h3','Batting and bowling by phase'),el('p','Fixed over ranges. The opening phase can differ from the official powerplay in shortened or nonstandard matches.'),stats('Overs',phases));
+ const search=el('input'),box=el('div');
+ search.placeholder='Filter by venue';search.setAttribute('aria-label','Filter by venue');
+ function render(){
+  const rows=venues.filter(x=>x.venue.toLowerCase().includes(search.value.trim().toLowerCase()));
+  box.replaceChildren(stats('Venue',rows))
+ }
+ search.oninput=render;render();
+ const details=el('details');details.append(el('summary','Venue records ('+venues.length+')'),search,box);
+ return [...nodes,details]
+}
 function profile(r){
  const f={...filters(),player_id:r.player_id};
  show(r.player+' / '+r.player_id,async()=>{
@@ -264,7 +282,7 @@ function profile(r){
   const matchups=duels.length?[el('h3','Batting matchups'),el('p','Top 15 by balls faced. Only bowler-credited dismissals count.'),search,results]:[];
   const heading=el('div',null,'row');
   heading.append(el('h3','Recent form'),select('Recent matches',[5,10,20].map(n=>[n,'Last '+n]),5,recent));
-  return [heading,block,...matchups,el('h3','Yearly '+ranks[order].toLowerCase()+' / all years in this competition selection'),bars(trend.map(x=>[x.year,x[order]]))]
+  return [heading,block,...matchups,...await splits(f),el('h3','Yearly '+ranks[order].toLowerCase()+' / all years in this competition selection'),bars(trend.map(x=>[x.year,x[order]]))]
  })
 }
 async function matches(){
@@ -304,17 +322,54 @@ function progression(points,team){
  box.append(el('h4','Cumulative runs by over'),chart,slider,label,el('p','Orange marks wicket overs. Move the slider to inspect the score before any post-innings penalties.'));
  return box
 }
+function compareInnings(innings,series){
+ const box=el('div'),chart=el('canvas'),slider=el('input'),label=el('output');
+ const last=Math.max(...series.flat().map(p=>p.over_number)),peak=Math.max(1,...series.flat().map(p=>p.score));
+ chart.width=960;chart.height=240;chart.style.width='100%';chart.setAttribute('aria-hidden','true');
+ slider.type='range';slider.min=1;slider.max=last;slider.value=Math.min(...series.map(rows=>rows.at(-1).over_number));
+ slider.style.width='100%';slider.setAttribute('aria-label','Compare scores by over');
+ const ctx=chart.getContext('2d'),x=n=>6+948*n/last;
+ function draw(){
+  const over=Number(slider.value);
+  ctx.clearRect(0,0,960,240);
+  ctx.beginPath();ctx.moveTo(x(over),0);ctx.lineTo(x(over),240);ctx.strokeStyle='#8998aa';ctx.lineWidth=2;ctx.stroke();
+  const scores=series.map((rows,i)=>{
+   ctx.beginPath();ctx.setLineDash(i?[12,6]:[]);ctx.strokeStyle=i?'#dc6739':'#159786';ctx.lineWidth=4;
+   rows.forEach((p,j)=>ctx[j?'lineTo':'moveTo'](x(p.over_number),230-220*p.score/peak));
+   ctx.stroke();ctx.setLineDash([]);
+   const point=rows.find(p=>p.over_number===over);
+   return innings[i].team+' '+(point?point.score+'/'+point.fallen:'?')
+  });
+  label.textContent='Over '+over+' ? '+scores.join(' ? ');slider.setAttribute('aria-valuetext',label.textContent)
+ }
+ slider.oninput=draw;draw();
+ box.append(el('h3','Scoring comparison'),el('p',innings[0].team+' (solid) ? '+innings[1].team+' (dashed). Each point includes any partial over. A dash means no over was recorded.'),chart,slider,label);
+ return box
+}
 function scorecard(match_id){
  show('Scorecard / '+match_id,async()=>{
   const [m]=await get('matches',{match_id});if(!m)return [el('p','Match ID not found.')];
   const innings=await get('innings',{match_id}),figures=await get('figures',{match_id,limit:500});
   const points=await allRows('progression',{match_id});
+  const partnerships=await allRows('partnerships',{match_id});
   const parts=[el('p',[m.date,m.competition||m.format,m.venue,m.winner?m.winner+' won':m.result].join(' / '))];
+  if(innings.length===2){
+   const series=innings.map(i=>points.filter(p=>p.number===i.number));
+   if(series.every(rows=>rows.length>1))parts.push(compareInnings(innings,series))
+  }
   for(const i of innings){
    const group=figures.filter(r=>r.number===i.number);
    parts.push(el('h3',i.team+'   '+(i.forfeited?'Forfeited':i.runs+'/'+i.wickets+' in '+i.legal_balls+' legal balls')));
    const series=points.filter(p=>p.number===i.number);
    if(series.length)parts.push(progression(series,i.team));
+   const stands=partnerships.filter(x=>x.number===i.number);
+   if(stands.length){
+    const details=el('details');
+    details.append(el('summary','Partnerships ('+stands.length+')'),table(['Stand','Batters','Runs incl. extras','Legal balls'],stands.map(x=>[x.stand,x.first_batter+' & '+x.second_batter,x.runs,x.legal_balls])));
+    const penalties=i.runs-stands.reduce((total,s)=>total+s.runs,0);
+    if(penalties)details.append(el('p',penalties+' penalty runs awarded separately from partnerships.'));
+    parts.push(details)
+   }
    if(!i.forfeited)parts.push(table(['Batter','Runs','Balls','Status'],group.filter(r=>r.batted).map(r=>[r.player,r.runs,r.balls,r.outs?'Out':'Not out'])),
     table(['Bowler','Legal balls','Runs conceded','Wickets'],group.filter(r=>r.legal_balls||r.wickets||r.conceded).map(r=>[r.player,r.legal_balls,r.conceded,r.wickets])))
   }
