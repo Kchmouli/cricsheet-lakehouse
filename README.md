@@ -436,3 +436,46 @@ The through-2026 fixture has 159 runs, 108 balls, five dismissals,
 $env:TEST_SPARK = '1'
 .\.venv\Scripts\python.exe -m unittest discover -s tests -p test_matchups.py
 ```
+
+## IPL phase analytics
+
+Set MATCHUP_RUN to the completed matchup directory. The build reads
+the same committed Silver version even after newer batches arrive.
+
+```powershell
+. .\setup-spark.ps1
+.\.venv\Scripts\python.exe -m cricsheet_lakehouse.phase_matchups $env:MATCHUP_RUN
+```
+
+The [Silver phase rules](SILVER.md#powerplays-and-analytical-phases)
+use recorded powerplays and the last quarter of the innings allocation
+for death overs. The final five overs of a scheduled 20-over innings
+start at over 16. A successful early chase does not move this boundary.
+Death takes precedence. Unknown coverage remains a separate category.
+Super overs and the voided fixture follow the matchup exclusions.
+
+Read the new directory after manifest.json appears. Filter over_phase
+by powerplay, middle, death or unknown.
+
+| Table | Grain and measures |
+| --- | --- |
+| ipl_phase_matchup_innings | Matchup by innings and phase |
+| ipl_phase_matchup_season | Matchup by year and phase |
+| ipl_phase_matchup_career | Matchup by phase |
+| ipl_phase_batting | Batter and phase, runs, balls faced and strike rate |
+| ipl_phase_bowling | Bowler and phase, conceded runs, legal balls and economy |
+
+The build checks one label per eligible delivery and reconciles runs,
+balls, dismissals, dots, fours and sixes against the three parent tables.
+A pair can appear in multiple phases of one innings. Recompute rates
+from counts and use the parent tables for distinct innings.
+
+For the 2008-2026 baseline, set PHASE_MATCHUP_RUN to the printed output,
+GOLD_RUN to the batting snapshot and BOWLING_RUN to the bowling snapshot.
+The test checks the Kohli and Bumrah split and both player aggregates.
+Without PHASE_MATCHUP_RUN it runs only the synthetic phase checks.
+
+```powershell
+$env:TEST_SPARK = '1'
+.\.venv\Scripts\python.exe -m unittest discover -s tests -p test_phase_matchups.py
+```

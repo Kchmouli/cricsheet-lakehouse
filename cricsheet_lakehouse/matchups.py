@@ -11,12 +11,12 @@ PAIR = ["batter_id", "bowler_id"]
 METRICS = ["runs", "balls", "dismissals", "dots", "fours", "sixes"]
 
 
-def innings(balls):
+def innings(balls, dimensions=()):
     from pyspark.sql import functions as F
     credit = F.exists("wickets", lambda w: (w.player_out == F.col("batter_name")) &
                       w.kind.isin(sorted(CREDIT)))
     return (balls.where("not is_super_over").withColumn("credit", credit)
-            .groupBy("year", "match_id", "innings_number", *PAIR).agg(
+            .groupBy("year", "match_id", "innings_number", *PAIR, *dimensions).agg(
                 F.sum("runs_batter").alias("runs"),
                 F.expr("count_if(is_ball_faced) as balls"),
                 F.expr("count_if(credit) as dismissals"),
