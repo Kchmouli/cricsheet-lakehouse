@@ -8,6 +8,9 @@ Independent community project for reproducible cricket analytics.
 The pipeline builds [16 Silver tables](SILVER.md) from a validated
 local snapshot. Landing uses only the Python 3.11+ standard library.
 
+[Open the IPL Explorer guide](LIVE.md) for incremental Gold, venue and
+opposition splits, batting order, phase matchups and offline dashboards.
+
 ## Architecture
 
 ```mermaid
@@ -20,6 +23,8 @@ flowchart TD
     Accepted --> Snapshot["Committed snapshot"]
     Landing -->|Recent archive| Batch["Validate revisions and replace changed matches"]
     Batch --> Snapshot
+    Snapshot --> Live["Incremental Gold match facts"]
+    Live --> Explorer["IPL Explorer: local HTML and CSV"]
     Snapshot --> Player["Gold: IPL batting, bowling and fielding"]
     Snapshot --> Team["Gold: team results and league points"]
     Reports["Sourced washouts"] --> Team
@@ -30,7 +35,7 @@ flowchart TD
 Start with a full archive and the [Silver build](SILVER.md). The
 [incremental loader](INCREMENTAL.md) pins the baseline, then publishes
 validated batches under a local commit version. Gold readers combine the
-baseline and the batches for one version. Rebuild Gold after a refresh.
+baseline and the batches for one version. Refresh [incremental Gold](LIVE.md) after Silver changes.
 The standings calculation uses the version recorded in the team manifest.
 
 The standard library handles landing. The local transformation pipeline

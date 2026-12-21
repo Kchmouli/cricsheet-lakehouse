@@ -1,0 +1,152 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>IPL Explorer | Cricsheet Lakehouse</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f5f4;color:#152f36;font:15px/1.5 system-ui,sans-serif}
+header{background:#0d3039;color:white;border-top:5px solid #fdbb69}main,.wrap{max-width:1200px;margin:auto;padding:24px}
+.brand,nav,.row,.split{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.brand{font-size:13px;letter-spacing:.15em;font-weight:700}.brand small{margin-left:auto;color:#acd8cf}
+header .wrap{position:relative;overflow:hidden;padding-bottom:0}
+h1{font-size:clamp(30px,5vw,50px);margin:16px 0 0;letter-spacing:-.04em}
+h2{font-size:21px;margin:0;letter-spacing:-.02em}p{margin:4px 0 18px;color:#52676c}
+header p{color:#bddad8}header svg{position:absolute;right:4%;bottom:-34px;width:230px;opacity:.78;pointer-events:none}
+button,select{font:inherit;color:inherit;cursor:pointer}button{border:0;background:none;font-weight:650;padding:9px}
+nav{gap:2px}nav button{padding:12px 18px;border-bottom:4px solid transparent;color:#c4dbdc}
+nav button[aria-pressed=true]{color:white;border-color:#fdbb69}
+.filters,.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(148px,1fr));gap:12px}
+label{font-size:12px;font-weight:650;color:#475e64;min-width:0}select{display:block;width:100%;background:white;font-size:14px;padding:10px 6px;border:1px solid #c9d6d6;border-radius:7px;margin-top:4px}
+.filters button{align-self:end;color:#006b60;border:1px solid #9fc9c4;border-radius:7px}
+.row{justify-content:space-between;margin:22px 0 14px}.row label{min-width:200px}
+.stat,.panel{background:white;border:1px solid #dce4e2;border-radius:12px;padding:18px;min-width:0}
+.stat{font-size:13px;color:#53676b}.stat b{display:block;font-size:30px;color:#102f37;letter-spacing:-.04em}
+.stat:first-child{background:#076960;color:white}.stat:first-child b{color:white}
+.panel{margin-top:18px}.split{justify-content:space-between;margin-bottom:12px}
+.split select{width:auto}.scroll{overflow:auto;max-height:480px}
+table{border-collapse:separate;border-spacing:0;width:100%;font-size:14px;white-space:nowrap;font-variant-numeric:tabular-nums}
+th,td{padding:11px 13px;text-align:right;border-bottom:1px solid #e7eeee}
+td:first-child,th:first-child{text-align:left;white-space:normal;min-width:150px;font-weight:650}
+th{background:#eaf1ef;position:sticky;top:0;z-index:1;font-size:13px}
+th button{padding:0}tr:hover td{background:#f2faf9}
+.bar{display:grid;grid-template-columns:minmax(105px,28%) 1fr 52px;align-items:center;gap:12px;font-size:13px;margin:10px 0}
+.bar span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.track{background:#eef3f2;border-radius:4px}
+.fill{height:14px;border-radius:4px;background:#008679}.bar:first-child .fill{background:#d88028}
+.bar b{text-align:right}footer{font-size:13px;color:#51676e;padding:22px 0}a{color:#06675f}
+[hidden]{display:none!important}:focus-visible{outline:3px solid #de9023;outline-offset:2px}
+@media(max-width:720px){header svg{display:none}main,.wrap{padding:15px}nav button{font-size:13px;padding:10px 6px}.stats,.filters{grid-template-columns:1fr 1fr}.panel,.stat{padding:12px}.row label{width:100%}.split select{max-width:100%}}
+</style>
+<header><div class="wrap">
+<div class="brand">CRICSHEET LAKEHOUSE <small id="ver"></small></div>
+<svg viewBox="0 0 240 240" aria-hidden="true" fill="none" stroke="#619f98" stroke-width="1.4" transform="rotate(22)">
+<ellipse cx="120" cy="120" rx="96" ry="113"/><rect x="64" y="36" width="112" height="168" rx="56" stroke-dasharray="4 5"/>
+<path d="M106 65h28v110h-28zM99 77h42M99 163h42M120 163l54-115" stroke="#99d4c6"/>
+<circle cx="174" cy="48" r="6" fill="#fdbb69" stroke="none"/></svg>
+<h1>IPL Explorer</h1><p id="range"></p>
+<nav aria-label="Analysis" id="nav"></nav></div></header>
+<main>
+<div class="filters" id="filters"></div>
+<div class="row"><h2 id="title"></h2><label id="groupLabel">Break down by<select id="group"></select></label></div>
+<p id="context"></p>
+<div class="stats" id="stats" aria-live="polite"></div>
+<section class="panel" id="chart"><div class="split"><h2 id="chartTitle"></h2><select id="metric" aria-label="Chart metric"></select></div><div id="bars"></div></section>
+<section class="panel"><div class="split"><h2 id="tableTitle"></h2><button id="csv">Export CSV &#8595;</button></div><div class="scroll"><table id="grid"></table></div></section>
+<footer>Data from <a href="https://cricsheet.org/">Cricsheet</a> under the <a href="https://opendatacommons.org/licenses/by/1-0/">Open Data Commons Attribution License</a>. Local snapshot. League tables include sourced washouts.
+<a href="https://github.com/Kchmouli/cricsheet-lakehouse">Methods and source code</a></footer>
+</main>
+<script>
+'use strict';
+const D=/*DATA*/null;
+const $=id=>document.getElementById(id), el=(tag,txt)=>{let n=document.createElement(tag);if(txt!=null)n.textContent=txt;return n};
+const modes={batting:'Batting',bowling:'Bowling',fielding:'Fielding',matchups:'Matchups',league:'Standings'};
+const unique=x=>[...new Set(x)], name=id=>D.people[id]||id;
+const years=unique(D.league.map(r=>r.year)).sort((a,b)=>b-a);
+const fmt=x=>x==null?'\u2014':typeof x==='number'?x.toLocaleString('en-US',{maximumFractionDigits:3}):x;
+const ratio=(n,d)=>d?Math.round(100*n/d)/100:null;
+let mode='batting',values={},sort=1,dir=-1,exportRows=[];
+$('ver').textContent='SILVER '+D.version;
+$('range').textContent=years.at(-1)+' - '+years[0]+'  /  '+years.length+' seasons';
+function opts(node,items,selected){
+ node.replaceChildren();for(const [v,label] of items)node.add(new Option(label,v));
+ if(items.some(p=>String(p[0])===String(selected)))node.value=selected;
+}
+function picker(key,title,items,def){
+ let label=el('label',title),s=el('select');s.id=key;label.append(s);$('filters').append(label);
+ opts(s,items,def);values[key]=s.value;s.onchange=()=>{values[key]=s.value;render()};
+}
+function options(arr,label,fn=x=>x){
+ let options=unique(arr).map(v=>[v,fn(v)]).sort((a,b)=>a[1].localeCompare(b[1]));
+ return [['',label],...options];
+}
+const roles={first:'Batting first',chase:'Chasing'};
+function setup(next){
+ mode=next;values={};sort=mode==='league'?0:1;dir=mode==='league'?1:-1;
+ for(let b of $('nav').children)b.setAttribute('aria-pressed',b.dataset.mode===mode);
+ $('filters').replaceChildren();$('groupLabel').hidden=$('chart').hidden=mode==='league';
+ const ys=years.map(y=>[y,y]);
+ if(mode==='league'){picker('year','Season',ys,years[0]);render();return}
+ const data=D[mode],pair=mode==='matchups',bat=mode==='batting'||pair;
+ picker('player',pair?'Batter':'Player',options(data.map(r=>r[6]),'All players',name),mode==='bowling'?'462411b3':mode==='fielding'?'4a8a2e3b':'ba607b88');
+ if(pair)picker('bowler','Bowler',options(data.map(r=>r[7]),'All bowlers',name),'462411b3');
+ picker('year','Season',[['','All seasons'],...ys],'');
+ picker('venue','Venue',options(data.map(r=>r[1]),'All venues',id=>D.venues[id]||id),'');
+ picker('opp','Opposition',options(data.map(r=>r[2]),'All opponents'),'');
+ picker('role',bat?'Batting side':'Opposition batting', [['','Both innings'],...Object.entries(roles)],'');
+ const reset=el('button','Reset');reset.onclick=()=>setup(mode);$('filters').append(reset);
+ opts($('group'),[...pair?[['8','Phase'],['7','Bowler']]:[],['0','Season'],['1','Venue'],['2','Opposition'],['3','Batting order'],['4','Team'],['6',pair?'Batter':'Player']],pair?'8':'2');
+ $('metric').replaceChildren();render()
+}
+function stats(rows){
+ let sum=i=>rows.reduce((s,r)=>s+r[i],0),count=f=>rows.filter(f).length;
+ if(mode==='league')return [];
+ if(mode==='fielding')return [rows.length,count(r=>r[7].startsWith('caught')),count(r=>r[7]==='stumped'),count(r=>r[7]==='run out'),count(r=>r[8])];
+ if(mode==='bowling')return [sum(7),sum(8),sum(9),sum(10),ratio(6*sum(9),sum(8)),ratio(sum(9),sum(7)),ratio(sum(8),sum(7))];
+ let k=mode==='batting'?7:9;
+ return [sum(k),sum(k+1),sum(k+2),ratio(100*sum(k),sum(k+1)),ratio(sum(k),sum(k+2)),sum(k+3),sum(k+4)]
+}
+const columns={batting:['Runs','Balls','Outs','Strike rate','Average','Fours','Sixes'],bowling:['Wickets','Legal balls','Conceded','Maidens','Economy','Average','Strike rate'],fielding:['Contributions','Catches','Stumpings','Run-outs','Substitutes'],league:['Team','P','W','L','NR','Points','NRR']};
+columns.matchups=['Runs','Balls','Bowler outs','Strike rate','Average','Fours','Sixes'];
+function cards(items){
+ $('stats').replaceChildren(...items.map(([title,value])=>{let e=el('div',title);e.className='stat';e.append(el('b',fmt(value)));return e}))
+}
+function table(head,rows){
+ rows.sort((a,b)=>a[sort]==null?1:b[sort]==null?-1:dir*(typeof a[sort]==='number'?a[sort]-b[sort]:String(a[sort]).localeCompare(String(b[sort]))));
+ exportRows=[head,...rows];let tr=el('tr'),thead=el('thead'),tbody=el('tbody');
+ head.forEach((h,i)=>{let th=el('th'),b=el('button',h+(sort===i?(dir===1?' +':' -'):''));
+ b.onclick=()=>{dir=i===sort?-dir:i? -1:1;sort=i;render()};th.append(b);tr.append(th)});
+ thead.append(tr);for(let row of rows){let r=el('tr');for(let v of row)r.append(el('td',fmt(v)));tbody.append(r)}
+ $('grid').replaceChildren(thead,tbody);$('csv').disabled=!rows.length
+}
+function render(){
+ const v=values, cols=columns[mode];
+ if(mode==='league'){
+ let rows=D.league.filter(r=>r.year==v.year).sort((a,b)=>a.standing-b.standing);
+ $('title').textContent=v.year+' league standings';$('context').textContent='Ranked by points, wins and net run rate. Playoffs excluded.';
+ cards([['League leader',rows[0].team],['Teams',rows.length],['Fixtures',rows.reduce((s,r)=>s+r.played,0)/2]]);
+ $('tableTitle').textContent='Points table';
+ table(['Rank',...cols],rows.map(r=>[r.standing,r.team,r.played,r.wins,r.losses,r.no_results,r.points,r.nrr]));return
+ }
+ let rows=D[mode].filter(r=>(!v.player||r[6]===v.player)&&(!v.year||r[0]==v.year)&&(!v.venue||r[1]===v.venue)&&(!v.opp||r[2]===v.opp)&&(!v.role||r[3]===v.role)&&(!v.bowler||r[7]===v.bowler));
+ let g=+$('group').value,label=$('group').selectedOptions[0].text;
+ $('title').textContent=(v.player?name(v.player):'All players')+(v.bowler?' vs '+name(v.bowler):'');
+ $('context').textContent=rows.length?unique(rows.map(r=>r[5])).length+' matches with contributions. '+({batting:'Balls faced exclude wides.',matchups:'Only dismissals credited to the bowler count.',fielding:'Substitute contributions are included. Shared run-outs count once per named participant.',bowling:'Economy is runs conceded per six legal balls.'})[mode]:'No records for these filters. Try another season or reset.';
+ let summary=stats(rows);cards(rows.length?cols.map((c,i)=>[c,summary[i]]):[]);
+ let groups=new Map();for(let r of rows){if(!groups.has(r[g]))groups.set(r[g],[]);groups.get(r[g]).push(r)}
+ let list=[...groups].map(([id,group])=>[g===1?D.venues[id]||id:g===3?roles[id]:g===6||g===7?name(id):id,...stats(group)]);
+ $('tableTitle').textContent=label+' breakdown';table([label,...cols],list);
+ let metric=$('metric');opts(metric,cols.map((c,i)=>[i+1,c]),metric.value||1);let idx=+metric.value;
+ let top=list.filter(r=>r[idx]!=null).sort((a,b)=>b[idx]-a[idx]).slice(0,10);
+ $('chartTitle').textContent=cols[idx-1]+' by '+label.toLowerCase()+(list.length>10?' (highest 10)':'');
+ $('bars').replaceChildren(...top.map(r=>{let bar=el('div'),track=el('div'),fill=el('div'),tag=el('span',r[0]);tag.title=r[0];bar.className='bar';track.className='track';fill.className='fill';fill.style.width=(100*r[idx]/(top[0][idx]||1))+'%';track.append(fill);bar.append(tag,track,el('b',fmt(r[idx])));return bar}));
+ if(!top.length)$('bars').textContent='No values for this metric.'
+}
+for(let [key,title] of Object.entries(modes)){let b=el('button',title);b.dataset.mode=key;b.onclick=()=>setup(key);$('nav').append(b)}
+$('group').onchange=render;$('metric').onchange=render;
+$('csv').onclick=()=>{
+ const cell=v=>{let s=String(v??'');if(typeof v==='string'&&/^[\s]*[=+@-]/.test(s))s="'"+s;return '"'+s.replaceAll('"','""')+'"'};
+ let a=el('a');a.download='ipl-'+mode+'.csv';a.href=URL.createObjectURL(new Blob([exportRows.map(r=>r.map(cell).join(',')).join('\r\n')],{type:'text/csv'}));a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+};
+setup('batting');
+</script>
+</html>

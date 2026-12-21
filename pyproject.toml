@@ -1,6 +1,6 @@
 [project]
 name = "cricsheet-lakehouse"
-version = "0.1.0"
+version = "0.2.0"
 requires-python = ">=3.11"
 dependencies = []
 license = "Apache-2.0"
@@ -21,3 +21,6 @@ spark = ["pyspark==4.0.1", "delta-spark==4.0.0"]
 
 [tool.setuptools]
 packages = ["cricsheet_lakehouse"]
+
+[tool.setuptools.package-data]
+cricsheet_lakehouse = ["dashboard.html"]

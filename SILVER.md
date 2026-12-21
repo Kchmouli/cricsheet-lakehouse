@@ -28,6 +28,10 @@ rebuilding, use the three completed snapshot directories below. Substitute
 new paths together when rebuilding. The acceptance command follows the
 manifests to locate deliveries, historical Bronze, source ZIP and match
 tables. It refuses mismatched dependencies and fails if any test skips.
+For the full v0.2.0 suite, also configure the [Gold and dashboard test
+paths](LIVE.md#validation), including LIVE_RUN and DASHBOARD_FILE, before
+running acceptance. For a Silver-only check, use the individual test
+commands below.
 
 ```powershell
 . .\setup-spark.ps1
