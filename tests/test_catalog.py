@@ -118,6 +118,13 @@ class Catalog(unittest.TestCase):
             catalog.insert(db, "1", raw, hashlib.sha256(raw).hexdigest())
             (row,) = api.query(db, "/v1/matchups", {"batter_id": "1"})
             self.assertEqual((row["runs"], row["balls"], row["dismissals"]), (6, 3, 1))
+            (band,) = api.query(db, "/v1/acceleration", {"player_id": "1"})
+            self.assertEqual(
+                (band["runs"], band["balls"], band["strike_rate"]), (6, 3, 200)
+            )
+            self.assertEqual(
+                api.query(db, "/v1/acceleration", {"player_id": "1", "minimum": 31}), []
+            )
             (point,) = api.query(db, "/v1/progression", {"match_id": "1"})
             self.assertEqual(
                 (point["score"], point["fallen"], point["legal"]), (13, 2, 2)
@@ -200,6 +207,14 @@ class Catalog(unittest.TestCase):
             def totals(sql):
                 return tuple(db.execute(sql))
 
+            self.assertEqual(
+                totals(
+                    "SELECT player_id,sum(runs),sum(balls) FROM figures WHERE balls>0 GROUP BY player_id ORDER BY player_id"
+                ),
+                totals(
+                    "SELECT player_id,sum(runs),sum(balls) FROM acceleration GROUP BY player_id ORDER BY player_id"
+                ),
+            )
             fields = "sum(runs),sum(balls),sum(legal_balls),sum(conceded),sum(wickets)"
             scope = """ JOIN matches USING(match_id)
               WHERE balls_per_over=6 AND format IN ('T20','IT20','ODM','ODI')
@@ -263,6 +278,37 @@ class Catalog(unittest.TestCase):
             )
             self.assertEqual(
                 [(r["innings"], r["balls"], r["difference"]) for r in tempo], expected
+            )
+        for minimum, expected in [
+            (
+                1,
+                [
+                    (275, 1429, 1305),
+                    (243, 1528, 1142),
+                    (209, 2305, 1765),
+                    (144, 1636, 1278),
+                    (100, 2438, 1436),
+                ],
+            ),
+            (
+                31,
+                [
+                    (100, 582, 500),
+                    (100, 709, 500),
+                    (100, 1321, 1000),
+                    (100, 1264, 1000),
+                    (100, 2438, 1436),
+                ],
+            ),
+        ]:
+            bands = rows(
+                "acceleration",
+                competition="Indian Premier League",
+                player_id="ba607b88",
+                minimum=minimum,
+            )
+            self.assertEqual(
+                [(x["innings"], x["runs"], x["balls"]) for x in bands], expected
             )
         for minimum, expected in [(3, 4312), (5, 3780)]:
             recovery = rows(

@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import sqlite3
+from bisect import bisect_right
 from collections import defaultdict
 from contextlib import closing
 from pathlib import Path
@@ -13,6 +14,8 @@ from .acceptance import manifest
 from .benchmarks import CREDIT
 from .incremental import current
 from .wickets import NOT_OUT
+
+BAND_STARTS = (1, 6, 11, 21, 31)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS checkpoint(version INTEGER, base TEXT, history TEXT);
@@ -30,6 +33,11 @@ CREATE TABLE IF NOT EXISTS figures(
  outs INTEGER, legal_balls INTEGER, conceded INTEGER, wickets INTEGER,
  catches INTEGER, stumpings INTEGER, run_outs INTEGER,
  PRIMARY KEY(match_id,number,team,player_id));
+CREATE TABLE IF NOT EXISTS acceleration(
+ match_id TEXT REFERENCES matches ON DELETE CASCADE, number INTEGER,
+ player_id TEXT, first_ball INTEGER, runs INTEGER, balls INTEGER, innings_balls INTEGER,
+ PRIMARY KEY(match_id,number,player_id,first_ball));
+CREATE INDEX IF NOT EXISTS acceleration_player ON acceleration(player_id);
 CREATE TABLE IF NOT EXISTS phases(
  match_id TEXT REFERENCES matches ON DELETE CASCADE, number INTEGER, phase INTEGER,
  player_id TEXT, runs INTEGER, balls INTEGER, legal_balls INTEGER, conceded INTEGER, wickets INTEGER,
@@ -96,6 +104,7 @@ def insert(db, mid, raw, digest):
         score = penalty.get("pre", 0)
         duels = defaultdict(lambda: [0, 0, 0])
         points = []
+        bands = defaultdict(lambda: [0, 0])
         phases = defaultdict(lambda: [0] * 5)
         stands = []
         limits = (
@@ -133,6 +142,12 @@ def insert(db, mid, raw, digest):
                 bat[0] = line(team, ball["non_striker"])[0] = 1
                 bat[1] += r["batter"]
                 bat[2] += "wides" not in extras
+                if "wides" not in extras:
+                    faced = bat[2]
+                    start = BAND_STARTS[bisect_right(BAND_STARTS, faced) - 1]
+                    band = bands[people[ball["batter"]], start]
+                    band[0] += r["batter"]
+                    band[1] += 1
                 duel = duels[people[ball["batter"]], ball["bowler"]]
                 duel[0] += r["batter"]
                 duel[1] += "wides" not in extras
@@ -167,6 +182,13 @@ def insert(db, mid, raw, digest):
                             if f.get("name"):
                                 line(opponent, f["name"])[index] += 1
             points.append((mid, num, over.get("over", idx) + 1, score, outs, legal))
+        db.executemany(
+            "INSERT INTO acceleration VALUES (?,?,?,?,?,?,?)",
+            (
+                (mid, num, pid, start, *stats, players[team, pid][2])
+                for (pid, start), stats in bands.items()
+            ),
+        )
         db.executemany(
             "INSERT INTO phases VALUES (?,?,?,?,?,?,?,?,?)",
             ((mid, num, phase, pid, *stats) for (phase, pid), stats in phases.items()),
@@ -234,7 +256,7 @@ def refresh(source, path):
                     or json.loads(history) != state["batches"][:version]
                 ):
                     raise ValueError("Source history changed. Use a new database.")
-                if db.execute("PRAGMA user_version").fetchone()[0] < 2:
+                if db.execute("PRAGMA user_version").fetchone()[0] < 3:
                     old = None
                     version = 0
                 elif version == state["version"]:
@@ -274,7 +296,7 @@ def refresh(source, path):
                     json.dumps(state["batches"]),
                 ),
             )
-            db.execute("PRAGMA user_version=2")
+            db.execute("PRAGMA user_version=3")
             return len(sources)
 
 

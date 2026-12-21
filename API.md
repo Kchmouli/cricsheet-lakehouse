@@ -205,3 +205,37 @@ filters include competition, year, team and minimum (3 or 5). Use
 * Multiple windows can overlap and reuse controls. Shortened games, venue,
   team strength and batter identity can affect comparisons. Avoid causal or
   predictive interpretations. Counts are windows, not independent games.
+
+## Batting acceleration
+
+After upgrading, run `python -m cricsheet_lakehouse.catalog` once to populate
+the new intervals from the pinned match archives. Allow the rebuild to
+finish before reopening Explorer. Restart the local server and select a
+batter under Players. The chart sits below batting matchups.
+
+`/v1/acceleration?player_id=ba607b88&competition=Indian%20Premier%20League&minimum=31`
+
+Each interval starts at ball 1, 6, 11, 21 or 31 of the individual batter's
+innings. The final interval includes all remaining balls. Count no-balls,
+exclude wides and Super Overs, and use runs off the bat. Each strike rate is
+100 times total runs divided by total balls in the interval. Rates weight
+balls equally, so longer stays carry more weight in the last interval.
+
+With all innings, a batter who faced seven balls contributes five to the
+first interval and two to the second. The chart also lets you restrict the
+entire series to innings of at least 31 balls. The API accepts minimum lengths
+of 1 (default), 10, 20, 30 and 31. The longer sample selects innings where the
+batter stayed in long enough. It cannot predict how a short innings would
+have unfolded.
+
+| IPL snapshot, V Kohli | All innings reaching interval | SR | SR in the same 100 innings of 31+ balls |
+| --- | ---: | ---: | ---: |
+| 1-5 | 275 | 109.50 | 116.40 |
+| 6-10 | 243 | 133.80 | 141.80 |
+| 11-20 | 209 | 130.59 | 132.10 |
+| 21-30 | 144 | 128.01 | 126.40 |
+| 31+ | 100 | 169.78 | 169.78 |
+
+These numbers were checked separately by slicing individual innings in
+the source ZIP. The increase after ball 30 persists in the fixed cohort.
+It may partly reflect when in the team innings those balls were faced.

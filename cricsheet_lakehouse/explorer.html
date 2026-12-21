@@ -309,6 +309,33 @@ async function tempo(f,labels){
  el('p','Change the minimum to check sensitivity. N/A means no qualifying comparison. This measures scoring pace only. Roles, wickets and chase targets can differ.'));
  render(6);return box
 }
+async function acceleration(f){
+ const box=el('div',null,'tempo'),head=el('div',null,'row'),plot=el('div'),hint=el('p');
+ const labels={1:'1-5',6:'6-10',11:'11-20',21:'21-30',31:'31+'};
+ const data=await Promise.all([1,31].map(minimum=>get('acceleration',{...f,minimum})));
+ const peak=Math.max(1,...data.flat().map(r=>r.strike_rate));
+ function draw(value){
+  const rows=data[value==='31'?1:0];
+  plot.replaceChildren();
+  if(!rows.length){
+   hint.textContent=data[0].length?'No innings reached this cutoff in the current selection.':'Refresh the local catalog to enable acceleration.';return
+  }
+  hint.textContent=value==='31'?
+   'Only innings reaching 31 balls. The same innings contribute to every interval. This selects longer stays at the crease.':
+   'Each interval includes innings that reached it. Later intervals exclude shorter innings, so the mix of innings changes.';
+  for(const r of rows){
+   const line=el('div',null,'delta'),track=el('div',null,'track'),fill=el('div',null,'fill');
+   fill.style.width=(100*r.strike_rate/peak)+'%';track.append(fill);
+   line.append(el('span','Balls '+labels[r.first_ball]),track,el('strong',r.strike_rate.toFixed(1)));
+   plot.append(line)
+  }
+  plot.append(table(['Ball interval','Innings','Balls faced','Runs','Strike rate'],rows.map(r=>[labels[r.first_ball],r.innings,r.balls,r.runs,r.strike_rate])));
+  if(rows.some(r=>r.innings<10))plot.append(el('p','At least one interval has fewer than 10 innings. Treat these rates cautiously.'))
+ }
+ head.append(el('h3','Batting acceleration'),select('Innings length',[[1,'All innings'],[31,'Same innings (31+ balls)']],1,draw));
+ box.append(head,el('p','Strike rate by balls faced since the batter arrived. The scale stays fixed when switching samples.'),hint,plot);
+ draw('1');return box
+}
 async function splits(f){
  const venues=await allRows('venues',f),phases=await allRows('phases',f),nodes=[];
  const labels=['T20','IT20'].includes(f.format)?['Opening 1-6','Middle 7-15','Death 16+']:['Opening 1-10','Middle 11-40','Death 41+'];
@@ -316,6 +343,7 @@ async function splits(f){
   return table([key,'Runs','Balls faced','Strike rate','Legal balls bowled','Conceded','Wickets','Economy'],
    rows.map(x=>[x.venue??x.opponent??labels[x.phase-1],x.runs,x.balls,x.strike_rate,x.legal_balls,x.conceded,x.wickets,x.economy]))
  }
+ if(venues.some(r=>r.balls))nodes.push(await acceleration(f));
  if(phases.some(r=>r.balls))nodes.push(await tempo(f,labels));
  if(phases.length)nodes.push(el('h3','Batting and bowling by phase'),el('p','Fixed over ranges. The opening phase can differ from the official powerplay in shortened or nonstandard matches.'),stats('Overs',phases));
  const search=el('input'),box=el('div');

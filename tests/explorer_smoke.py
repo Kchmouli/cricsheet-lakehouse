@@ -52,10 +52,17 @@ with server(Path("data/analytics.sqlite"), 0) as api, sync_playwright() as drive
             page.locator("#detail summary").first.click()
             page.get_by_label("Filter by venue").fill("Wankhede")
             assert "Wankhede" in page.locator("#detail details").first.inner_text()
-            assert page.locator(".delta").count() == 3
-            before = page.locator(".tempo tbody").inner_text()
+            assert page.locator(".delta").count() == 8
+            curve = page.locator("#detail .tempo").first
+            page.get_by_label("Innings length").select_option("31")
+            assert (
+                len(set(curve.locator("tbody tr td:nth-child(2)").all_inner_texts()))
+                == 1
+            )
+            assert curve.locator("tbody tr").count() == 5
+            before = page.locator(".tempo tbody").last.inner_text()
             page.get_by_label("Minimum teammate balls").select_option("12")
-            assert page.locator(".tempo tbody").inner_text() != before
+            assert page.locator(".tempo tbody").last.inner_text() != before
             assert "Milestone frequency" in page.locator("#detail").inner_text()
             page.get_by_text("Opponent records", exact=False).first.click()
             assert "Australia" in page.locator("#detail details").last.inner_text()

@@ -17,6 +17,8 @@ opposition splits, batting order, phase matchups and offline dashboards.
 
 [International and domestic API](API.md) | [Operations guide](OPERATIONS.md) | [Daily jobs](OPERATIONS.md#windows-schedule) | [Docker](OPERATIONS.md#docker)
 
+[Reproduce the December 2026 baseline](REPLAY.md) | [Batting acceleration](API.md#batting-acceleration)
+
 ## Architecture
 
 ```mermaid

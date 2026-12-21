@@ -40,6 +40,25 @@ class Explorer(unittest.TestCase):
         self.assertEqual(self.rows("players", q="%"), [])
         self.assertEqual(self.rows("scopes")[0]["matches"], 3)
 
+    def test_acceleration(self):
+        self.db.executemany(
+            "INSERT INTO acceleration VALUES (?,1,'p',?,?,?,?)",
+            [
+                ("a", 1, 5, 5, 5),
+                ("b", 1, 3, 5, 31),
+                ("b", 6, 5, 5, 31),
+                ("b", 11, 12, 10, 31),
+                ("b", 21, 10, 10, 31),
+                ("b", 31, 4, 1, 31),
+            ],
+        )
+        rows = self.rows("acceleration", player_id="p")
+        self.assertEqual((rows[0]["innings"], rows[0]["strike_rate"]), (2, 80))
+        longer = self.rows("acceleration", player_id="p", minimum=31)
+        self.assertEqual([r["strike_rate"] for r in longer], [60, 100, 120, 100, 400])
+        with self.assertRaises(ValueError):
+            self.rows("acceleration", player_id="p", minimum=0)
+
     def test_tempo(self):
         self.db.executemany(
             "INSERT INTO phases VALUES (?,?,?,?,?,?,0,0,0)",

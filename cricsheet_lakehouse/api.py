@@ -53,6 +53,24 @@ def query(db, path, params):
     if path == "/v1/matches":
         sql = "SELECT m.* FROM matches m"
         order = "date DESC,match_id"
+    elif path == "/v1/acceleration":
+        if not params.get("player_id"):
+            raise ValueError("Select a batter")
+        minimum = int(params.pop("minimum", 1))
+        if minimum not in (1, 10, 20, 30, 31):
+            raise ValueError("Invalid innings length")
+        if not db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='acceleration'"
+        ).fetchone():
+            return []
+        allowed = FILTERS | {"player_id"}
+        predicates.append("innings_balls>=?")
+        values.append(minimum)
+        sql = f"""SELECT first_ball,{SCOPE},count(*) AS innings,
+            sum(runs) AS runs,sum(balls) AS balls,
+            round(100.0*sum(runs)/sum(balls),2) AS strike_rate
+            FROM acceleration JOIN matches USING(match_id)"""
+        group = order = "first_ball," + SCOPE
     elif path == "/v1/tempo":
         player = params.pop("player_id", "")
         minimum = int(params.pop("min_peer_balls", "6"))
