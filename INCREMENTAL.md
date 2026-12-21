@@ -53,4 +53,5 @@ in place because the commits contain absolute paths.
 This implementation targets small updates. It rebuilds shared dimensions,
 stores the match index per commit and reads prior batches through unions.
 Periodically rebuild and accept a new baseline in a separate root to
-bound query cost. There is no automatic compaction or scheduling.
+bound query cost. Compaction is manual. For daily scheduling, see
+[operations](OPERATIONS.md).

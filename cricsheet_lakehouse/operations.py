@@ -9,7 +9,7 @@ from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from . import bronze, dashboard, incremental, landing, live, registers
+from . import api, bronze, catalog, dashboard, incremental, landing, live, registers
 from .acceptance import manifest
 
 
@@ -114,6 +114,11 @@ def health(root, at):
         or Path(latest["dashboard"]).stat().st_size != latest["bytes"]
     ):
         raise ValueError("Dashboard missing or truncated")
+    if "catalog_changes" in latest and (
+        api.fetch(root / "analytics.sqlite", "/v1/matches", {"limit": 1})["version"]
+        != latest["version"]
+    ):
+        raise ValueError("Stale catalog")
     return latest
 
 
@@ -188,6 +193,15 @@ def refresh(root, full=False):
             gold = live.update(spark, source, target)
             check_layers(silver, gold)
             report.update(version=gold["version"], total_matches=len(silver["matches"]))
+            database = root / "analytics.sqlite"
+            if database.exists() or "catalog_changes" in previous:
+                step("catalog")
+                report["catalog_changes"] = catalog.refresh(source, database)
+                if (
+                    api.fetch(database, "/v1/matches", {"limit": 1})["version"]
+                    != gold["version"]
+                ):
+                    raise ValueError("Catalog version mismatch")
             step("dashboard")
             file = Path(previous.get("dashboard", ""))
             if (

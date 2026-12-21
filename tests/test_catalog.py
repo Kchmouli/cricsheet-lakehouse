@@ -1,0 +1,142 @@
+import hashlib
+import json
+import os
+import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from threading import Thread
+from urllib.error import HTTPError
+from urllib.request import urlopen
+from zipfile import ZipFile
+
+from cricsheet_lakehouse import api, catalog
+from cricsheet_lakehouse.incremental import publish
+
+
+class Catalog(unittest.TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.db = self.root / "catalog.sqlite"
+        self.base = {"ball_phase": str(self.root / "phase")}
+        (self.root / "manifest.json").write_text(
+            json.dumps({"landing": str(self.root)})
+        )
+        self.input(0, 4)
+
+    def input(self, version, runs):
+        run = self.root / str(version) if version else self.root
+        run.mkdir(exist_ok=True)
+        if version:
+            (run / "manifest.json").write_text(json.dumps({"source": str(run)}))
+        info = {
+            "teams": ["A", "B"],
+            "dates": ["2024-01-01"],
+            "team_type": "international",
+            "match_type": "ODI",
+            "season": "2024",
+            "gender": "female",
+            "venue": "Test",
+            "registry": {"people": {"x": "1", "y": "2", "z": "3"}},
+            "balls_per_over": 6,
+            "outcome": {"winner": "A"},
+        }
+        ball = {
+            "batter": "x",
+            "non_striker": "y",
+            "bowler": "z",
+            "runs": {"total": runs, "batter": runs},
+        }
+        inn = {"team": "A", "overs": [{"deliveries": [ball]}]}
+        raw = json.dumps(
+            {"info": info, "innings": [inn, dict(inn, super_over=True)]}
+        ).encode()
+        with ZipFile(run / "source.zip", "w") as z:
+            z.writestr("1.json", raw)
+        state = {
+            "version": version,
+            "base": self.base,
+            "matches": {"1": {"sha256": hashlib.sha256(raw).hexdigest()}},
+            "batches": [
+                {"ids": ["1"], "path": str(self.root / str(i))}
+                for i in range(1, version + 1)
+            ],
+        }
+        publish(self.root, state)
+
+    def test_replace(self):
+        self.assertEqual(catalog.refresh(self.root, self.db), 1)
+        self.assertEqual(catalog.refresh(self.root, self.db), 0)
+        self.input(1, 6)
+        catalog.refresh(self.root, self.db)
+        self.input(2, 1)
+        with ZipFile(self.root / "2/source.zip", "w") as z:
+            z.writestr("1.json", "bad")
+        with self.assertRaises(ValueError):
+            catalog.refresh(self.root, self.db)
+        data = api.fetch(self.db, "/v1/players", {"player_id": "1"})
+        self.assertEqual(data["version"], 1)
+        self.assertEqual(data["rows"][0]["runs"], 6)
+
+    def test_http(self):
+        catalog.refresh(self.root, self.db)
+        with api.server(self.db, 0) as http:
+            worker = Thread(target=http.serve_forever, daemon=True)
+            worker.start()
+            try:
+                base = f"http://127.0.0.1:{http.server_port}/v1/"
+                for route in (
+                    "players?sort=wickets",
+                    "matches?gender=female",
+                    "innings",
+                    "competitions",
+                ):
+                    with urlopen(base + route, timeout=5) as response:
+                        self.assertTrue(json.load(response)["rows"])
+                for route, status in [
+                    ("bad", 404),
+                    ("players?sort=x", 400),
+                    ("matches?limit=501", 400),
+                    ("matches?x=1", 400),
+                    ("players?year=1&year=2", 400),
+                ]:
+                    with self.assertRaises(HTTPError) as error:
+                        urlopen(base + route, timeout=5)
+                    self.assertEqual(error.exception.code, status)
+            finally:
+                http.shutdown()
+                worker.join()
+
+    def test_history(self):
+        if not os.getenv("CATALOG_DB"):
+            self.skipTest("requires historical catalog")
+
+        def rows(route, **params):
+            return api.fetch(Path(os.environ["CATALOG_DB"]), "/v1/" + route, params)[
+                "rows"
+            ]
+
+        for mid, scores in [
+            ("1384439", [240, 241]),
+            ("1152848", [179, 67, 246, 362]),
+            ("1252666", [145, 136]),
+            ("1160280", [352, None, None, 207]),
+            ("1338040", [129, 126]),
+        ]:
+            self.assertEqual([r["runs"] for r in rows("innings", match_id=mid)], scores)
+        self.assertEqual(rows("players", match_id="1384439")[0]["runs"], 137)
+        self.assertEqual(
+            rows("players", competition="Indian Premier League", player_id="ba607b88")[
+                0
+            ]["runs"],
+            9336,
+        )
+        self.assertEqual(
+            rows("competitions", competition="Big Bash League")[0]["matches"], 668
+        )
+        self.assertEqual(
+            rows("competitions", competition="Women's Big Bash League")[0]["matches"],
+            562,
+        )
+        self.assertEqual(rows("matches", match_id="1473495"), [])

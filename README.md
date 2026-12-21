@@ -11,6 +11,8 @@ local snapshot. Landing uses only the Python 3.11+ standard library.
 [Open the IPL Explorer guide](LIVE.md) for incremental Gold, venue and
 opposition splits, batting order, phase matchups and offline dashboards.
 
+[International and domestic API](API.md) | [Operations guide](OPERATIONS.md) | [Daily jobs](OPERATIONS.md#windows-schedule) | [Docker](OPERATIONS.md#docker)
+
 ## Architecture
 
 ```mermaid
@@ -75,7 +77,8 @@ The reader checks numeric and wi_-prefixed JSON filenames, basic metadata and ma
 It rejects unexpected entries, duplicate IDs and match files above 32 MiB.
 An empty recent ZIP is allowed. An empty full download fails.
 Replays produce separate snapshots, so monitor local disk usage.
-There is no automatic retention or schedule.
+The landing command alone has no retention policy or schedule.
+See [daily refresh, monitoring and Docker](OPERATIONS.md) for automation.
 
 ## Local Bronze with Spark and Delta
 

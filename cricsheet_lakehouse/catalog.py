@@ -1,0 +1,213 @@
+"""Transactional multi-competition read model from Silver-pinned source archives."""
+
+import argparse
+import hashlib
+import json
+import sqlite3
+from collections import defaultdict
+from contextlib import closing
+from pathlib import Path
+from zipfile import ZipFile
+
+from .acceptance import manifest
+from .benchmarks import CREDIT
+from .incremental import current
+from .wickets import NOT_OUT
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS checkpoint(version INTEGER, base TEXT, history TEXT);
+CREATE TABLE IF NOT EXISTS matches(
+ match_id TEXT PRIMARY KEY, date TEXT, year INTEGER, season TEXT, competition TEXT,
+ level TEXT, format TEXT, gender TEXT, balls_per_over INTEGER, venue TEXT,
+ team1 TEXT, team2 TEXT, winner TEXT, result TEXT, sha256 TEXT);
+CREATE TABLE IF NOT EXISTS innings(
+ match_id TEXT REFERENCES matches ON DELETE CASCADE, number INTEGER, team TEXT,
+ opponent TEXT, runs INTEGER, wickets INTEGER, legal_balls INTEGER, forfeited INTEGER,
+ PRIMARY KEY(match_id,number));
+CREATE TABLE IF NOT EXISTS figures(
+ match_id TEXT REFERENCES matches ON DELETE CASCADE, number INTEGER, team TEXT,
+ opponent TEXT, player_id TEXT, player TEXT, batted INTEGER, runs INTEGER, balls INTEGER,
+ outs INTEGER, legal_balls INTEGER, conceded INTEGER, wickets INTEGER,
+ catches INTEGER, stumpings INTEGER, run_outs INTEGER,
+ PRIMARY KEY(match_id,number,team,player_id));
+CREATE INDEX IF NOT EXISTS by_scope ON matches(level,format,gender,year);
+CREATE INDEX IF NOT EXISTS by_event ON matches(competition,season);
+CREATE INDEX IF NOT EXISTS by_player ON figures(player_id);
+"""
+
+
+def insert(db, mid, raw, digest):
+    if hashlib.sha256(raw).hexdigest() != digest:
+        raise ValueError(f"Source no longer matches Silver: {mid}")
+    db.execute("DELETE FROM matches WHERE match_id=?", (mid,))
+    if mid == "1473495":
+        return
+    doc = json.loads(raw)
+    info = doc["info"]
+    teams = info["teams"]
+    outcome = info["outcome"]
+    people = info["registry"]["people"]
+    day = info["dates"][0]
+    db.execute(
+        "INSERT INTO matches VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        (
+            mid,
+            day,
+            int(day[:4]),
+            str(info["season"]),
+            info.get("event", {}).get("name"),
+            info.get("team_type", "unknown"),
+            info["match_type"],
+            info["gender"],
+            info["balls_per_over"],
+            info["venue"],
+            *teams,
+            outcome.get("eliminator")
+            or outcome.get("bowl_out")
+            or outcome.get("winner"),
+            outcome.get("result", "win"),
+            digest,
+        ),
+    )
+    for num, inn in enumerate(doc["innings"], 1):
+        if inn.get("super_over"):
+            continue
+        team = inn["team"]
+        opponent = next(t for t in teams if t != team)
+        score = sum(inn.get("penalty_runs", {}).values())
+        outs = legal = 0
+        players = defaultdict(lambda: [0] * 10)
+        labels = {}
+
+        def line(side, name, labels=labels, players=players):
+            key = (side, people[name])
+            labels[key] = name
+            return players[key]
+
+        for over in inn.get("overs", []):
+            for ball in over["deliveries"]:
+                r = ball["runs"]
+                extras = ball.get("extras", {})
+                score += r["total"]
+                valid = "wides" not in extras and "noballs" not in extras
+                legal += valid
+                bat = line(team, ball["batter"])
+                bat[0] = line(team, ball["non_striker"])[0] = 1
+                bat[1] += r["batter"]
+                bat[2] += "wides" not in extras
+                bowl = line(opponent, ball["bowler"])
+                bowl[4] += valid
+                bowl[5] += (
+                    r["batter"] + extras.get("wides", 0) + extras.get("noballs", 0)
+                )
+                for wicket in ball.get("wickets", []):
+                    kind = wicket["kind"]
+                    if kind not in NOT_OUT:
+                        outs += 1
+                        dismissed = line(team, wicket["player_out"])
+                        dismissed[0] = dismissed[3] = 1
+                    bowl[6] += kind in CREDIT
+                    if kind == "caught and bowled":
+                        bowl[7] += 1
+                    elif kind in ("caught", "stumped", "run out"):
+                        index = {"caught": 7, "stumped": 8, "run out": 9}[kind]
+                        for f in wicket.get("fielders", []):
+                            if f.get("name"):
+                                line(opponent, f["name"])[index] += 1
+        if sum(p[4] for p in players.values()) != legal:
+            raise ValueError(f"Legal ball mismatch: {mid}")
+        forfeited = bool(inn.get("forfeited"))
+        db.execute(
+            "INSERT INTO innings VALUES (?,?,?,?,?,?,?,?)",
+            (
+                mid,
+                num,
+                team,
+                opponent,
+                None if forfeited else score,
+                outs,
+                legal,
+                forfeited,
+            ),
+        )
+        db.executemany(
+            "INSERT INTO figures VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            (
+                (
+                    mid,
+                    num,
+                    side,
+                    opponent if side == team else team,
+                    pid,
+                    labels[side, pid],
+                    *values,
+                )
+                for (side, pid), values in players.items()
+            ),
+        )
+
+
+def refresh(source, path):
+    state = current(source)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with closing(sqlite3.connect(path)) as db:
+        db.execute("PRAGMA foreign_keys=ON")
+        db.executescript(SCHEMA)
+        with db:
+            db.execute("BEGIN IMMEDIATE")
+            old = db.execute("SELECT * FROM checkpoint").fetchone()
+            if old:
+                version, base, history = old
+                if (
+                    version > state["version"]
+                    or json.loads(base) != state["base"]
+                    or json.loads(history) != state["batches"][:version]
+                ):
+                    raise ValueError("Source history changed. Use a new database.")
+                if version == state["version"]:
+                    return 0
+            else:
+                version = 0
+            sources = {}
+            if not old:
+                phase = Path(state["base"]["ball_phase"]).parent
+                landing = Path(manifest(phase)["landing"])
+                sources = dict.fromkeys(state["matches"], landing)
+            for batch in state["batches"][version:]:
+                if batch["ids"]:
+                    run = Path(manifest(Path(batch["path"]))["source"])
+                    sources.update(dict.fromkeys(batch["ids"], run))
+            grouped = defaultdict(list)
+            for mid, run in sources.items():
+                grouped[run].append(mid)
+            for run, ids in grouped.items():
+                with ZipFile(run / "source.zip") as z:
+                    for mid in ids:
+                        insert(
+                            db,
+                            mid,
+                            z.read(mid + ".json"),
+                            state["matches"][mid]["sha256"],
+                        )
+            count = db.execute("SELECT count(*) FROM matches").fetchone()[0]
+            if count != len(state["matches"]) - int("1473495" in state["matches"]):
+                raise ValueError("Incomplete competition catalog")
+            db.execute("DELETE FROM checkpoint")
+            db.execute(
+                "INSERT INTO checkpoint VALUES (?,?,?)",
+                (
+                    state["version"],
+                    json.dumps(state["base"]),
+                    json.dumps(state["batches"]),
+                ),
+            )
+            return len(sources)
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--root", type=Path, default=Path("data"))
+    root = parser.parse_args().root
+    print(
+        "Matches processed:", refresh(root / "incremental", root / "analytics.sqlite")
+    )
