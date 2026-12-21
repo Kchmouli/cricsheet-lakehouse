@@ -1,0 +1,72 @@
+import sqlite3
+import unittest
+from pathlib import Path
+from threading import Thread
+from urllib.request import urlopen
+
+from cricsheet_lakehouse import api, catalog
+
+
+class Explorer(unittest.TestCase):
+    def setUp(self):
+        self.db = sqlite3.connect(":memory:")
+        self.db.row_factory = sqlite3.Row
+        self.addCleanup(self.db.close)
+        self.db.executescript(catalog.SCHEMA)
+        for mid, year, runs, opponent in [
+            ("a", 2023, 20, "B"),
+            ("b", 2024, 30, "B"),
+            ("c", 2024, 10, "C"),
+        ]:
+            self.db.execute(
+                "INSERT INTO matches(match_id, date, year, level,format,gender,balls_per_over,team1,team2,winner,result) VALUES (?,?,?,'international','ODI','female',6,'A',?,'A','win')",
+                (mid, str(year) + "-01-01", year, opponent),
+            )
+            self.db.execute(
+                "INSERT INTO figures VALUES (?,1,'A',?,'p','Test Player',1,?,10,0,0,0,0,0,0,0)",
+                (mid, opponent, runs),
+            )
+
+    def rows(self, route, **filters):
+        return api.query(self.db, "/v1/" + route, filters)
+
+    def test_trends_and_form(self):
+        trend = self.rows("trends", player_id="p")
+        self.assertEqual(
+            [(r["year"], r["runs"]) for r in trend], [(2024, 40), (2023, 20)]
+        )
+        self.assertEqual(self.rows("form", player_id="p", limit=1)[0]["match_id"], "c")
+        self.assertEqual(self.rows("players", q="pLaYeR")[0]["runs"], 60)
+        self.assertEqual(self.rows("players", q="%"), [])
+        self.assertEqual(self.rows("scopes")[0]["matches"], 3)
+
+    def test_team_pair(self):
+        rows = self.rows("teams", team="B", opponent="A")
+        self.assertEqual({r["team"]: r["wins"] for r in rows}, {"A": 2, "B": 0})
+        self.assertEqual(len(self.rows("matches", team="A", opponent="B")), 2)
+        self.assertEqual(self.rows("figures", match_id="a")[0]["runs"], 20)
+        for route, params in [
+            ("teams", {"opponent": "A"}),
+            ("teams", {"team": "A", "opponent": "A"}),
+            ("figures", {}),
+            ("form", {}),
+            ("trends", {}),
+        ]:
+            with self.assertRaises(ValueError):
+                self.rows(route, **params)
+
+    def test_home(self):
+        with api.server(Path("unused"), 0) as server:
+            worker = Thread(target=server.serve_forever, daemon=True)
+            worker.start()
+            try:
+                with urlopen(
+                    f"http://127.0.0.1:{server.server_port}/", timeout=5
+                ) as page:
+                    self.assertIn("Cricket Explorer", page.read().decode())
+                    self.assertIn(
+                        "connect-src 'self'", page.headers["Content-Security-Policy"]
+                    )
+            finally:
+                server.shutdown()
+                worker.join()

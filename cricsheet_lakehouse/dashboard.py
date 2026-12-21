@@ -1,12 +1,28 @@
 """Export a local, server-free IPL dashboard from one live Gold commit."""
 
 import argparse
+import hashlib
 import json
 import uuid
 from pathlib import Path
 
 from . import live
 from .incremental import current, read_table
+
+
+def template_hash():
+    return hashlib.sha256(
+        Path(__file__).with_name("dashboard.html").read_bytes()
+    ).hexdigest()
+
+
+def champions(results):
+    winners = {}
+    for year, team in results:
+        if year in winners:
+            raise ValueError(f"Multiple IPL final winners for {year}")
+        winners[year] = team
+    return winners
 
 
 def render(data):
@@ -49,6 +65,8 @@ def export(spark, root, output):
     ]:
         labels = read_table(spark, silver, table).select(key, "unique_name", "name")
         data[name] = {r[0]: r[1] or r[2] for r in labels.collect() if r[0] in ids}
+    finals = live.read(spark, state, "results").where("stage='Final' and outcome='W'")
+    data["champions"] = champions(finals.select("year", "team").collect())
     data["league"] = [r.asDict() for r in live.standings(spark, state).collect()]
     if not data["batting"] or not data["league"]:
         raise ValueError("No IPL matches in this snapshot")

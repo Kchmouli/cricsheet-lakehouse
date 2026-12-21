@@ -8,6 +8,10 @@ Independent community project for reproducible cricket analytics.
 The pipeline builds [16 Silver tables](SILVER.md) from a validated
 local snapshot. Landing uses only the Python 3.11+ standard library.
 
+**[Cricket Explorer](API.md#open-cricket-explorer)** covers international and domestic matches.
+Build the catalog, then double-click **Open Explorer.cmd** on Windows or
+run `python -m cricsheet_lakehouse.api --open`.
+
 [Open the IPL Explorer guide](LIVE.md) for incremental Gold, venue and
 opposition splits, batting order, phase matchups and offline dashboards.
 

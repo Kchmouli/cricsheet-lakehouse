@@ -32,6 +32,10 @@ with sync_playwright() as driver:
             assert page.evaluate("document.documentElement.scrollWidth<=innerWidth"), (
                 key
             )
+        page.select_option("#year", "2023")
+        assert "Tournament winner" in page.locator(".stat").first.inner_text()
+        assert stats()[0] == "Chennai Super Kings"
+        assert "Gujarat Titans" in page.locator("tbody tr").first.inner_text()
         page.select_option("#year", "2024")
         assert "Kolkata Knight Riders" in stats()
         assert page.locator("tbody tr").count() == 10

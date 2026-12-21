@@ -203,9 +203,11 @@ def refresh(root, full=False):
                 ):
                     raise ValueError("Catalog version mismatch")
             step("dashboard")
+            report["template_hash"] = dashboard.template_hash()
             file = Path(previous.get("dashboard", ""))
             if (
                 previous.get("version") != gold["version"]
+                or previous.get("template_hash") != report["template_hash"]
                 or not file.is_file()
                 or file.stat().st_size != previous.get("bytes")
             ):

@@ -5,10 +5,16 @@ from collections import Counter
 from pathlib import Path
 from zipfile import ZipFile
 
-from cricsheet_lakehouse.dashboard import render
+from cricsheet_lakehouse.dashboard import champions, render
 
 
 class Dashboard(unittest.TestCase):
+    def test_champions(self):
+        self.assertEqual(champions([]), {})
+        self.assertEqual(champions([(2023, "CSK")]), {2023: "CSK"})
+        with self.assertRaises(ValueError):
+            champions([(2023, "CSK"), (2023, "GT")])
+
     def test_template(self):
         data = {"name": "</script><script>alert(1)</script>"}
         html = render(data)

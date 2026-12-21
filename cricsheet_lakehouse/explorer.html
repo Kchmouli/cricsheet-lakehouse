@@ -1,0 +1,318 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cricket Explorer | Cricsheet Lakehouse</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#f3f5f3;color:#102e37;font:15px/1.5 system-ui,sans-serif}
+header{background:#0c3039;color:white;border-top:5px solid #ffc477}
+main,.wrap,footer{max-width:1230px;margin:auto;padding:24px}
+.wrap{padding-bottom:0;position:relative;overflow:hidden}
+.brand{letter-spacing:.16em;text-transform:uppercase;font-weight:750;font-size:12px;color:#9ad9c9}
+h1{font-size:clamp(34px,5vw,54px);letter-spacing:-.05em;margin:14px 0 0}
+h2{font-size:23px;letter-spacing:-.03em;margin:0}
+h3{font-size:17px;margin:16px 0 6px}
+p{margin:4px 0 16px;color:#50676b}
+header p{color:#cee4e0}
+svg{position:absolute;right:4%;top:-40px;width:280px;pointer-events:none}
+nav,.row,.actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.row{justify-content:space-between;margin-bottom:14px}
+nav{gap:0;margin-top:22px;position:relative}
+button,select,input{font:inherit;color:inherit;border-radius:8px;border:1px solid #bed0d0;background:white;padding:9px 12px;max-width:100%}
+button,select{cursor:pointer}
+button{font-weight:650;color:#00645e}
+button:hover{background:#def2ed}
+button:disabled{opacity:.5;cursor:default}
+nav button{background:none;color:#cfdfdf;border:none;border-radius:0;padding:12px 20px;border-bottom:4px solid transparent}
+nav button:hover{background:#1c434b}
+nav button[aria-pressed=true]{color:white;border-color:#ffc477}
+:focus-visible{outline:3px solid #dd8429;outline-offset:2px}
+.filters,.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(185px,1fr));gap:14px}
+label{font-size:12px;font-weight:650;color:#4a666a;min-width:0}
+label select,label input{font-size:14px;font-weight:500;width:100%;display:block;margin-top:5px}
+.panel,.card{border:1px solid #d9e2df;background:white;border-radius:15px;padding:20px;margin-bottom:16px;min-width:0}
+.card{font-size:13px;color:#53686a}
+.card strong{display:block;font-size:25px;color:#142f37;letter-spacing:-.04em}
+.card:first-child{background:#08665f;color:white}
+.card:first-child strong{color:white}
+#status{font-size:13px;margin:15px 0;color:#49646a}
+.scroll{overflow:auto}
+table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums;font-size:14px;white-space:nowrap}
+td,th{padding:11px 12px;text-align:right;border-bottom:1px solid #e1eae7}
+th{background:#edf4f2;font-size:13px}
+td:first-child,th:first-child{text-align:left}
+tbody tr:hover{background:#f7fbfa}
+.link{color:#006e66;background:none;border:0;padding:3px 0;text-align:left}
+.primary{background:#00665e;color:white;border-color:#00665e}
+.primary:hover{background:#00463f}
+.track{background:#e6eeeb;height:13px;border-radius:5px}
+.fill{background:#0b897a;height:100%;border-radius:5px}
+.bar{display:grid;grid-template-columns:minmax(85px,24%) 1fr 68px;gap:12px;align-items:center;font-size:14px;margin:9px 0}
+.bar span{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.bar b{text-align:right}
+.bar:first-child .fill{background:#dc8524}
+footer{font-size:13px;color:#496269}
+a{color:#00645e}
+#detail:empty{display:none}
+#detail{border-left:5px solid #dc8524}
+[hidden]{display:none!important}
+@media(max-width:780px){svg{display:none}.wrap,main,footer{padding:14px}.wrap{padding-bottom:0}nav button{padding:11px 10px;font-size:14px}.panel,.card{padding:13px}.filters,.cards{grid-template-columns:1fr 1fr;gap:9px}.card strong{font-size:20px}h2{font-size:20px}.actions{gap:6px}.actions button{font-size:13px}}
+</style>
+<header><div class="wrap">
+<svg viewBox="0 0 300 300" fill="none" stroke="#4e8d8b" stroke-width="1.6" aria-hidden="true">
+<g transform="rotate(28 150 150)"><ellipse cx="150" cy="150" rx="125" ry="144"/><ellipse cx="150" cy="150" rx="86" ry="113" stroke-dasharray="5 6"/><path d="M132 85h36v130h-36zM124 97h52M124 203h52M150 203L206 63M150 203L50 125M150 203L133 50" stroke="#8dcbbd"/><circle cx="206" cy="63" r="7" fill="#ffc477"/><circle cx="50" cy="125" r="4" fill="#ffc477"/><circle cx="133" cy="50" r="5" fill="#ffc477"/></g></svg>
+<div class="brand">Cricsheet Lakehouse</div><h1>Cricket Explorer</h1>
+<p id="summary">Loading the local catalog...</p>
+<nav id="tabs" aria-label="Analysis"></nav>
+</div></header>
+<main>
+<div class="filters">
+<label>Level<select id="level"></select></label>
+<label>Gender<select id="gender"></select></label>
+<label>Format<select id="format"></select></label>
+<label>Competition<select id="competition"></select></label>
+<label>Calendar year<select id="year"></select></label>
+</div>
+<div role="status" id="status"></div>
+<section class="panel" id="detail"></section>
+<div id="content"></div>
+</main>
+<footer>Local archive coverage only. Names follow the original scorecards. Super overs and void IPL fixture 1473495 are excluded.
+Data from <a href="https://cricsheet.org/">Cricsheet</a> under the <a href="https://opendatacommons.org/licenses/by/1-0/">Open Data Commons Attribution License</a>.</footer>
+<script>
+'use strict';
+const $=id=>document.getElementById(id);
+function el(tag,text,cls){
+ const n=document.createElement(tag);
+ if(text!=null)n.textContent=text;
+ if(cls)n.className=cls;
+ return n
+}
+const fmt=v=>v==null?'\u2014':typeof v==='number'?v.toLocaleString('en-US',{maximumFractionDigits:2}):v;
+const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
+const unique=arr=>[...new Set(arr)];
+const content=$('content'),detail=$('detail');
+const ranks={runs:'Runs',wickets:'Wickets',catches:'Catches',stumpings:'Stumpings',run_outs:'Run-outs'};
+let scopes=[],mode='Players',version,query='',order='runs',selected=[],team='',opponent='',page=0,ticket=0;
+function button(text,action,cls=''){
+ const b=el('button',text,cls);b.onclick=action;return b
+}
+function options(node,items,initial){
+ node.replaceChildren();
+ items.forEach(([id,label])=>node.add(new Option(label,id)));
+ if(items.some(r=>String(r[0])===String(initial)))node.value=initial
+}
+function select(id,items,value,onchange){
+ const s=el('select');s.id=id.replaceAll(" ","-");s.setAttribute('aria-label',id);
+ options(s,items,value);s.onchange=()=>onchange(s.value);return s
+}
+function table(headers,rows){
+ if(!rows.length)return el('p','No records for these filters.');
+ const t=el('table'),head=el('thead'),tr=el('tr'),body=el('tbody'),wrap=el('div',null,'scroll');
+ headers.forEach(h=>tr.append(el('th',h)));
+ head.append(tr);
+ for(const row of rows){
+  const r=el('tr');
+  for(const v of row){const cell=el('td');if(v instanceof Node)cell.append(v);else cell.textContent=fmt(v);r.append(cell)}
+  body.append(r)
+ }
+ t.append(head,body);wrap.append(t);return wrap
+}
+function bars(entries){
+ const chart=el('div'),max=Math.max(1,...entries.map(r=>r[1]));
+ for(const [name,val] of entries){
+  const row=el('div',null,'bar'),track=el('div',null,'track'),fill=el('div',null,'fill'),label=el('span',name);
+  label.title=name;fill.style.width=(100*val/max)+'%';track.append(fill);
+  row.append(label,track,el('b',fmt(val)));chart.append(row)
+ }
+ return chart
+}
+function panel(title,...actions){
+ const p=el('section',null,'panel'),row=el('div',null,'row'),box=el('div',null,'actions');
+ box.append(...actions);row.append(el('h2',title),box);p.append(row);return p
+}
+function cards(items){
+ const box=el('div',null,'cards');
+ for(const [label,value] of items){const c=el('div',label,'card');c.append(el('strong',fmt(value)));box.append(c)}
+ return box
+}
+async function get(route,params={}){
+ const qs=new URLSearchParams(Object.entries(params).filter(([k,v])=>v!==''&&v!=null));
+ const response=await fetch('/v1/'+route+'?'+qs);
+ if(!response.ok)throw Error('The catalog could not serve this request. Check the local API.');
+ const data=await response.json();
+ if(version!=null&&version!==data.version)throw Error('The catalog changed. Reload to see the new snapshot.');
+ version=data.version;return data.rows
+}
+function filters(){
+ const [format,balls_per_over]=$('format').value.split('|');
+ return {level:$('level').value,gender:$('gender').value,format,balls_per_over,competition:$('competition').value,year:$('year').value}
+}
+function reset(){selected=[];query='';team='';opponent='';page=0}
+async function update(changed){
+ const token=++ticket;
+ $('status').textContent='Loading...';content.replaceChildren();detail.replaceChildren();
+ try{
+  if(changed){
+   const priorQuery=query;reset();if(changed==="lookup")query=priorQuery;
+   const level=scopes.filter(r=>r.level===$('level').value);
+   options($('gender'),unique(level.map(r=>r.gender)).map(v=>[v,cap(v)]),$('gender').value||'male');
+   const groups=level.filter(r=>r.gender===$('gender').value);
+   options($('format'),groups.map(r=>[r.format+'|'+r.balls_per_over,r.format+' / '+r.balls_per_over+' balls']),$('format').value||'ODI|6');
+   const f=filters(),scope=groups.find(r=>r.format===f.format&&r.balls_per_over==f.balls_per_over);
+   const events=await get('competitions',{...f,competition:'',year:'',limit:500});
+   if(token!==ticket)return;
+   options($('competition'),[['','All competitions'],...events.filter(r=>r.competition).map(r=>[r.competition,r.competition+' ('+r.matches+')'])],'');
+   options($('year'),[['','All years'],...Array.from({length:scope.last-scope.first+1},(_,i)=>[scope.last-i,scope.last-i])],'')
+  }
+  for(const b of $('tabs').children)b.setAttribute('aria-pressed',b.textContent===mode);
+  document.querySelector('.filters').hidden=mode==='Find a player';
+  const result=await ({Players:players,Matches:matches,Teams:teams,Competitions:competitions,'Find a player':globalSearch})[mode]();
+  if(ticket!==token)return;
+  $('status').textContent='Snapshot '+version+'  /  '+cap(filters().level)+'  /  '+filters().format+'  /  '+(filters().competition||'All competitions');
+  if(mode==='Find a player')$('status').textContent='Search across all competitions, years and formats';
+  content.replaceChildren(...result)
+ }catch(err){if(token===ticket)$('status').textContent=err.message}
+}
+function paged(p,rows){
+ if(!page&&rows.length<=25)return;
+ const nav=el('div',null,'actions'),prev=button('Previous',()=>{page--;update()}),next=button('Next',()=>{page++;update()});
+ prev.disabled=!page;next.disabled=rows.length<=25;
+ nav.append(prev,el('span','Page '+(page+1)),next);p.append(nav)
+}
+async function globalSearch(){
+ const input=el('input');input.type='search';input.id='lookup';input.value=query;
+ input.placeholder='Enter a surname';input.setAttribute('aria-label','Global player search');
+ const go=()=>{query=input.value.trim();page=0;update()};
+ input.onkeydown=e=>{if(e.key==='Enter')go()};
+ const p=panel('Find a player',input,button('Find',go,'primary'));
+ p.append(el('p','Search by surname or source initials. Open a row to explore that format. A player may have several records.'));
+ if(query.length<2){if(query)p.append(el('p','Enter at least two characters.'));return [p]}
+ const rows=await get('players',{q:query,limit:26,offset:page*25});
+ async function openPlayer(r){
+  mode='Players';reset();
+  $('level').value=r.level;
+  options($('gender'),[[r.gender,r.gender]],r.gender);
+  const key=r.format+'|'+r.balls_per_over;
+  options($('format'),[[key,key]],key);
+  query=r.player;order='runs';
+  await update("lookup");
+  if(mode==='Players'&&$('format').value===key)profile(r)
+ }
+ p.append(table(['Name','Register ID','Level','Format','Gender','Set size','Runs','Wickets'],rows.slice(0,25).map(r=>[
+  button(r.player,()=>openPlayer(r),'link'),r.player_id,r.level,r.format,r.gender,r.balls_per_over,r.runs,r.wickets])));
+ paged(p,rows);return [p]
+}
+async function players(){
+ const rows=await get('players',{...filters(),q:query,sort:order,offset:page*25,limit:26});
+ const search=el('input');search.type='search';search.placeholder='Player name or surname';search.value=query;search.id='search';search.setAttribute('aria-label','Find player');
+ const go=()=>{query=search.value.trim();page=0;update()};
+ search.onkeydown=e=>{if(e.key==='Enter')go()};
+ const p=panel('Player rankings',search,button('Search',go,'primary'),select('Rank by',Object.entries(ranks),order,v=>{order=v;page=0;update()}));
+ p.append(el('p','Select a name for recent form and yearly trends. Choose two players to compare.'));
+ const visible=rows.slice(0,25);
+ if(!page&&visible.length)p.append(bars(visible.slice(0,5).map(r=>[r.player,r[order]])));
+ const list=visible.map(r=>{
+  const picked=selected.some(s=>s.player_id===r.player_id);
+  const toggle=button(picked?'Remove':'Compare',()=>{
+   selected=picked?selected.filter(s=>s.player_id!==r.player_id):[...selected.slice(-1),r];update()
+  });
+  return [button(r.player,()=>profile(r),'link'),r.innings,r.runs,r.balls,r.average,r.strike_rate,r.wickets,r.economy,r.catches,r.stumpings,r.run_outs,toggle]
+ });
+ p.append(table(['Player','Inn','Runs','Balls','Avg','SR','Wkts','Econ','Ct','St','RO','Compare'],list));
+ paged(p,rows);
+ if(!selected.length)return [p];
+ const compare=panel('Compare players',button('Clear',()=>{selected=[];update()}));
+ if(selected.length===1)compare.append(el('p','Choose another player. You can search for a different name without losing your selection.'));
+ compare.append(table(['Metric',...selected.map(s=>s.player)],['runs','balls','average','strike_rate','wickets','economy','catches'].map(k=>[cap(k.replace('_',' ')),...selected.map(r=>r[k])])));
+ return [compare,p]
+}
+async function show(title,load){
+ const token=++ticket;
+ const panelNode=panel(title,button('Close',()=>{ticket++;detail.replaceChildren()}));
+ detail.replaceChildren(...panelNode.childNodes);detail.scrollIntoView({block:'start'});
+ const note=el('p','Loading...');detail.append(note);
+ try{const parts=await load();if(ticket===token){note.remove();detail.append(...parts)}}catch(e){note.textContent=e.message}
+}
+function profile(r){
+ const f={...filters(),player_id:r.player_id};
+ show(r.player+' / '+r.player_id,async()=>{
+  const form=await get('form',{...f,limit:20}),trend=await get('trends',{...f,year:''});
+  const block=el('div');
+  function recent(n){
+   const part=form.slice(0,+n),sum=k=>part.reduce((s,x)=>s+x[k],0);
+   block.replaceChildren(cards([['Matches recorded',part.length],['Runs',sum('runs')],['Balls',sum('balls')],['Wickets',sum('wickets')]]),
+   table(['Date','Team','Against','Runs','Balls','Wickets'],part.map(x=>[x.date,x.team,x.opponent,x.innings?x.runs:'DNB',x.balls,x.wickets])))
+  }
+  recent(5);
+  const heading=el('div',null,'row');
+  heading.append(el('h3','Recent form'),select('Recent matches',[5,10,20].map(n=>[n,'Last '+n]),5,recent));
+  return [heading,block,el('h3','Yearly '+ranks[order].toLowerCase()+' / all years in this competition selection'),bars(trend.map(x=>[x.year,x[order]]))]
+ })
+}
+async function matches(){
+ const rows=await get('matches',{...filters(),team,opponent,limit:26,offset:page*25});
+ const input=el('input');input.placeholder='Match ID';input.id='matchId';input.setAttribute('aria-label','Match ID');
+ const go=()=>{if(input.value.trim())scorecard(input.value.trim())};
+ input.onkeydown=e=>{if(e.key==='Enter')go()};
+ const p=panel('Match archive',input,button('Open scorecard',go,'primary'));
+ p.append(el('p','Match ID lookup searches the entire catalog. The table uses the current filters.'));
+ if(team)p.append(button(team+(opponent?' vs '+opponent:'')+' / clear',()=>{team=opponent='';page=0;update()}));
+ p.append(table(['Fixture','Date','Winner or result','Competition','Venue'],rows.slice(0,25).map(r=>[
+  button(r.team1+' vs '+r.team2,()=>scorecard(r.match_id),'link'),r.date,r.winner||r.result,r.competition,r.venue])));
+ paged(p,rows);return [p]
+}
+function scorecard(match_id){
+ show('Scorecard / '+match_id,async()=>{
+  const [m]=await get('matches',{match_id});if(!m)return [el('p','Match ID not found.')];
+  const innings=await get('innings',{match_id}),figures=await get('figures',{match_id,limit:500});
+  const parts=[el('p',[m.date,m.competition||m.format,m.venue,m.winner?m.winner+' won':m.result].join(' / '))];
+  for(const i of innings){
+   const group=figures.filter(r=>r.number===i.number);
+   parts.push(el('h3',i.team+'   '+(i.forfeited?'Forfeited':i.runs+'/'+i.wickets+' in '+i.legal_balls+' legal balls')));
+   if(!i.forfeited)parts.push(table(['Batter','Runs','Balls','Status'],group.filter(r=>r.batted).map(r=>[r.player,r.runs,r.balls,r.outs?'Out':'Not out'])),
+    table(['Bowler','Legal balls','Runs conceded','Wickets'],group.filter(r=>r.legal_balls||r.wickets||r.conceded).map(r=>[r.player,r.legal_balls,r.conceded,r.wickets])))
+  }
+  return parts
+ })
+}
+async function teams(){
+ const all=await get('teams',{...filters(),limit:500});
+ const names=all.map(r=>r.team).sort();
+ const choices=names.map(n=>[n,n]);
+ const p=panel('Head to head',select('Team',[['','All teams'],...choices],team,v=>{team=v;opponent='';update()}));
+ if(team){
+  p.querySelector('.actions').append(select('Opponent',[['','All opponents'],...choices.filter(([n])=>n!==team)],opponent,v=>{opponent=v;update()}),
+   button('View matches',()=>{mode='Matches';page=0;update()},'primary'))
+ }
+ const rows=opponent?await get('teams',{...filters(),team,opponent}):all.filter(r=>!team||r.team===team);
+ p.append(el('p','Regulation ties decided by a tie-break count as wins and losses. Team names follow source records.'),
+ table(['Team','Played','Wins','Losses','Draws','Ties','No result'],rows.map(r=>[r.team,r.played,r.wins,r.losses,r.draws,r.ties,r.no_results])));
+ return [p]
+}
+async function competitions(){
+ const rows=await get('competitions',{...filters(),limit:500});
+ const p=panel('Competition coverage');
+ p.append(cards([['Matches',rows.reduce((n,r)=>n+r.matches,0)],['Named events',rows.filter(r=>r.competition).length]]),
+ table(['Competition','Matches'],rows.map(r=>[r.competition?button(r.competition,()=>{$('competition').value=r.competition;mode='Matches';reset();update()},'link'):'Unspecified',r.matches])));
+ return [p]
+}
+for(const tab of ['Players','Teams','Matches','Competitions','Find a player']){
+ $('tabs').append(button(tab,()=>{mode=tab;reset();update()}))
+}
+for(const id of ['level','gender','format','competition','year']){
+ $(id).onchange=()=>{reset();update(!['competition','year'].includes(id))}
+}
+async function init(){
+ try{
+  scopes=await get('scopes');
+  if(!scopes.length)throw Error('Build the catalog to get started.');
+  $('summary').textContent=fmt(scopes.reduce((s,r)=>s+r.matches,0))+' matches across '+scopes.length+' format and category combinations';
+  options($('level'),unique(scopes.map(r=>r.level)).map(l=>[l,l==='club'?'Domestic & franchise':cap(l)]),'international');
+  await update(true)
+ }catch(err){$('status').textContent=err.message}
+}
+init();
+</script>
+</html>

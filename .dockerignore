@@ -4,7 +4,7 @@
 !pyproject.toml
 !cricsheet_lakehouse/
 !cricsheet_lakehouse/*.py
-!cricsheet_lakehouse/dashboard.html
+!cricsheet_lakehouse/*.html
 !tests/
 !tests/*.py
 !tests/*.csv

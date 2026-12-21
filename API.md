@@ -21,6 +21,52 @@ leaves the previous version intact. The daily job maintains this database
 once initialized. Preserve all landing folders and do not reuse the database
 with a different Silver baseline.
 
+## Open Cricket Explorer
+
+On Windows double-click **Open Explorer.cmd** in the project folder after
+building the catalog. It opens a local browser tab on a free port. Keep the
+console open and press Ctrl+C there to stop the server. On other platforms
+use `python -m cricsheet_lakehouse.api --open` from the repository root.
+
+- **Players** ranks contributors in the selected format. Choose a name to
+  see the last 5, 10 or 20 matches with recorded contributions. A match
+  with multiple innings counts once. Trends span all calendar years for
+  the selected competition and format. Select Compare on two players to
+  compare their filtered totals.
+- **Find a player** looks across the catalog, ignoring the current filters.
+  Search using a surname or the initials in Cricsheet records. Select a
+  result to switch to its format, gender and level.
+- **Teams** compares results between two teams. View matches opens their
+  fixtures. Team names follow the source, so renamed teams remain distinct.
+- **Matches** opens scorecards for individual games. Search by match ID
+  across all filters or choose a fixture in the table. Batting and bowling
+  figures are ordered by performance. Super overs are excluded.
+- **Competitions** shows recorded match counts and links to fixtures.
+
+The website reads the local database on demand. If the daily refresh changes
+the snapshot during a session, reload the page. No web assets are downloaded.
+The standalone IPL Explorer remains a separate snapshot with league tables
+and a tournament winner card derived from each season's final.
+
+### Additional endpoints
+
+| Route | Behavior |
+| --- | --- |
+| /v1/scopes | Supported format, level, balls per over and gender combinations, counts and years |
+| /v1/teams | Team records. Supply team and opponent together for head-to-head results. |
+| /v1/figures | Recorded player contributions by innings. Requires match_id. |
+| /v1/form | Most recent matches for player_id. Use limit for the form window. |
+| /v1/trends | Yearly totals for player_id, separated by format and category. |
+
+Use q for a substring search of recorded player labels on /v1/players.
+The matches endpoint accepts team and optional opponent. All endpoints
+also accept balls_per_over. Comparisons are archive-based and may differ
+from official records.
+
+For a desktop and mobile browser regression with Edge installed, run
+`uv run --no-project --with playwright python tests/explorer_smoke.py`
+against the original catalog from the project root.
+
 ## Read-only HTTP interface
 
 Each GET returns a JSON object with a Silver version and a rows array.

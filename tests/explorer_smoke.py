@@ -1,0 +1,91 @@
+"""Browser regression for the historical multi-competition catalog."""
+
+import sys
+from pathlib import Path
+from threading import Thread
+
+from playwright.sync_api import sync_playwright
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from cricsheet_lakehouse.api import server
+
+with server(Path("data/analytics.sqlite"), 0) as api, sync_playwright() as driver:
+    worker = Thread(target=api.serve_forever, daemon=True)
+    worker.start()
+    browser = driver.chromium.launch(channel="msedge", headless=True)
+    page = browser.new_page()
+    page.set_default_timeout(12000)
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+
+    def wait():
+        page.locator("#content .panel").first.wait_for()
+        assert not errors, errors
+        assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+
+    def change(key, value):
+        page.select_option("#" + key, value)
+        wait()
+
+    def tab(name):
+        page.get_by_role("button", name=name, exact=True).first.click()
+        wait()
+
+    try:
+        for width in (1280, 390):
+            page.set_viewport_size({"width": width, "height": 850})
+            page.goto(f"http://127.0.0.1:{api.server_port}/")
+            wait()
+            assert "23,645" in page.locator("#summary").inner_text()
+            page.fill("#search", "Kohli")
+            page.press("#search", "Enter")
+            wait()
+            assert "15,327" in page.locator("#content").inner_text()
+            page.get_by_role("button", name="V Kohli", exact=True).click()
+            page.locator("#detail .bar").first.wait_for()
+            assert page.locator("#detail .bar").count() == 19
+            page.get_by_label("Recent matches").select_option("10")
+            assert page.locator("#detail tbody tr").count() == 10
+            page.get_by_text("Close", exact=True).click()
+            tab("Compare")
+            page.fill("#search", "Sharma")
+            page.press("#search", "Enter")
+            wait()
+            tab("Compare")
+            assert page.locator("#content .panel").first.locator("th").count() == 3
+            tab("Teams")
+            page.get_by_label("Team", exact=True).select_option("India")
+            wait()
+            page.get_by_label("Opponent").select_option("Australia")
+            wait()
+            assert page.locator("tbody tr").count() == 2
+            tab("View matches")
+            page.fill("#matchId", "1384439")
+            page.click("text=Open scorecard")
+            page.locator("#detail h3").first.wait_for()
+            assert "India 240/10" in " ".join(
+                page.locator("#detail").inner_text().split()
+            )
+            assert "TM Head" in page.locator("#detail").inner_text()
+            tab("Competitions")
+            change("level", "club")
+            change("gender", "female")
+            change("format", "T20|6")
+            change("competition", "Women's Big Bash League")
+            assert "562" in page.locator("#content").inner_text()
+            tab("Find a player")
+            page.fill("#lookup", "Kohli")
+            page.press("#lookup", "Enter")
+            wait()
+            page.locator("tr").filter(has_text="international").filter(
+                has_text="ODI"
+            ).filter(has_text="ba607b88").locator("button").click()
+            page.locator("#detail .bar").first.wait_for()
+            assert page.locator("#format").input_value() == "ODI|6"
+            print("Desktop/mobile passed", width)
+        assert not errors, errors
+    finally:
+        print(errors, page.locator("#status").inner_text())
+        browser.close()
+        api.shutdown()
+        worker.join()

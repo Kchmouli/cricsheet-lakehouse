@@ -122,8 +122,8 @@ function render(){
  const v=values, cols=columns[mode];
  if(mode==='league'){
  let rows=D.league.filter(r=>r.year==v.year).sort((a,b)=>a.standing-b.standing);
- $('title').textContent=v.year+' league standings';$('context').textContent='Ranked by points, wins and net run rate. Playoffs excluded.';
- cards([['League leader',rows[0].team],['Teams',rows.length],['Fixtures',rows.reduce((s,r)=>s+r.played,0)/2]]);
+ $('title').textContent=v.year+' league standings';$('context').textContent='The points table excludes playoffs. The tournament winner comes from the final.';
+ cards([['Tournament winner',D.champions[v.year] ?? 'Final result unavailable'],['Teams',rows.length],['Fixtures',rows.reduce((s,r)=>s+r.played,0)/2]]);
  $('tableTitle').textContent='Points table';
  table(['Rank',...cols],rows.map(r=>[r.standing,r.team,r.played,r.wins,r.losses,r.no_results,r.points,r.nrr]));return
  }

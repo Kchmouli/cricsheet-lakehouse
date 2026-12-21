@@ -4,12 +4,13 @@ import argparse
 import json
 import sqlite3
 from contextlib import closing
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qsl, urlsplit
 
 SCOPE = "level,format,gender,balls_per_over"
 FILTERS = {
+    "balls_per_over",
     "year",
     "level",
     "format",
@@ -28,9 +29,69 @@ def query(db, path, params):
     if not 1 <= limit <= 500 or not 0 <= offset <= 1000000:
         raise ValueError("Invalid pagination")
     allowed = FILTERS
+    predicates = []
+    values = []
+    group = ""
+    if path in ("/v1/matches", "/v1/teams"):
+        side = params.pop("team", None)
+        other = params.pop("opponent", None)
+        if other and not side:
+            raise ValueError("Select a team first")
+        if side:
+            predicates.append("(? IN (team1, team2))")
+            values.append(side)
+        if other:
+            if side == other:
+                raise ValueError("Choose different teams")
+            predicates.append("(? IN (team1, team2))")
+            values.append(other)
+
     if path == "/v1/matches":
         sql = "SELECT m.* FROM matches m"
         order = "date DESC,match_id"
+    elif path == "/v1/scopes":
+        sql = (
+            "SELECT "
+            + SCOPE
+            + ",count(*) as matches,min(year) as first,max(year) as last FROM matches"
+        )
+        group = SCOPE
+        order = "matches DESC," + SCOPE
+    elif path == "/v1/teams":
+        sql = (
+            """WITH sides AS (
+            SELECT *,team1 AS team FROM matches UNION ALL
+            SELECT *,team2 AS team FROM matches)
+            SELECT team,"""
+            + SCOPE
+            + """,count(*) as played,
+            sum(case when winner=team then 1 else 0 end) as wins,
+            sum(case when winner is not null and winner<>team then 1 else 0 end) as losses,
+            sum(case when winner is null and result='draw' then 1 else 0 end) as draws,
+            sum(case when winner is null and result='tie' then 1 else 0 end) as ties,
+            sum(case when result='no result' then 1 else 0 end) as no_results FROM sides"""
+        )
+        group = "team," + SCOPE
+        order = "played DESC,team," + SCOPE
+    elif path == "/v1/figures":
+        if not params.get("match_id"):
+            raise ValueError("Choose a match")
+        sql = "SELECT * FROM figures f JOIN matches m USING(match_id)"
+        order = "number, batted DESC,runs DESC,wickets DESC,player_id,team"
+    elif path == "/v1/form":
+        if not params.get("player_id"):
+            raise ValueError("Select a player")
+        allowed = FILTERS | {"player_id"}
+        sql = (
+            """SELECT match_id,date,team,opponent,"""
+            + SCOPE
+            + """,
+            sum(runs) as runs,sum(balls) as balls,sum(batted) as innings,
+            sum(wickets) as wickets,sum(conceded) as conceded,sum(legal_balls) as legal_balls
+            FROM figures f JOIN matches m USING(match_id)"""
+        )
+        group = "match_id,team,opponent"
+        order = "date DESC,match_id DESC,team"
     elif path == "/v1/innings":
         sql = (
             "SELECT date,competition,"
@@ -42,7 +103,13 @@ def query(db, path, params):
     elif path == "/v1/competitions":
         sql = "SELECT competition," + SCOPE + ",count(*) as matches FROM matches m"
         order = "matches DESC,competition," + SCOPE
-    elif path == "/v1/players":
+    elif path in ("/v1/players", "/v1/trends"):
+        term = params.pop("q", "").strip()
+        if term:
+            predicates.append(
+                "player_id IN (SELECT player_id FROM figures WHERE instr(lower(player),lower(?))>0)"
+            )
+            values.append(term)
         allowed = FILTERS | {"team", "opponent", "player_id"}
         sql = (
             """SELECT player_id,max(player) as player,"""
@@ -67,19 +134,28 @@ def query(db, path, params):
         }:
             raise ValueError("Unknown player sort")
         order = sort + " DESC,player_id," + SCOPE
+        if path == "/v1/trends":
+            if not params.get("player_id"):
+                raise ValueError("Choose a player")
+            sql = sql.replace("SELECT player_id", "SELECT year,player_id", 1)
+            group = "year,player_id," + SCOPE
+            order = "year DESC," + SCOPE
     else:
         raise LookupError("Unknown route")
     if not params.keys() <= allowed:
         raise ValueError("Unknown filter")
-    if params:
-        sql += " WHERE " + " AND ".join(f"{key}=?" for key in params)
+    predicates.extend(f"{key}=?" for key in params)
+    if predicates:
+        sql += " WHERE " + " AND ".join(predicates)
+    if group:
+        sql += " GROUP BY " + group
     if path == "/v1/players":
         sql += " GROUP BY player_id," + SCOPE
     if path == "/v1/competitions":
         sql += " GROUP BY competition," + SCOPE
     cursor = db.execute(
         sql + " ORDER BY " + order + " LIMIT ? OFFSET ?",
-        (*params.values(), limit, offset),
+        (*values, *params.values(), limit, offset),
     )
     return [dict(row) for row in cursor]
 
@@ -100,6 +176,19 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
         try:
             url = urlsplit(self.path)
+            if url.path == "/":
+                page = Path(__file__).with_name("explorer.html").read_bytes()
+                self.send_response(200)
+                self.send_header("Content-Type", "text/html; charset=utf-8")
+                self.send_header(
+                    "Content-Security-Policy",
+                    "default-src 'none'; connect-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'",
+                )
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("Content-Length", str(len(page)))
+                self.end_headers()
+                self.wfile.write(page)
+                return
             items = parse_qsl(url.query, keep_blank_values=True, max_num_fields=16)
             if len(items) != len(dict(items)):
                 raise ValueError("Duplicate filter")
@@ -121,7 +210,7 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def server(database, port=8765):
-    http = HTTPServer(("127.0.0.1", port), Handler)
+    http = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     http.database = database
     return http
 
@@ -130,7 +219,14 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--database", type=Path, default=Path("data/analytics.sqlite"))
     parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument(
+        "--open", action="store_true", help="Open Explorer in the default browser"
+    )
     args = parser.parse_args()
     with server(args.database, args.port) as http:
-        print(f"http://127.0.0.1:{http.server_port}/v1/competitions", flush=True)
+        print(f"http://127.0.0.1:{http.server_port}/", flush=True)
+        if args.open:
+            import webbrowser
+
+            webbrowser.open(f"http://127.0.0.1:{http.server_port}/")
         http.serve_forever()
