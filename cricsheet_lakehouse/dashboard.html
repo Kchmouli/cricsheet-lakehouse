@@ -36,6 +36,8 @@ th button{padding:0}tr:hover td{background:#f2faf9}
 .bar b{text-align:right}footer{font-size:13px;color:#51676e;padding:22px 0}a{color:#06675f}
 [hidden]{display:none!important}:focus-visible{outline:3px solid #de9023;outline-offset:2px}
 @media(max-width:720px){header svg{display:none}main,.wrap{padding:15px}nav button{font-size:13px;padding:10px 6px}.stats,.filters{grid-template-columns:1fr 1fr}.panel,.stat{padding:12px}.row label{width:100%}.split select{max-width:100%}}
+#filters button{border:1px solid #83b6aa;background:#e1f2ec;color:#005952;border-radius:8px;min-height:42px}
+#filters button:hover{background:#c7e8df}
 </style>
 <header><div class="wrap">
 <div class="brand">CRICSHEET LAKEHOUSE <small id="ver"></small></div>
@@ -84,8 +86,9 @@ function setup(next){
  mode=next;values={};sort=mode==='league'?0:1;dir=mode==='league'?1:-1;
  for(let b of $('nav').children)b.setAttribute('aria-pressed',b.dataset.mode===mode);
  $('filters').replaceChildren();$('groupLabel').hidden=$('chart').hidden=mode==='league';
+ const reset=el('button','Reset filters');reset.onclick=()=>setup(mode);
  const ys=years.map(y=>[y,y]);
- if(mode==='league'){picker('year','Season',ys,years[0]);render();return}
+ if(mode==='league'){picker('year','Season',ys,years[0]);$('filters').append(reset);render();return}
  const data=D[mode],pair=mode==='matchups',bat=mode==='batting'||pair;
  picker('player',pair?'Batter':'Player',options(data.map(r=>r[6]),'All players',name),mode==='bowling'?'462411b3':mode==='fielding'?'4a8a2e3b':'ba607b88');
  if(pair)picker('bowler','Bowler',options(data.map(r=>r[7]),'All bowlers',name),'462411b3');
@@ -93,7 +96,7 @@ function setup(next){
  picker('venue','Venue',options(data.map(r=>r[1]),'All venues',id=>D.venues[id]||id),'');
  picker('opp','Opposition',options(data.map(r=>r[2]),'All opponents'),'');
  picker('role',bat?'Batting side':'Opposition batting', [['','Both innings'],...Object.entries(roles)],'');
- const reset=el('button','Reset');reset.onclick=()=>setup(mode);$('filters').append(reset);
+ $('filters').append(reset);
  opts($('group'),[...pair?[['8','Phase'],['7','Bowler']]:[],['0','Season'],['1','Venue'],['2','Opposition'],['3','Batting order'],['4','Team'],['6',pair?'Batter':'Player']],pair?'8':'2');
  $('metric').replaceChildren();render()
 }

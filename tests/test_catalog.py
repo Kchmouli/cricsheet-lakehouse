@@ -251,4 +251,17 @@ class Catalog(unittest.TestCase):
             rows("competitions", competition="Women's Big Bash League")[0]["matches"],
             562,
         )
+        for minimum, expected in [
+            (6, [(223, 2682, -4.55), (190, 3396, -12.65), (89, 797, 10.30)]),
+            (12, [(220, 2607, -4.85), (189, 3389, -12.85), (75, 619, 8.94)]),
+        ]:
+            tempo = rows(
+                "tempo",
+                competition="Indian Premier League",
+                player_id="ba607b88",
+                min_peer_balls=minimum,
+            )
+            self.assertEqual(
+                [(r["innings"], r["balls"], r["difference"]) for r in tempo], expected
+            )
         self.assertEqual(rows("matches", match_id="1473495"), [])

@@ -159,3 +159,21 @@ rebuilds the new tables from local archives. Filters follow the player profile.
 Set CATALOG_DB to the local analytics.sqlite path and run
 `python -m unittest discover -s tests -p test_catalog.py` to check phase totals
 by player, overall matchup totals and partnership legal balls per innings.
+
+## Scoring pace vs teammates
+
+Open a batter's profile in a supported six-ball limited-overs format. Below
+the matchups, change the minimum teammate balls from 6 to 12 to test how
+sensitive the result is to short samples. Reset filters restores the initial
+scope, ranking and selections while keeping the current tab.
+
+`/v1/tempo?player_id=ba607b88&competition=Indian%20Premier%20League&min_peer_balls=6`
+
+For each innings and fixed phase where the batter faced a ball, pool all other
+batters in that same innings and phase. Exclude the sample if they faced fewer
+than the chosen minimum. For a batter scoring R off B, with teammates scoring
+T off C, the gap is 100 times sum(R - B*T/C) divided by sum(B). Thus an
+innings where the batter faced 20 balls has twice the weight of one with 10.
+Rates are rounded independently. A null gap means no eligible sample.
+The API exposes included and total innings and balls. It excludes Super Overs,
+wides from balls faced and extras from runs. See [analytics review](REVIEW.md).

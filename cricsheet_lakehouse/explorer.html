@@ -58,6 +58,48 @@ a{color:#00645e}
 #detail{border-left:5px solid #dc8524}
 [hidden]{display:none!important}
 @media(max-width:780px){svg{display:none}.wrap,main,footer{padding:14px}.wrap{padding-bottom:0}nav button{padding:11px 10px;font-size:14px}.panel,.card{padding:13px}.filters,.cards{grid-template-columns:1fr 1fr;gap:9px}.card strong{font-size:20px}h2{font-size:20px}.actions{gap:6px}.actions button{font-size:13px}}
+.filters{grid-template-columns:1fr .85fr 1fr 1.5fr 1fr auto;align-items:end}
+#resetFilters{background:#e1f2ec;border-color:#83b6aa;font-size:14px;min-height:41px}
+#resetFilters:hover{background:#c7e8df}
+h1{font-size:clamp(30px,4vw,44px);margin:4px 0 0}
+nav{margin-top:12px}
+.panel{box-shadow:0 3px 12px #103b3908}
+.bar{grid-template-columns:minmax(120px,19%) 1fr 68px;min-height:24px;font-variant-numeric:tabular-nums}
+.bar span{white-space:normal;overflow-wrap:anywhere}
+.track,.fill{height:12px;border-radius:3px}
+.track{background:repeating-linear-gradient(to right,#edf3f1 0 calc(25% - 1px),#cfdfda calc(25% - 1px) 25%)}
+.bar:first-child .fill{background:#0b897a}
+.bar.best .fill{background:#ce7214}
+.chartTitle{font-size:13px;font-weight:700;color:#456467;margin:10px 0}
+summary{cursor:pointer;color:#00645e;font-weight:650;padding:12px 0}
+details{border-top:1px solid #d9e2df;margin-top:12px}
+.plot{border:1px solid #d9e2df;border-radius:12px;padding:14px;margin:14px 0;background:#f8fbfa}
+.plot h3,.plot h4{margin:0 0 6px}
+.plot p{font-size:13px;margin:6px 0}
+.plot canvas{display:block;width:100%;height:225px;cursor:crosshair}
+.plot input{accent-color:#00665e;padding:0;margin:6px 0;min-height:28px}
+.plot output{display:block;text-align:center;color:#064c48;font-weight:700;font-variant-numeric:tabular-nums}
+.actions{max-width:100%}
+@media(max-width:980px){.filters{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:780px){
+ .filters{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .bar{grid-template-columns:38% 1fr 54px;gap:7px;font-size:13px}
+ .plot{padding:9px}.plot canvas{height:190px}
+ td:first-child,th:first-child{position:sticky;left:0;background:white;box-shadow:1px 0 #dbe7e4;min-width:min(34vw,145px);max-width:37vw;white-space:normal;overflow-wrap:anywhere}
+ th:first-child{background:#edf4f2}
+ nav{display:grid;grid-template-columns:repeat(3,1fr)}nav button{padding:9px 2px;font-size:13px}
+ .actions input{min-width:0;flex:1 1 150px}
+ .actions:has(#search){display:grid;width:100%;grid-template-columns:minmax(0,1fr) auto}
+ #search{width:100%}
+ #Rank-by{grid-column:1/-1;width:100%}
+ .actions select{max-width:100%}
+}
+.tempo{margin:18px 0;padding:14px;background:#f4f9f8;border-radius:12px}
+.tempo .row{margin:0 0 8px}.tempo h3{margin:0}
+.delta{display:grid;grid-template-columns: minmax(82px,19%) 1fr 65px;gap:8px;align-items:center;margin:10px 0;font-size:14px}
+.delta strong{text-align:right;font-variant-numeric:tabular-nums}
+.deltaTrack{background:linear-gradient(to right,#e1ebe9 49.6%,#486969 49.6% 50.4%,#e1ebe9 50.4%);border-radius:4px}
+.deltaTrack div{height:14px;border-radius:3px}
 </style>
 <header><div class="wrap">
 <svg viewBox="0 0 300 300" fill="none" stroke="#4e8d8b" stroke-width="1.6" aria-hidden="true">
@@ -73,6 +115,7 @@ a{color:#00645e}
 <label>Format<select id="format"></select></label>
 <label>Competition<select id="competition"></select></label>
 <label>Calendar year<select id="year"></select></label>
+<button id="resetFilters" type="button" disabled>Reset filters</button>
 </div>
 <div role="status" id="status"></div>
 <section class="panel" id="detail"></section>
@@ -123,7 +166,7 @@ function bars(entries){
  const chart=el('div'),max=Math.max(1,...entries.map(r=>r[1]));
  for(const [name,val] of entries){
   const row=el('div',null,'bar'),track=el('div',null,'track'),fill=el('div',null,'fill'),label=el('span',name);
-  label.title=name;fill.style.width=(100*val/max)+'%';track.append(fill);
+  if(val===max)row.classList.add('best');label.title=name;fill.style.width=(100*val/max)+'%';track.append(fill);
   row.append(label,track,el('b',fmt(val)));chart.append(row)
  }
  return chart
@@ -177,7 +220,7 @@ async function update(changed){
   document.querySelector('.filters').hidden=mode==='Find a player';
   const result=await ({Players:players,Matches:matches,Teams:teams,Records:records,Competitions:competitions,'Find a player':globalSearch})[mode]();
   if(ticket!==token)return;
-  $('status').textContent='Snapshot '+version+'  /  '+cap(filters().level)+'  /  '+filters().format+'  /  '+(filters().competition||'All competitions');
+  $('status').textContent=['level','gender','format','competition','year'].map(id=>$(id).selectedOptions[0].text).join('  /  ');
   if(mode==='Find a player')$('status').textContent='Search across all competitions, years and formats';
   content.replaceChildren(...result)
  }catch(err){if(token===ticket)$('status').textContent=err.message}
@@ -193,7 +236,7 @@ async function globalSearch(){
  input.placeholder='Enter a surname';input.setAttribute('aria-label','Global player search');
  const go=()=>{query=input.value.trim();page=0;update()};
  input.onkeydown=e=>{if(e.key==='Enter')go()};
- const p=panel('Find a player',input,button('Find',go,'primary'));
+ const p=panel('Find a player',input,button('Find',go,'primary'),button('Clear search',()=>{reset();update()}));
  p.append(el('p','Search by surname or source initials. Open a row to explore that format. A player may have several records.'));
  if(query.length<2){if(query)p.append(el('p','Enter at least two characters.'));return [p]}
  const rows=await get('players',{q:query,limit:26,offset:page*25});
@@ -213,13 +256,13 @@ async function globalSearch(){
 }
 async function players(){
  const rows=await get('players',{...filters(),q:query,sort:order,offset:page*25,limit:26});
- const search=el('input');search.type='search';search.placeholder='Player name or surname';search.value=query;search.id='search';search.setAttribute('aria-label','Find player');
+ const search=el('input');search.type='search';search.placeholder='Player name';search.value=query;search.id='search';search.setAttribute('aria-label','Find player');
  const go=()=>{query=search.value.trim();page=0;update()};
  search.onkeydown=e=>{if(e.key==='Enter')go()};
  const p=panel('Player rankings',search,button('Search',go,'primary'),select('Rank by',Object.entries(ranks),order,v=>{order=v;page=0;update()}));
  p.append(el('p','Select a name for recent form and yearly trends. Choose two players to compare.'));
  const visible=rows.slice(0,25);
- if(!page&&visible.length)p.append(bars(visible.slice(0,5).map(r=>[r.player,r[order]])));
+ if(!page&&visible.length)p.append(el('div',ranks[order]+' by player / top '+Math.min(visible.length,5),'chartTitle'),bars(visible.slice(0,5).map(r=>[r.player,r[order]])));
  const list=visible.map(r=>{
   const picked=selected.some(s=>s.player_id===r.player_id);
   const toggle=button(picked?'Remove':'Compare',()=>{
@@ -242,6 +285,29 @@ async function show(title,load){
  const note=el('p','Loading...');detail.append(note);
  try{const parts=await load();if(ticket===token){note.remove();detail.append(...parts)}}catch(e){note.textContent=e.message}
 }
+async function tempo(f,labels){
+ const samples=await Promise.all([6,12].map(min_peer_balls=>get('tempo',{...f,min_peer_balls})));
+ const box=el('div',null,'tempo'),head=el('div',null,'row'),chart=el('div');
+ const scale=Math.max(1,...samples.flat().map(r=>Math.abs(r.difference)));
+ function render(min){
+  const rows=samples[min===6?0:1],lines=el('div');
+  for(const r of rows){
+   const row=el('div',null,'delta'),track=el('div',null,'deltaTrack'),bar=el('div'),d=r.difference;
+   const size=50*Math.abs(d)/scale;
+   bar.style.width=size+'%';bar.style.marginLeft=(d<0?50-size:50)+'%';
+   bar.style.background=d<0?'#b45424':'#00796f';track.append(bar);
+   row.append(el('span',labels[r.phase-1]),track,el('strong',d==null?'N/A':(d>0?'+':'')+d.toFixed(2)));
+   lines.append(row)
+  }
+  chart.replaceChildren(lines,table(['Phase','Player SR','Teammate SR','Innings used','Balls used / faced'],
+   rows.map(r=>[labels[r.phase-1],r.player_sr,r.peer_sr,r.innings+' / '+r.total_innings,r.balls+' / '+r.total_balls])));
+  if(rows.some(r=>r.innings<10||r.balls<100))chart.append(el('p','Small sample in at least one phase (under 10 innings or 100 balls). Interpret cautiously.'))
+ }
+ head.append(el('h3','Scoring pace vs teammates'),select('Minimum teammate balls',[[6,'6+ teammate balls'],[12,'12+ teammate balls']],6,n=>render(+n)));
+ box.append(head,el('p','Runs per 100 balls above (+) or below (-) teammates in the same innings and phase. Each comparison is weighted by balls the player faced.'),chart,
+ el('p','Change the minimum to check sensitivity. N/A means no qualifying comparison. This measures scoring pace only. Roles, wickets and chase targets can differ.'));
+ render(6);return box
+}
 async function splits(f){
  const venues=await allRows('venues',f),phases=await allRows('phases',f),nodes=[];
  const labels=['T20','IT20'].includes(f.format)?['Opening 1-6','Middle 7-15','Death 16+']:['Opening 1-10','Middle 11-40','Death 41+'];
@@ -249,6 +315,7 @@ async function splits(f){
   return table([key,'Runs','Balls faced','Strike rate','Legal balls bowled','Conceded','Wickets','Economy'],
    rows.map(x=>[x.venue??x.opponent??labels[x.phase-1],x.runs,x.balls,x.strike_rate,x.legal_balls,x.conceded,x.wickets,x.economy]))
  }
+ if(phases.some(r=>r.balls))nodes.push(await tempo(f,labels));
  if(phases.length)nodes.push(el('h3','Batting and bowling by phase'),el('p','Fixed over ranges. The opening phase can differ from the official powerplay in shortened or nonstandard matches.'),stats('Overs',phases));
  const search=el('input'),box=el('div');
  search.placeholder='Filter by venue';search.setAttribute('aria-label','Filter by venue');
@@ -306,53 +373,69 @@ async function matches(){
   button(r.team1+' vs '+r.team2,()=>scorecard(r.match_id),'link'),r.date,r.winner||r.result,r.competition,r.venue])));
  paged(p,rows);return [p]
 }
-function progression(points,team){
- const box=el('div'),chart=el('canvas'),slider=el('input'),label=el('output');
- chart.width=960;chart.height=180;chart.style.width='100%';
+function scoringChart(teams,series){
+ const compare=teams.length>1,box=el('div',null,'plot'),chart=el('canvas'),slider=el('input'),label=el('output');
+ const colors=['#00796f','#bf551b'];
+ const last=Math.max(...series.map(rows=>rows.at(-1).over_number));
+ const peak=Math.max(1,...series.flat().map(p=>p.score));
+ const step=Math.max(1,Math.ceil(peak/4/(peak>40?10:1))*(peak>40?10:1));
  chart.setAttribute('aria-hidden','true');
- slider.type='range';slider.min=0;slider.max=points.length-1;slider.value=slider.max;
- slider.style.width='100%';slider.setAttribute('aria-label',team+' scoring progression');
- const ctx=chart.getContext('2d'),max=Math.max(1,...points.map(p=>p.score));
+ slider.type='range';slider.min=1;slider.max=last;slider.value=Math.min(...series.map(rows=>rows.at(-1).over_number));
+ slider.style.width='calc(100% - 38px)';slider.style.marginLeft='28px';slider.setAttribute('aria-label',compare?'Compare scores by over':teams[0]+' scoring progression');
+ const ctx=chart.getContext('2d');
  function draw(){
-  const index=Number(slider.value),p=points[index];
-  label.textContent='Over '+p.over_number+' / '+p.score+'/'+p.fallen+' / '+p.legal+' legal balls';
+  const over=Number(slider.value),width=chart.clientWidth,height=chart.clientHeight;
+  const scores=series.map((rows,i)=>{
+   const p=rows.find(row=>row.over_number===over);
+   return (compare?teams[i]+' ':'')+(p?p.score+'/'+p.fallen+(compare?'':' / '+p.legal+' legal balls'):'-')
+  });
+  label.textContent='Over '+over+' / '+scores.join(' / ');
   slider.setAttribute('aria-valuetext',label.textContent);
-  ctx.clearRect(0,0,960,180);ctx.beginPath();ctx.moveTo(6,170);
-  const x=i=>6+948*(i+1)/points.length,y=i=>170-160*points[i].score/max;
-  points.forEach((_,i)=>ctx.lineTo(x(i),y(i)));
-  ctx.strokeStyle='#159786';ctx.lineWidth=4;ctx.stroke();
-  points.forEach((v,i)=>{
-   if(i!==index&&v.fallen===(points[i-1]?.fallen||0))return;
-   ctx.beginPath();ctx.arc(x(i),y(i),i===index?6:4,0,2*Math.PI);
-   ctx.fillStyle=i===index?'#2664cc':'#dc6739';ctx.fill()
+  if(!width)return;
+  const ratio=window.devicePixelRatio||1;
+  chart.width=Math.round(width*ratio);chart.height=Math.round(height*ratio);ctx.scale(ratio,ratio);
+  const x=n=>36+(width-54)*n/last,y=n=>height-30-(height-55)*n/(4*step);
+  function line(x1,y1,x2,y2,color){
+   ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x2,y2);ctx.strokeStyle=color;ctx.lineWidth=1;ctx.stroke()
+  }
+  ctx.font='12px system-ui';ctx.fillStyle='#476065';ctx.fillText('Runs',2,13);
+  ctx.textAlign='right';
+  for(let i=0;i<=4;i++){
+   const py=y(i*step);line(x(0),py,x(last),py,'#d2e2df');ctx.fillText(i*step,29,py+4)
+  }
+  ctx.textAlign='center';
+  const goal=last/(width<420?4:8);
+  const interval=[1,2,5,10,15,20,25,50,100,200].find(n=>n>=goal)||Math.ceil(goal);
+  const ticks=Math.floor(last/interval);
+  for(let i=0;i<=ticks;i++){
+   const n=i*interval;if(x(last)-x(n)>26)ctx.fillText(n,x(n),height-13)
+  }
+  ctx.fillText(last,x(last),height-13);ctx.fillText('Overs',width/2,12);
+  line(x(over),y(0),x(over),y(4*step),'#597883');
+  series.forEach((rows,i)=>{
+   ctx.beginPath();ctx.setLineDash(i?[7,4]:[]);ctx.strokeStyle=colors[i];ctx.lineWidth=2.5;
+   rows.forEach((p,j)=>ctx[j?'lineTo':'moveTo'](x(p.over_number),y(p.score)));
+   ctx.stroke();ctx.setLineDash([]);
+   if(!compare){
+    ctx.lineTo(x(last),y(0));ctx.lineTo(x(rows[0].over_number),y(0));ctx.closePath();
+    const shade=ctx.createLinearGradient(0,0,0,y(0));shade.addColorStop(0,'#07948740');shade.addColorStop(1,'#07948704');ctx.fillStyle=shade;ctx.fill()
+   }
+   rows.forEach((p,j)=>{
+    const active=p.over_number===over,wicket=p.fallen>(rows[j-1]?.fallen||0);
+    if(!active&&(compare||!wicket))return;
+    ctx.beginPath();ctx.arc(x(p.over_number),y(p.score),active?5:3.5,0,2*Math.PI);
+    ctx.fillStyle=!compare&&wicket?colors[1]:colors[i];ctx.fill();ctx.strokeStyle='white';ctx.lineWidth=1.5;ctx.stroke()
+   })
   })
  }
- slider.oninput=draw;draw();
- box.append(el('h4','Cumulative runs by over'),chart,slider,label,el('p','Orange marks wicket overs. Move the slider to inspect the score before any post-innings penalties.'));
- return box
-}
-function compareInnings(innings,series){
- const box=el('div'),chart=el('canvas'),slider=el('input'),label=el('output');
- const last=Math.max(...series.flat().map(p=>p.over_number)),peak=Math.max(1,...series.flat().map(p=>p.score));
- chart.width=960;chart.height=240;chart.style.width='100%';chart.setAttribute('aria-hidden','true');
- slider.type='range';slider.min=1;slider.max=last;slider.value=Math.min(...series.map(rows=>rows.at(-1).over_number));
- slider.style.width='100%';slider.setAttribute('aria-label','Compare scores by over');
- const ctx=chart.getContext('2d'),x=n=>6+948*n/last;
- function draw(){
-  const over=Number(slider.value);
-  ctx.clearRect(0,0,960,240);
-  ctx.beginPath();ctx.moveTo(x(over),0);ctx.lineTo(x(over),240);ctx.strokeStyle='#8998aa';ctx.lineWidth=2;ctx.stroke();
-  const scores=series.map((rows,i)=>{
-   ctx.beginPath();ctx.setLineDash(i?[12,6]:[]);ctx.strokeStyle=i?'#dc6739':'#159786';ctx.lineWidth=4;
-   rows.forEach((p,j)=>ctx[j?'lineTo':'moveTo'](x(p.over_number),230-220*p.score/peak));
-   ctx.stroke();ctx.setLineDash([]);
-   const point=rows.find(p=>p.over_number===over);
-   return innings[i].team+' '+(point?point.score+'/'+point.fallen:'-')
-  });
-  label.textContent='Over '+over+' / '+scores.join(' / ');slider.setAttribute('aria-valuetext',label.textContent)
- }
- slider.oninput=draw;draw();
- box.append(el('h3','Scoring comparison'),el('p',innings[0].team+' (solid) / '+innings[1].team+' (dashed). Each point includes any partial over. A dash means no over was recorded.'),chart,slider,label);
+ slider.oninput=draw;
+ chart.onclick=e=>{
+  slider.value=Math.round((e.offsetX-36)*last/Math.max(1,chart.clientWidth-54));draw()
+ };
+ box.append(el(compare?'h3':'h4',compare?'Scoring comparison':'Cumulative runs by over'),
+  el('p',compare?teams[0]+' (solid) / '+teams[1]+' (dashed). A dash means no recorded over.':'Orange dots mark wicket overs. Scores exclude post-innings penalties.'),
+  chart,slider,label,el('p','Tap the chart or move the slider to inspect an over. Includes partial overs.'));
+ new ResizeObserver(draw).observe(chart);draw();
  return box
 }
 function scorecard(match_id){
@@ -364,13 +447,13 @@ function scorecard(match_id){
   const parts=[el('p',[m.date,m.competition||m.format,m.venue,m.winner?m.winner+' won':m.result].join(' / '))];
   if(innings.length===2){
    const series=innings.map(i=>points.filter(p=>p.number===i.number));
-   if(series.every(rows=>rows.length>1))parts.push(compareInnings(innings,series))
+   if(series.every(rows=>rows.length>1))parts.push(scoringChart(innings.map(i=>i.team),series))
   }
   for(const i of innings){
    const group=figures.filter(r=>r.number===i.number);
    parts.push(el('h3',i.team+'   '+(i.forfeited?'Forfeited':i.runs+'/'+i.wickets+' in '+i.legal_balls+' legal balls')));
    const series=points.filter(p=>p.number===i.number);
-   if(series.length)parts.push(progression(series,i.team));
+   if(series.length)parts.push(scoringChart([i.team],[series]));
    const stands=partnerships.filter(x=>x.number===i.number);
    if(stands.length){
     const details=el('details');
@@ -441,13 +524,21 @@ for(const tab of ['Players','Teams','Records','Matches','Competitions','Find a p
 for(const id of ['level','gender','format','competition','year']){
  $(id).onchange=()=>{reset();update(!['competition','year'].includes(id))}
 }
+$('resetFilters').onclick=()=>{
+ reset();order='runs';
+ $('level').selectedIndex=0;
+ if(scopes.some(s=>s.level==='international'))$('level').value='international';
+ $('gender').selectedIndex=$('format').selectedIndex=-1;
+ update(true)
+};
 async function init(){
  try{
   scopes=await get('scopes');
   if(!scopes.length)throw Error('Build the catalog to get started.');
   $('summary').textContent=fmt(scopes.reduce((s,r)=>s+r.matches,0))+' matches across '+scopes.length+' format and category combinations';
   options($('level'),unique(scopes.map(r=>r.level)).map(l=>[l,l==='club'?'Domestic & franchise':cap(l)]),'international');
-  await update(true)
+  await update(true);
+  $('resetFilters').disabled=false
  }catch(err){$('status').textContent=err.message}
 }
 init();

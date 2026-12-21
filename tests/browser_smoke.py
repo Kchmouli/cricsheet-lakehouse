@@ -39,6 +39,8 @@ with sync_playwright() as driver:
         page.select_option("#year", "2024")
         assert "Kolkata Knight Riders" in stats()
         assert page.locator("tbody tr").count() == 10
+        page.get_by_role("button", name="Reset filters").click()
+        assert page.locator("#year").evaluate("e=>e.selectedIndex") == 0
         tab("matchups")
         assert stats()[:3] == ["159", "108", "5"]
         assert page.locator("tbody tr").count() == 3

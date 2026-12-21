@@ -40,6 +40,35 @@ class Explorer(unittest.TestCase):
         self.assertEqual(self.rows("players", q="%"), [])
         self.assertEqual(self.rows("scopes")[0]["matches"], 3)
 
+    def test_tempo(self):
+        self.db.executemany(
+            "INSERT INTO phases VALUES (?,?,?,?,?,?,0,0,0)",
+            [
+                ("a", 1, 1, "p", 12, 10),
+                ("a", 1, 1, "q", 6, 6),
+                ("a", 2, 1, "z", 100, 10),
+                ("a", 1, 2, "x", 99, 12),
+                ("b", 1, 1, "p", 6, 2),
+                ("b", 1, 1, "q", 12, 6),
+                ("b", 1, 1, "r", 12, 6),
+                ("c", 1, 1, "p", 9, 4),
+                ("c", 1, 2, "p", 4, 1),
+            ],
+        )
+        first, second = self.rows("tempo", player_id="p")
+        self.assertEqual(
+            (first["balls"], first["total_balls"], first["innings"]), (12, 16, 2)
+        )
+        self.assertEqual(
+            (first["player_sr"], first["peer_sr"], first["difference"]),
+            (150, 116.67, 33.33),
+        )
+        self.assertIsNone(second["difference"])
+        strict = self.rows("tempo", player_id="p", min_peer_balls=12, year=2024)[0]
+        self.assertEqual((strict["balls"], strict["difference"]), (2, 100))
+        with self.assertRaises(ValueError):
+            self.rows("tempo", player_id="p", min_peer_balls=0)
+
     def test_team_pair(self):
         rows = self.rows("teams", team="B", opponent="A")
         self.assertEqual({r["team"]: r["wins"] for r in rows}, {"A": 2, "B": 0})

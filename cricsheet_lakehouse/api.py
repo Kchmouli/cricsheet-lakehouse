@@ -49,6 +49,32 @@ def query(db, path, params):
     if path == "/v1/matches":
         sql = "SELECT m.* FROM matches m"
         order = "date DESC,match_id"
+    elif path == "/v1/tempo":
+        player = params.pop("player_id", "")
+        minimum = int(params.pop("min_peer_balls", "6"))
+        if not player or minimum not in (6, 12):
+            raise ValueError("Choose a batter and a supported sample size")
+        # One row per batter innings and phase. Opposing bowlers have zero balls faced.
+        sql = f"""WITH samples AS (
+            SELECT a.match_id,a.number,a.phase,a.runs,a.balls,
+                coalesce(sum(b.balls),0) AS other_balls,sum(b.runs) AS other_runs
+            FROM phases a LEFT JOIN phases b
+              ON b.match_id=a.match_id AND b.number=a.number AND b.phase=a.phase
+              AND b.player_id<>a.player_id AND b.balls>0
+            WHERE a.player_id=? AND a.balls>0
+            GROUP BY a.match_id,a.number,a.phase
+        ), eligible AS (
+            SELECT *,other_balls>=? AS ok,1.0*other_runs*balls/other_balls AS baseline
+            FROM samples
+        )
+        SELECT phase,{SCOPE},count(*) AS total_innings,sum(balls) AS total_balls,
+            sum(ok) AS innings,sum(ok*balls) AS balls,sum(ok*runs) AS runs,
+            round(100.0*sum(ok*runs)/sum(ok*balls),2) AS player_sr,
+            round(100*sum(ok*baseline)/sum(ok*balls),2) AS peer_sr,
+            round(100*sum(ok*(runs-baseline))/sum(ok*balls),2) AS difference
+            FROM eligible JOIN matches USING(match_id)"""
+        values.extend([player, minimum])
+        group = order = "phase," + SCOPE
     elif path == "/v1/chases":
         predicates.extend(
             [

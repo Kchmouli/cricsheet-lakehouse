@@ -52,6 +52,10 @@ with server(Path("data/analytics.sqlite"), 0) as api, sync_playwright() as drive
             page.locator("#detail summary").first.click()
             page.get_by_label("Filter by venue").fill("Wankhede")
             assert "Wankhede" in page.locator("#detail details").first.inner_text()
+            assert page.locator(".delta").count() == 3
+            before = page.locator(".tempo tbody").inner_text()
+            page.get_by_label("Minimum teammate balls").select_option("12")
+            assert page.locator(".tempo tbody").inner_text() != before
             assert "Milestone frequency" in page.locator("#detail").inner_text()
             page.get_by_text("Opponent records", exact=False).first.click()
             assert "Australia" in page.locator("#detail details").last.inner_text()
@@ -70,6 +74,11 @@ with server(Path("data/analytics.sqlite"), 0) as api, sync_playwright() as drive
             assert page.locator("#content table").first.locator("tbody tr").count() == 2
             page.get_by_label("Search grounds").fill("Ahmedabad")
             assert "Ahmedabad" in page.locator("#content table").last.inner_text()
+            tab("Reset filters")
+            assert page.get_by_label("Team", exact=True).input_value() == ""
+            assert page.get_by_label("Opponent", exact=True).count() == 0
+            page.get_by_label("Team", exact=True).select_option("India")
+            wait()
             tab("View matches")
             page.fill("#matchId", "1384439")
             page.click("text=Open scorecard")
@@ -77,6 +86,10 @@ with server(Path("data/analytics.sqlite"), 0) as api, sync_playwright() as drive
             assert "India 240/10" in " ".join(
                 page.locator("#detail").inner_text().split()
             )
+            chart = page.locator("#detail canvas").first
+            chart.click(position={"x": 36, "y": 60})
+            assert page.get_by_label("Compare scores by over").input_value() == "1"
+            assert chart.evaluate("e=>e.clientHeight>=180")
             page.get_by_label("Compare scores by over").press("End")
             assert "India 240/10" in page.locator("#detail output").first.inner_text()
             assert "Australia -" in page.locator("#detail output").first.inner_text()
@@ -95,6 +108,22 @@ with server(Path("data/analytics.sqlite"), 0) as api, sync_playwright() as drive
             change("format", "T20|6")
             change("competition", "Women's Big Bash League")
             assert "562" in page.locator("#content").inner_text()
+            change("year", "2024")
+            tab("Reset filters")
+            assert page.locator("#level").input_value() == "international"
+            assert page.locator("#gender").input_value() == "male"
+            assert page.locator("#format").input_value() == "ODI|6"
+            assert (
+                page.locator("#competition").input_value()
+                == page.locator("#year").input_value()
+                == ""
+            )
+            assert (
+                page.get_by_role("button", name="Competitions").get_attribute(
+                    "aria-pressed"
+                )
+                == "true"
+            )
             tab("Find a player")
             page.fill("#lookup", "Kohli")
             page.press("#lookup", "Enter")
@@ -104,6 +133,13 @@ with server(Path("data/analytics.sqlite"), 0) as api, sync_playwright() as drive
             ).filter(has_text="ba607b88").locator("button").click()
             page.locator("#detail .bar").first.wait_for()
             assert page.locator("#format").input_value() == "ODI|6"
+            tab("Reset filters")
+            assert page.locator("#search").input_value() == ""
+            assert page.locator("#detail").inner_text() == ""
+            page.get_by_label("Rank by").select_option("wickets")
+            wait()
+            tab("Reset filters")
+            assert page.get_by_label("Rank by").input_value() == "runs"
             print("Desktop/mobile passed", width)
         assert not errors, errors
     finally:
