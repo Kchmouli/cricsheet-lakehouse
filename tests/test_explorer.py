@@ -69,6 +69,59 @@ class Explorer(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.rows("tempo", player_id="p", min_peer_balls=0)
 
+    def test_recovery(self):
+        params = {
+            "level": "international",
+            "gender": "female",
+            "format": "ODI",
+            "balls_per_over": 6,
+        }
+        for i in range(6):
+            mid = "sample" + str(i)
+            self.db.execute(
+                """INSERT INTO matches(match_id,year,level,gender,format,balls_per_over)
+                VALUES (?,?,'international','female','ODI',6)""",
+                (mid, 2023 if i == 5 else 2024),
+            )
+            self.db.execute(
+                "INSERT INTO innings VALUES (?,1,?,'Z',30,2,24,0)",
+                (mid, "A" if not i else "B"),
+            )
+            self.db.executemany(
+                "INSERT INTO progression VALUES (?,1,?,?,?,?)",
+                [
+                    (mid, 1, 5, int(i > 0), 6),
+                    (mid, 2, 10, 1, 12),
+                    (mid, 3, 15, 1, 18),
+                    (mid, 4, 20 + i * 2, 1 if i else 2, 23 if i == 4 else 24),
+                ],
+            )
+        (row,) = self.rows("recovery", team="A", **params)
+        self.assertEqual(
+            (row["runs"], row["baseline"], row["another"], row["risk"]), (10, 14, 1, 0)
+        )
+        (event,) = self.rows("recovery", team="A", view="evidence", **params)
+        self.assertEqual((event["controls"], event["over_number"]), (3, 2))
+        self.assertEqual(
+            self.rows("recovery", team="A", minimum=5, **params)[0]["used"], 0
+        )
+        with self.assertRaises(ValueError):
+            self.rows("recovery", minimum=1, **params)
+
+    def test_recovery_all_out(self):
+        from cricsheet_lakehouse.recovery import windows
+
+        points = [
+            {"over_number": 1, "legal": 6, "score": 3, "fallen": 1},
+            {"over_number": 2, "legal": 12, "score": 6, "fallen": 8},
+            {"over_number": 3, "legal": 16, "score": 8, "fallen": 10},
+        ]
+        self.assertEqual(
+            [(lost, runs, again) for _, lost, runs, again in windows(points, 20)],
+            [(1, 5, 1), (7, 2, 1)],
+        )
+        self.assertEqual(list(windows(points[:2], 20)), [])
+
     def test_team_pair(self):
         rows = self.rows("teams", team="B", opponent="A")
         self.assertEqual({r["team"]: r["wins"] for r in rows}, {"A": 2, "B": 0})

@@ -28,6 +28,10 @@ def query(db, path, params):
     offset = int(params.pop("offset", "0"))
     if not 1 <= limit <= 500 or not 0 <= offset <= 1000000:
         raise ValueError("Invalid pagination")
+    if path == "/v1/recovery":
+        from .recovery import recovery
+
+        return recovery(db, params, limit, offset)
     allowed = FILTERS
     predicates = []
     values = []

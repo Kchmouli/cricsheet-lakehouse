@@ -264,4 +264,23 @@ class Catalog(unittest.TestCase):
             self.assertEqual(
                 [(r["innings"], r["balls"], r["difference"]) for r in tempo], expected
             )
+        for minimum, expected in [(3, 4312), (5, 3780)]:
+            recovery = rows(
+                "recovery",
+                competition="Indian Premier League",
+                format="T20",
+                gender="male",
+                level="club",
+                balls_per_over=6,
+                minimum=minimum,
+            )
+            self.assertEqual(sum(r["eligible"] for r in recovery), 5426)
+            self.assertEqual(sum(r["used"] for r in recovery), expected)
+            if minimum == 3:
+                csk = next(r for r in recovery if r["team"] == "Chennai Super Kings")
+                self.assertEqual(csk["matches"], 141)
+                self.assertAlmostEqual(csk["gap"], -1.221435, places=5)
+                self.assertAlmostEqual(
+                    csk["another"] - csk["risk"], -0.092767, places=5
+                )
         self.assertEqual(rows("matches", match_id="1473495"), [])

@@ -124,6 +124,20 @@ with server(Path("data/analytics.sqlite"), 0) as api, sync_playwright() as drive
                 )
                 == "true"
             )
+            tab("Insights")
+            change("level", "club")
+            change("format", "T20|6")
+            change("competition", "Indian Premier League")
+            page.get_by_label("Batting team", exact=True).select_option(
+                "Chennai Super Kings"
+            )
+            wait()
+            assert "473 of 574" in page.locator(".tempo").inner_text()
+            page.get_by_label("Comparison minimum").select_option("5")
+            wait()
+            assert "432 of 574" in page.locator(".tempo").inner_text()
+            page.locator("#content .panel").last.locator("table button").first.click()
+            page.locator("#detail canvas").first.wait_for()
             tab("Find a player")
             page.fill("#lookup", "Kohli")
             page.press("#lookup", "Enter")

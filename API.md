@@ -177,3 +177,31 @@ innings where the batter faced 20 balls has twice the weight of one with 10.
 Rates are rounded independently. A null gap means no eligible sample.
 The API exposes included and total innings and balls. It excludes Super Overs,
 wides from balls faced and extras from runs. See [analytics review](REVIEW.md).
+
+## Recovery after a wicket over
+
+Select Insights and a team. Compare scoring and the frequency of losing
+at least one more wicket. The scorecard dates open the underlying innings.
+
+`/v1/recovery?level=club&format=T20&gender=male&balls_per_over=6&competition=Indian%20Premier%20League`
+
+Required scope fields are level, format, gender and balls_per_over. Optional
+filters include competition, year, team and minimum (3 or 5). Use
+`view=evidence` for matched windows. Standard pagination applies.
+
+* Only first innings in six-ball T20, IT20, ODI or ODM games qualify. The
+  trigger is a complete over with one or more wickets, ending with 1-9 down,
+  through over 18 or 48. The window starts at the next over boundary.
+* Include two consecutive complete overs, or a ten-wicket finish inside
+  them. Exclude incomplete windows for other reasons. Count delivery runs
+  including extras. The wicket over itself contributes no runs to the result.
+* Compare with complete wicketless trigger overs at exactly the same over
+  number and wickets down in the same calendar year, competition and scope.
+  Unnamed competitions share a pool. Team selection limits the events only.
+* Average controls separately for each event, then weight matched events
+  equally. The summary reports eligible windows, matched windows, distinct
+  matches, average runs, baseline runs, gap, and frequencies another and risk
+  (observed and baseline, from 0 to 1).
+* Multiple windows can overlap and reuse controls. Shortened games, venue,
+  team strength and batter identity can affect comparisons. Avoid causal or
+  predictive interpretations. Counts are windows, not independent games.

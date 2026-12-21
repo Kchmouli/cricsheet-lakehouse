@@ -137,6 +137,7 @@ const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
 const unique=arr=>[...new Set(arr)];
 const content=$('content'),detail=$('detail');
 const ranks={runs:'Runs',wickets:'Wickets',catches:'Catches',stumpings:'Stumpings',run_outs:'Run-outs'};
+let minimum=3;
 let scopes=[],mode='Players',version,query='',order='runs',selected=[],team='',opponent='',page=0,ticket=0;
 function button(text,action,cls=''){
  const b=el('button',text,cls);b.onclick=action;return b
@@ -199,7 +200,7 @@ function filters(){
  const [format,balls_per_over]=$('format').value.split('|');
  return {level:$('level').value,gender:$('gender').value,format,balls_per_over,competition:$('competition').value,year:$('year').value}
 }
-function reset(){selected=[];query='';team='';opponent='';page=0}
+function reset(){minimum=3;selected=[];query='';team='';opponent='';page=0}
 async function update(changed){
  const token=++ticket;
  $('status').textContent='Loading...';content.replaceChildren();detail.replaceChildren();
@@ -218,7 +219,7 @@ async function update(changed){
   }
   for(const b of $('tabs').children)b.setAttribute('aria-pressed',b.textContent===mode);
   document.querySelector('.filters').hidden=mode==='Find a player';
-  const result=await ({Players:players,Matches:matches,Teams:teams,Records:records,Competitions:competitions,'Find a player':globalSearch})[mode]();
+  const result=await ({Players:players,Matches:matches,Teams:teams,Insights:insights,Records:records,Competitions:competitions,'Find a player':globalSearch})[mode]();
   if(ticket!==token)return;
   $('status').textContent=['level','gender','format','competition','year'].map(id=>$(id).selectedOptions[0].text).join('  /  ');
   if(mode==='Find a player')$('status').textContent='Search across all competitions, years and formats';
@@ -468,6 +469,52 @@ function scorecard(match_id){
   return parts
  })
 }
+async function insights(){
+ const f=filters(),p=panel('Recovery after a wicket over');
+ if(f.balls_per_over!=='6'||!['ODI','ODM','IT20','T20'].includes(f.format)){
+  p.append(el('p','Select a six-ball T20 or one-day format to compare first innings.'));return [p]
+ }
+ const rows=await allRows('recovery',{...f,minimum});
+ p.querySelector('.actions').append(select('Comparison minimum',[[3,'3+ comparisons'],[5,'5+ comparisons']],minimum,v=>{minimum=+v;page=0;update()}));
+ p.append(el('p','What happens in the next two overs? Compare each first-innings wicket over with wicketless overs ending at the same over and wickets down, in the same calendar year and competition.'));
+ if(!rows.length){p.append(el('p','No qualifying wicket overs for this selection.'));return [p]}
+ const pick=name=>{team=name;page=0;update()};
+ const pct=v=>v==null?null:(100*v).toFixed(1)+'%';
+ const chosen=rows.find(r=>r.team===team)||rows[0];
+ p.querySelector('.actions').prepend(select('Batting team',rows.map(r=>[r.team,r.team]),chosen.team,pick));
+ const r=chosen;
+ if(r.used){
+  const diff=(r.another-r.risk)*100;
+  function metric(title,value,base,unit){
+   const panel=el('div'),max=unit?1:Math.max(1,value,base);
+   panel.append(el('h4',title));
+   for(const [name,n,color] of [['After wicket',value,'#006e66'],['Baseline',base,'#677d91']]){
+    const row=el('div',null,'bar'),track=el('div',null,'track'),fill=el('div',null,'fill');
+    fill.style.width=(100*n/max)+'%';fill.style.background=color;track.append(fill);
+    row.append(el('span',name),track,el('b',unit?pct(n):n.toFixed(2)));panel.append(row)
+   }
+   return panel
+  }
+  const text=(value,units)=>Math.abs(value)<0.05?'about the same':Math.abs(value).toFixed(1)+' '+units+(value<0?' lower':' higher');
+  const box=el('div',null,'tempo');
+  box.append(el('h3',r.team),el('p','Compared with the matched baseline, scoring was '+text(r.gap,'runs')+' and the rate of losing another wicket was '+text(diff,'percentage points')+'.'),
+   metric('Average runs in the next two overs',r.runs,r.baseline,false),
+   metric('Lost another wicket',r.another,r.risk,true),
+   el('p',r.used+' of '+r.eligible+' eligible wicket overs matched across '+r.matches+' matches. '+(r.matches<20?'Small sample. ':'')+'Windows can overlap. Differences are descriptive and may reflect conditions or batting roles.'));
+  p.append(box)
+ }else p.append(el('p','No matches at this cutoff. Try a larger competition or fewer required comparisons.'));
+ const detail=el('details');
+ detail.append(el('summary','All teams by matched sample size'),table(['Team','Matched / eligible','Runs','Baseline','Lost another','Baseline risk'],
+ rows.map(x=>[button(x.team,()=>pick(x.team),'link'),x.used+' / '+x.eligible,x.runs,x.baseline,pct(x.another),pct(x.risk)])));
+ p.append(detail,el('p','Each wicket over counts once. Early ten-wicket finishes count. Other incomplete windows are excluded. Unnamed competitions are grouped together.'));
+ if(!r.used)return [p];
+ const events=await get('recovery',{...f,minimum,view:'evidence',team:r.team,offset:page*25,limit:26});
+ const list=panel('Check the scorecards');
+ list.append(el('p','Select a date to inspect the innings. Scores are shown at the end of the wicket over.'),
+ table(['Date','Against','Over','Score','Next runs','Baseline','Another wicket','Comparisons'],events.slice(0,25).map(x=>[
+ button(x.date,()=>scorecard(x.match_id),'link'),x.opponent,x.over_number,x.score+'/'+x.fallen,x.runs,x.baseline,x.another?'Yes':'No',x.controls])));
+ paged(list,events);return [p,list]
+}
 async function records(){
  const p=panel('Top 20 individual innings');
  for(const kind of ['batting','bowling']){
@@ -518,7 +565,7 @@ async function competitions(){
  table(['Competition','Matches'],rows.map(r=>[r.competition?button(r.competition,()=>{$('competition').value=r.competition;mode='Matches';reset();update()},'link'):'Unspecified',r.matches])));
  return [p]
 }
-for(const tab of ['Players','Teams','Records','Matches','Competitions','Find a player']){
+for(const tab of ['Players','Teams','Insights','Records','Matches','Competitions','Find a player']){
  $('tabs').append(button(tab,()=>{mode=tab;reset();update()}))
 }
 for(const id of ['level','gender','format','competition','year']){
