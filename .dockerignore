@@ -1,0 +1,13 @@
+**
+!Dockerfile
+!LICENSE
+!pyproject.toml
+!cricsheet_lakehouse/
+!cricsheet_lakehouse/*.py
+!cricsheet_lakehouse/dashboard.html
+!tests/
+!tests/*.py
+!tests/*.csv
+!tests/scorecards.json
+**/__pycache__/
+**/*.pyc
