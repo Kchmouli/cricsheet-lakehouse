@@ -32,7 +32,7 @@ def query(db, path, params):
     predicates = []
     values = []
     group = ""
-    if path in ("/v1/matches", "/v1/teams"):
+    if path in ("/v1/matches", "/v1/teams", "/v1/chases"):
         side = params.pop("team", None)
         other = params.pop("opponent", None)
         if other and not side:
@@ -49,6 +49,48 @@ def query(db, path, params):
     if path == "/v1/matches":
         sql = "SELECT m.* FROM matches m"
         order = "date DESC,match_id"
+    elif path == "/v1/chases":
+        predicates.extend(
+            [
+                "format IN ('T20','IT20','ODI','ODM')",
+                "result='win'",
+                "winner IN (a.team,b.team)",
+                "a.runs IS NOT NULL",
+                "b.runs IS NOT NULL",
+            ]
+        )
+        sql = f"""SELECT venue,b.team AS chasing,{SCOPE},count(*) AS played,
+            sum(winner=b.team) AS wins,sum(a.runs) AS first_runs,
+            round(avg(a.runs),1) AS first_average,
+            round(100.0*avg(winner=b.team),1) AS win_pct
+            FROM matches JOIN innings a USING(match_id) JOIN innings b USING(match_id)"""
+        predicates.extend(["a.number=1", "b.number=2"])
+        group = "venue,b.team," + SCOPE
+        order = "played DESC,venue,chasing," + SCOPE
+    elif path == "/v1/records":
+        kind = params.pop("kind", "batting")
+        if kind not in ("batting", "bowling"):
+            raise ValueError("Choose batting or bowling")
+        allowed = FILTERS | {"player_id"}
+        sql = f"""SELECT match_id,date,number,player_id,player,team,opponent,
+            runs,balls,outs,wickets,conceded,legal_balls,{SCOPE}
+            FROM figures JOIN matches USING(match_id)"""
+        if kind == "batting":
+            predicates.append("batted=1")
+            order = "runs DESC,balls,date,match_id,number,player_id"
+        else:
+            predicates.append("wickets>0")
+            order = "wickets DESC,conceded,legal_balls,date,match_id,number,player_id"
+    elif path == "/v1/consistency":
+        if not params.get("player_id"):
+            raise ValueError("Choose a player")
+        allowed = FILTERS | {"player_id"}
+        sql = f"""SELECT {SCOPE},sum(batted) AS innings,
+            sum(runs>=30) AS thirty,sum(runs>=50) AS fifty,sum(runs>=100) AS hundreds,
+            sum(legal_balls>0 OR conceded>0 OR wickets>0) AS bowling,
+            sum(wickets>=1) AS one,sum(wickets>=3) AS three,sum(wickets>=5) AS five
+            FROM figures JOIN matches USING(match_id)"""
+        group = order = SCOPE
     elif path == "/v1/scopes":
         sql = (
             "SELECT "
@@ -78,13 +120,15 @@ def query(db, path, params):
             raise ValueError("Choose a match")
         sql = "SELECT p.* FROM partnerships p JOIN matches USING(match_id)"
         order = "number,stand"
-    elif path in ("/v1/phases", "/v1/venues"):
+    elif path in ("/v1/phases", "/v1/venues", "/v1/opponents"):
         if not params.get("player_id"):
             raise ValueError("Choose a player")
         allowed = FILTERS | {"player_id"}
         dimension, source = (
             ("phase", "phases") if path == "/v1/phases" else ("venue", "figures")
         )
+        if path == "/v1/opponents":
+            dimension = "opponent"
         sql = f"""SELECT {dimension},{SCOPE},count(distinct match_id) as played,
             sum(runs) as runs,sum(balls) as balls,
             round(100.0*sum(runs)/sum(balls),2) as strike_rate,
@@ -92,7 +136,9 @@ def query(db, path, params):
             round(1.0*balls_per_over*sum(conceded)/sum(legal_balls),2) as economy
             FROM {source} JOIN matches USING(match_id)"""
         group = dimension + "," + SCOPE
-        order = ("phase," if dimension == "phase" else "played DESC,venue,") + SCOPE
+        order = (
+            "phase," if dimension == "phase" else f"played DESC,{dimension},"
+        ) + SCOPE
     elif path == "/v1/matchups":
         if not params.get("batter_id"):
             raise ValueError("Choose a batter")

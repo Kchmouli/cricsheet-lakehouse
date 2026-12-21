@@ -3,6 +3,7 @@ import json
 import os
 import sqlite3
 import unittest
+from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from threading import Thread
@@ -111,7 +112,7 @@ class Catalog(unittest.TestCase):
             ]
         )
         raw = json.dumps(doc).encode()
-        with sqlite3.connect(":memory:") as db:
+        with closing(sqlite3.connect(":memory:")) as db:
             db.row_factory = sqlite3.Row
             db.executescript(catalog.SCHEMA)
             catalog.insert(db, "1", raw, hashlib.sha256(raw).hexdigest())
@@ -168,6 +169,56 @@ class Catalog(unittest.TestCase):
             finally:
                 http.shutdown()
                 worker.join()
+
+    def test_analysis(self):
+        catalog.refresh(self.root, self.db)
+        with closing(sqlite3.connect(self.db)) as db:
+            db.row_factory = sqlite3.Row
+
+            def rows(name, **kw):
+                return api.query(db, "/v1/" + name, kw)
+
+            self.assertEqual(rows("chases"), [])
+            db.execute("INSERT INTO innings VALUES ('1',2,'B','A',5,0,1,0)")
+            self.assertEqual(rows("chases", team="A", opponent="B")[0]["wins"], 0)
+            db.execute("UPDATE matches SET result='tie'")
+            self.assertEqual(rows("chases"), [])
+            self.assertEqual(rows("consistency", player_id="1")[0]["innings"], 1)
+            self.assertEqual(rows("opponents", player_id="1")[0]["opponent"], "B")
+            self.assertEqual(rows("records")[0]["runs"], 4)
+            with self.assertRaises(ValueError):
+                rows("records", kind="unknown")
+
+    @unittest.skipUnless(os.getenv("CATALOG_DB"), "requires historical catalog")
+    def test_reconciliation(self):
+        with closing(
+            sqlite3.connect(
+                Path(os.environ["CATALOG_DB"]).resolve().as_uri() + "?mode=ro", uri=True
+            )
+        ) as db:
+
+            def totals(sql):
+                return tuple(db.execute(sql))
+
+            fields = "sum(runs),sum(balls),sum(legal_balls),sum(conceded),sum(wickets)"
+            scope = """ JOIN matches USING(match_id)
+              WHERE balls_per_over=6 AND format IN ('T20','IT20','ODM','ODI')
+              GROUP BY player_id HAVING sum(runs)+sum(balls)+sum(legal_balls)+sum(conceded)+sum(wickets)>0
+              ORDER BY player_id"""
+            self.assertEqual(
+                totals("SELECT player_id," + fields + " FROM figures" + scope),
+                totals("SELECT player_id," + fields + " FROM phases" + scope),
+            )
+            self.assertEqual(
+                totals("SELECT sum(runs),sum(balls),sum(wickets) FROM figures"),
+                totals("SELECT sum(runs),sum(balls),sum(dismissals) FROM duels"),
+            )
+            self.assertEqual(
+                totals("""SELECT count(*) FROM innings i WHERE legal_balls <>
+                (SELECT coalesce(sum(p.legal_balls),0) FROM partnerships p
+                WHERE p.match_id=i.match_id AND p.number=i.number)"""),
+                ((0,),),
+            )
 
     def test_history(self):
         if not os.getenv("CATALOG_DB"):

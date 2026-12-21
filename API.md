@@ -134,9 +134,28 @@ rebuilds the new tables from local archives. Filters follow the player profile.
 - `/v1/venues?player_id=ba607b88` groups by exact source venue name. Alternate
   spellings remain separate. Expand Venue records to search.
 - `/v1/phases?player_id=ba607b88` uses phases 1, 2 and 3 for opening, middle
-  and death overs. Six-ball T20 and IT20 use overs 1?6, 7?15 and 16 onward.
-  ODI and ODM use 1?10, 11?40 and 41 onward. These fixed bands do not adjust
+  and death overs. Six-ball T20 and IT20 use overs 1-6, 7-15 and 16 onward.
+  ODI and ODM use 1-10, 11-40 and 41 onward. These fixed bands do not adjust
   to rain or competition-specific fielding restrictions. Other formats are omitted.
 - `/v1/partnerships?match_id=1384439` lists consecutive batting pairs by innings.
   A change of partner starts a new stand. Strike rotation preserves the stand.
   Totals include delivery extras and exclude separate innings penalties and Super Overs.
+
+## Records, milestones and chasing
+
+- Records shows the top 20 individual innings under the active filters. Select
+  a date for the scorecard. Use `/v1/records?kind=batting` or `kind=bowling`.
+  Ties favor fewer balls for equal scores and fewer runs conceded for equal wickets.
+- Player profiles use `/v1/opponents` and `/v1/consistency` with a required
+  player_id. Thresholds overlap. A century also counts toward 30+ and 50+.
+  Batting includes not-outs and excludes DNB. Bowling counts innings with
+  a legal ball, a run charged or a credited wicket.
+- Teams uses `/v1/chases` for T20, IT20, ODI and ODM. Each row groups by
+  chasing team, venue and scope. The team and opponent filters select the
+  fixture regardless of batting order. Both scores and a regulation winner
+  are required. Revised targets count, ties and no-results do not. First
+  innings averages use the same games and do not represent adjusted targets.
+
+Set CATALOG_DB to the local analytics.sqlite path and run
+`python -m unittest discover -s tests -p test_catalog.py` to check phase totals
+by player, overall matchup totals and partnership legal balls per innings.
