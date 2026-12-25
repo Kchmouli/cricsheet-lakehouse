@@ -497,6 +497,31 @@ function scorecard(match_id){
   return parts
  })
 }
+let rateBand=10,minFaced=60;
+async function batterPressure(f,p){
+ const bands=[[0,'Below 6'],[6,'6 to under 8'],[8,'8 to under 10'],[10,'10 to under 12'],[12,'12+']];
+ const controls=p.querySelector('.actions');
+ controls.append(select('Required rate',bands,rateBand,v=>{rateBand=+v;page=0;update()}),
+  select('Minimum balls',[1,30,60,120].map(n=>[n,n+'+ balls']),minFaced,v=>{minFaced=+v;page=0;update()}));
+ p.append(el('p','Required runs per over are recalculated before every delivery in standard chases with a regulation winner. Select a batter to compare all bands. Small samples can exaggerate differences.'));
+ const rows=await get('batter-pressure',{...f,band:rateBand,minimum:minFaced,offset:page*25,limit:26});
+ const detail=el('div');
+ const headers=['Innings','Runs','Balls','Strike rate','Striker outs','Outs / 100 balls'];
+ const stats=r=>[r.innings,r.runs,r.balls,r.strike_rate,r.dismissals,r.outs_per_100];
+ let current;
+ async function show(r){
+  current=r;
+  const profile=await get('batter-pressure',{...f,player_id:r.player_id});
+  if(current!==r)return;
+  const label=x=>bands.find(([n])=>n===x.band)[1];
+  detail.replaceChildren(el('h3',r.player+' / strike rate by required rate, including small samples'),
+   bars(profile.filter(x=>x.balls).map(x=>[label(x),x.strike_rate])),
+   table(['Required rate',...headers],profile.map(x=>[label(x),...stats(x)])));
+ }
+ p.append(detail,el('h3','Batters by balls faced'),table(['Batter',...headers],rows.slice(0,25).map(r=>[button(r.player,()=>show(r),'link'),...stats(r)])));
+ paged(p,rows);
+ return [p]
+}
 async function pressure(f,p){
  const all=await allRows('pressure',{...f,remaining});
  const eligible=all.filter(r=>!r.exclusion);
@@ -545,11 +570,12 @@ async function pressure(f,p){
  render();p.append(summary);panelRows.append(list);return [p,panelRows]
 }
 async function insights(){
- const f=filters(),p=panel(insight==='pressure'?'Chase pressure':'Recovery after a wicket over',
-  select('Insight',[['recovery','Post-wicket recovery'],['pressure','Chase pressure']],insight,v=>{insight=v;team='';page=0;update()}));
+ const f=filters(),p=panel(insight==='batter'?'Batter pressure':insight==='pressure'?'Chase pressure':'Recovery after a wicket over',
+  select('Insight',[['recovery','Post-wicket recovery'],['pressure','Chase pressure'],['batter','Batter pressure']],insight,v=>{insight=v;team='';page=0;update()}));
  if(f.balls_per_over!=='6'||!['ODI','ODM','IT20','T20'].includes(f.format)){
   p.append(el('p','Select a six-ball T20 or one-day format to explore these insights.'));return [p]
  }
+ if(insight==='batter')return batterPressure(f,p);
  if(insight==='pressure')return pressure(f,p);
  const rows=await allRows('recovery',{...f,minimum});
  p.querySelector('.actions').append(select('Comparison minimum',[[3,'3+ comparisons'],[5,'5+ comparisons']],minimum,v=>{minimum=+v;page=0;update()}));

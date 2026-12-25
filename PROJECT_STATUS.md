@@ -20,8 +20,9 @@ for published assets. Upgrade the local catalog before starting Explorer.
 
 **v0.5.0 in development.** [Chase pressure](API.md#chase-pressure) is available
 on main. Standard six-ball targets were checked at 2, 5 and 10 overs left
-across 1,242 IPL fixtures. Revised targets remain excluded. Next, evaluate
-batter-level pressure with minimum samples and dismissal rates. Keep dashboards local. Prioritize
+across 1,242 IPL fixtures. Revised targets remain excluded. [Batter pressure](API.md#batter-pressure)
+now covers five pre-delivery bands with minimum samples and dismissal rates.
+Next, run v0.5.0 release checks. Keep dashboards local. Prioritize
 social content over public hosting. No paid services or automatic publishing
 assumed.
 

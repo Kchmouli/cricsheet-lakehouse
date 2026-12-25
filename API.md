@@ -260,7 +260,7 @@ its own database path. Keep the historical fixtures unchanged during tests.
 
 After upgrading from v0.4.0, stop Explorer and run
 `python -m cricsheet_lakehouse.catalog` once. Keep the original archives
-available. Version-three catalogs backfill targets for unchanged matches
+available. Schema versions 3 and 4 backfill targets and batter pressure for unchanged matches
 without rebuilding figures. New or revised matches still receive a full
 refresh. Restart Explorer and choose **Insights > Chase pressure**.
 
@@ -295,3 +295,30 @@ in 421 cases. Teams won 52. With 1-3, 4-6 and 7-10 wickets in hand the
 respective counts were 1/84, 24/258 and 27/79. These historical frequencies
 include different exact targets, team strengths and conditions. They do
 not estimate the causal effect of preserving wickets or predict a live result.
+
+## Batter pressure
+
+Refresh the catalog to schema 5 as described under Chase pressure. In
+**Insights > Batter pressure**, choose a required rate and minimum balls
+faced. Select a name to see all observed bands, including smaller samples.
+
+`/v1/batter-pressure?format=T20&competition=Indian%20Premier%20League&player_id=ba607b88`
+
+Use T20, IT20, ODI or ODM. Optional band lower bounds are 0, 6, 8, 10
+and 12, inclusive up to the next bound, with no ceiling for 12. The
+optional minimum applies to balls faced per player and band (default 0).
+Results sort by band and then balls faced descending.
+
+Only standard regulation wins with matching targets and results qualify.
+Unlike team checkpoints this covers the entire chase. Exclude inconsistent
+over starts and deliveries after the legal limit or target. Before each ball,
+divide six times the runs still needed by legal balls remaining, without
+rounding. Include pre-innings penalties in the starting score. All team
+runs reduce the requirement. Neither wides nor no-balls consume legal balls.
+
+Strike rate uses batter runs and balls faced, including no-balls and excluding
+wides. Outs per 100 balls uses dismissals of the striker, including on wides,
+excluding retired hurt and non-striker run outs. Both rates are null without
+balls faced. Innings count appearances on strike in each band, including
+wides. One innings can contribute to several bands. Comparing these rates
+does not control for wickets, opposition or stage of the chase.

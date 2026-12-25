@@ -177,6 +177,36 @@ class Catalog(unittest.TestCase):
                 http.shutdown()
                 worker.join()
 
+    def test_batter_pressure(self):
+        def ball(runs, extras, who=None, kind="run out"):
+            return {
+                "batter": "A",
+                "runs": {"batter": runs, "total": runs + sum(extras.values())},
+                "extras": extras,
+                "wickets": [{"player_out": who, "kind": kind}] if who else [],
+            }
+
+        chase = {
+            "penalty_runs": {"pre": 1},
+            "overs": [
+                {
+                    "over": 0,
+                    "deliveries": [
+                        ball(0, {"wides": 1}, "B"),
+                        ball(1, {"noballs": 1}),
+                        ball(0, {}, "A", "retired hurt"),
+                        ball(0, {"wides": 1}, "A", "stumped"),
+                    ],
+                }
+            ],
+        }
+        self.assertEqual(
+            catalog.pressure_rows(chase, 13, 1),
+            {("A", 12): [0, 0, 0], ("A", 10): [1, 1, 1], ("A", 8): [0, 1, 0]},
+        )
+        chase["overs"].append({"over": 1, "deliveries": []})
+        self.assertEqual(catalog.pressure_rows(chase, 13, 1), {})
+
     def test_pressure(self):
         catalog.refresh(self.root, self.db)
         with closing(sqlite3.connect(self.db)) as db:
@@ -295,6 +325,25 @@ class Catalog(unittest.TestCase):
                 "rows"
             ]
 
+        kohli = {
+            "format": "T20",
+            "competition": "Indian Premier League",
+            "player_id": "ba607b88",
+        }
+        self.assertEqual(
+            [
+                (r["band"], r["runs"], r["balls"], r["dismissals"])
+                for r in rows("batter-pressure", **kohli)
+            ],
+            [
+                (0, 555, 410, 9),
+                (6, 861, 666, 20),
+                (8, 1412, 1040, 21),
+                (10, 871, 624, 26),
+                (12, 498, 337, 20),
+            ],
+        )
+        self.assertEqual(rows("batter-pressure", **kohli, band=12, minimum=338), [])
         for mid, scores in [
             ("1384439", [240, 241]),
             ("1152848", [179, 67, 246, 362]),

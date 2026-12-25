@@ -4,6 +4,13 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-25 | Batter pressure
+
+Backfilled both local catalogs to schema 5. Independent IPL archive counts
+matched Kohli runs, balls and striker dismissals in all five bands. At 12+
+required he scored 498 off 337 with 20 striker dismissals. Sixteen targeted
+tests and desktop/mobile checks passed. Next, verify v0.5.0 for release.
+
 ## 2026-12-25 | Chase pressure
 
 v0.4.0 published. Added target checks, exclusions, rate bands and links to
@@ -29,9 +36,3 @@ paused. Next when resumed: prepare v0.4.0.
 Rebuilt the historical pipeline. Dashboard and catalog agreed on 9,336 IPL
 runs for Kohli. Checked acceleration for all innings and the same 100 innings
 of 31+ balls. See [replay evidence](REPLAY.md) and [methodology](API.md).
-
-## 2026-12-21 | Recovery | 836e9ab
-
-Verified both comparison thresholds against 1,242 IPL files. Of 5,426
-eligible wicket overs, 4,312 met the three-control minimum. Desktop and
-mobile scorecard navigation passed.

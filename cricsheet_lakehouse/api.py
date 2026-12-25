@@ -97,6 +97,32 @@ def query(db, path, params):
             FROM eligible JOIN matches USING(match_id)"""
         values.extend([player, minimum])
         group = order = "phase," + SCOPE
+    elif path == "/v1/batter-pressure":
+        if db.execute("PRAGMA user_version").fetchone()[0] < 5:
+            raise ValueError("Refresh catalog")
+        if (
+            params.get("format") not in ("IT20", "T20", "ODM", "ODI")
+            or str(params.get("balls_per_over", 6)) != "6"
+        ):
+            raise ValueError("Select a six-ball limited-overs format")
+        minimum = int(params.pop("minimum", 0))
+        if minimum < 0 or str(params.get("band", 0)) not in ("0", "6", "8", "10", "12"):
+            raise ValueError("Invalid minimum or rate band")
+        allowed = FILTERS | {"player_id", "band"}
+        sql = (
+            """SELECT player_id,max(player) AS player,band,"""
+            + SCOPE
+            + """,
+            count(*) AS innings,sum(b.runs) AS runs,sum(b.balls) AS balls,
+            sum(dismissals) AS dismissals,
+            round(100.0*sum(b.runs)/nullif(sum(b.balls),0),2) AS strike_rate,
+            round(100.0*sum(dismissals)/nullif(sum(b.balls),0),2) AS outs_per_100
+            FROM batter_pressure b JOIN matches USING(match_id)
+            JOIN figures f USING(match_id,player_id)"""
+        )
+        predicates.append("f.number=2")
+        group = "player_id,band," + SCOPE + f" HAVING sum(b.balls)>={minimum}"
+        order = "band,balls DESC,player_id," + SCOPE
     elif path == "/v1/pressure":
         remaining = int(params.pop("remaining", 5))
         if remaining not in (2, 5, 10) or params.get("format") not in (

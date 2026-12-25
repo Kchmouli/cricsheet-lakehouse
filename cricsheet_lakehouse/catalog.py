@@ -26,6 +26,11 @@ CREATE TABLE IF NOT EXISTS matches(
 CREATE TABLE IF NOT EXISTS chase_targets(
  match_id TEXT PRIMARY KEY REFERENCES matches ON DELETE CASCADE,
  scheduled REAL, target_overs REAL, target_runs INTEGER, method TEXT);
+CREATE TABLE IF NOT EXISTS batter_pressure(
+ match_id TEXT REFERENCES matches ON DELETE CASCADE, player_id TEXT, band INTEGER,
+ runs INTEGER, balls INTEGER, dismissals INTEGER,
+ PRIMARY KEY(match_id,player_id,band));
+CREATE INDEX IF NOT EXISTS pressure_player ON batter_pressure(player_id);
 CREATE TABLE IF NOT EXISTS innings(
  match_id TEXT REFERENCES matches ON DELETE CASCADE, number INTEGER, team TEXT,
  opponent TEXT, runs INTEGER, wickets INTEGER, legal_balls INTEGER, forfeited INTEGER,
@@ -88,6 +93,66 @@ def save_target(db, mid, doc):
             info["outcome"].get("method"),
         ),
     )
+
+    overs = 20 if info["match_type"] in ("T20", "IT20") else 50
+    outcome = info["outcome"]
+    if (
+        info.get("overs") != overs
+        or target.get("overs") != overs
+        or not target.get("runs")
+        or outcome.get("method")
+        or outcome.get("result")
+        or not outcome.get("winner")
+    ):
+        return
+    first, chase = innings[:2]
+
+    def total(inn):
+        return sum(inn.get("penalty_runs", {}).values()) + sum(
+            d["runs"]["total"] for o in inn.get("overs", []) for d in o["deliveries"]
+        )
+
+    goal = target["runs"]
+    if (
+        goal != total(first) + 1
+        or outcome["winner"] not in (first["team"], chase["team"])
+        or (outcome["winner"] == chase["team"]) != (total(chase) >= goal)
+    ):
+        return
+    rows = pressure_rows(chase, goal, overs)
+    db.executemany(
+        "INSERT OR REPLACE INTO batter_pressure VALUES (?,?,?,?,?,?)",
+        [
+            (mid, info["registry"]["people"][name], band, *stats)
+            for (name, band), stats in rows.items()
+        ],
+    )
+
+
+def pressure_rows(chase, goal, overs):
+    """Band by runs required per six legal balls immediately before delivery."""
+    rows = defaultdict(lambda: [0, 0, 0])
+    needed = goal - chase.get("penalty_runs", {}).get("pre", 0)
+    left = overs * 6
+    for i, over in enumerate(chase.get("overs", [])):
+        if over["over"] != i or left != (overs - i) * 6:
+            return {}
+        for d in over["deliveries"]:
+            if left <= 0 or needed <= 0:
+                return {}
+            extras = d.get("extras", {})
+            name = d["batter"]
+            band = max(rate for rate in (0, 6, 8, 10, 12) if needed * 6 >= rate * left)
+            stats = rows[name, band]
+            stats[0] += d["runs"]["batter"]
+            stats[1] += int("wides" not in extras)
+            stats[2] += sum(
+                w["player_out"] == name and w["kind"] not in NOT_OUT
+                for w in d.get("wickets", [])
+            )
+            left -= int("wides" not in extras and "noballs" not in extras)
+            needed -= d["runs"]["total"]
+    return rows
 
 
 def insert(db, mid, raw, digest, *, targets_only=False):
@@ -291,8 +356,8 @@ def refresh(source, path):
                 ):
                     raise ValueError("Source history changed. Use a new database.")
                 schema_version = db.execute("PRAGMA user_version").fetchone()[0]
-                if schema_version < 4:
-                    if schema_version == 3:
+                if schema_version < 5:
+                    if schema_version in (3, 4):
                         existing = dict(
                             db.execute("SELECT match_id,sha256 FROM matches")
                         )
@@ -337,7 +402,7 @@ def refresh(source, path):
                     json.dumps(state["batches"]),
                 ),
             )
-            db.execute("PRAGMA user_version=4")
+            db.execute("PRAGMA user_version=5")
             return len(sources)
 
 

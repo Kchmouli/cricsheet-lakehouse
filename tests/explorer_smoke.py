@@ -164,6 +164,17 @@ with (
             page.get_by_label("Overs left", exact=True).select_option("2")
             wait()
             assert "912 of 1242" in page.locator("#content summary").inner_text()
+            page.get_by_label("Insight", exact=True).select_option("batter")
+            wait()
+            page.get_by_label("Required rate", exact=True).select_option("12")
+            wait()
+            page.get_by_label("Minimum balls", exact=True).select_option("120")
+            wait()
+            page.locator("#content table button").filter(has_text="Kohli").first.click(
+                timeout=4000
+            )
+            page.locator("#content .bar").first.wait_for(timeout=4000)
+            assert "147.77" in page.locator("#content table").first.inner_text()
             tab("Find a player")
             page.fill("#lookup", "Kohli")
             page.press("#lookup", "Enter")
