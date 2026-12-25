@@ -88,7 +88,7 @@ def finishing(minimum, fixtures, eligible, documents):
 
 def display_finishing(report):
     print(
-        f"IPL | {report['pressure_chases']} of {report['eligible_chases']} standard chases reached 12+ required in overs 19-20 | {report['qualified']} candidates | {report['reviewed_count']} reviewed | Cricsheet"
+        f"{report.get('label', 'IPL')} | {report['pressure_chases']} of {report['eligible_chases']} standard chases reached 12+ required in overs 19-20 | {report['qualified']} candidates | {report['reviewed_count']} reviewed | Cricsheet"
     )
     for c in report["candidates"]:
         print(

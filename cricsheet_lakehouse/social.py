@@ -1,4 +1,4 @@
-"""Local-only social drafts for the IPL editorial shortlist."""
+"""Local-only social drafts for the T20 editorial shortlist."""
 
 import argparse
 import json
@@ -9,12 +9,13 @@ from html import escape
 from pathlib import Path
 from zipfile import BadZipFile
 
+from . import tournament
 from .editorial import queue
 
 CREDIT = "Data from Cricsheet https://cricsheet.org/ under the Open Data Commons Attribution License https://opendatacommons.org/licenses/by/1-0/"
 
 
-def story(c):
+def story(c, competition="IPL"):
     """Return kicker, subject, hero, measure, supporting text and caption."""
     topic = c["topic"]
     name = c.get("player") or c["team"]
@@ -25,7 +26,7 @@ def story(c):
             f"{c['strike_rate']:.2f}",
             "strike rate in overs 19 and 20",
             f"{c['runs']} runs off {c['balls']} balls with 12+ runs per over required.",
-            f"{name} scored {c['runs']} off {c['balls']} balls when the required rate was at least 12 before the delivery in overs 19 and 20. That is a strike rate of {c['strike_rate']:.2f} across {c['matches_faced']} standard IPL chases, with {c['striker_outs']} striker dismissals.",
+            f"{name} scored {c['runs']} off {c['balls']} balls when the required rate was at least 12 before the delivery in overs 19 and 20. That is a strike rate of {c['strike_rate']:.2f} across {c['matches_faced']} standard {competition} chases, with {c['striker_outs']} striker dismissals.",
         )
     if topic == "collapse":
         return (
@@ -34,7 +35,7 @@ def story(c):
             f"{c['rate_pct']:.2f}%",
             "first-innings recovery rate",
             f"In {c['recovered']} of {c['assessed']} cases, they scored 12+ without loss in the next 12 legal balls.",
-            f"{name} lost three wickets within 12 legal-ball positions, then scored at least 12 without another wicket in the next 12 legal balls in {c['recovered']} of {c['assessed']} assessed IPL first innings. Only the first cluster counts. Late clusters without time for 12 legal balls are excluded.",
+            f"{name} lost three wickets within 12 legal-ball positions, then scored at least 12 without another wicket in the next 12 legal balls in {c['recovered']} of {c['assessed']} assessed {competition} first innings. Only the first cluster counts. Late clusters without time for 12 legal balls are excluded.",
         )
     if topic == "team-share":
         return (
@@ -43,7 +44,7 @@ def story(c):
             f"{c['share_pct']:.2f}%",
             "of the team's season runs",
             f"{c['team']} in {c['season']} | {c['runs']:,} of {c['team_runs']:,} runs.",
-            f"{name} scored {c['runs']:,} of {c['team']}'s {c['team_runs']:,} IPL runs in {c['season']} ({c['share_pct']:.2f}%). The team total includes extras and every regulation innings, including playoffs.",
+            f"{name} scored {c['runs']:,} of {c['team']}'s {c['team_runs']:,} {competition} runs in {c['season']} ({c['share_pct']:.2f}%). The team total includes extras and every regulation innings, including playoffs.",
         )
     if topic == "dependency":
         return (
@@ -52,7 +53,7 @@ def story(c):
             f"{c['rate_pct']:.2f}%",
             "of runs came in fours and sixes",
             f"{c['numerator']:,} boundary runs out of {c['denominator']:,} runs across {c['matches']} matches.",
-            f"{name} scored {c['numerator']:,} of {c['denominator']:,} IPL runs in fours and sixes ({c['rate_pct']:.2f}%). That excludes all-run fours and Super Overs.",
+            f"{name} scored {c['numerator']:,} of {c['denominator']:,} {competition} runs in fours and sixes ({c['rate_pct']:.2f}%). That excludes all-run fours and Super Overs.",
         )
     if topic == "rotation":
         return (
@@ -61,7 +62,7 @@ def story(c):
             f"{c['rate_pct']:.2f}%",
             "strike changes on eligible balls",
             f"{c['numerator']:,} swaps in {c['denominator']:,} eligible non-boundary deliveries.",
-            f"{name} changed strike on {c['numerator']:,} of {c['denominator']:,} eligible IPL deliveries ({c['rate_pct']:.2f}%). We checked the next ball in the same over with the same pair, excluding boundaries, extras and wickets on the measured ball.",
+            f"{name} changed strike on {c['numerator']:,} of {c['denominator']:,} eligible {competition} deliveries ({c['rate_pct']:.2f}%). We checked the next ball in the same over with the same pair, excluding boundaries, extras and wickets on the measured ball.",
         )
     if topic == "pressure":
         m = c["matched"]
@@ -72,7 +73,7 @@ def story(c):
             f"{b:.2f}",
             "strike rate at 12+ required",
             f"At 8 to under 10 required, the matched strike rate was {a:.2f}.",
-            f"{name} had a matched strike rate of {a:.2f} at 8 to under 10 required runs per over and {b:.2f} at 12+ in standard IPL chases. We weighted the same overs and wickets remaining equally across both groups. Overlap weight was {m['overlap_weight']}. This comparison cannot establish causation.",
+            f"{name} had a matched strike rate of {a:.2f} at 8 to under 10 required runs per over and {b:.2f} at 12+ in standard {competition} chases. We weighted the same overs and wickets remaining equally across both groups. Overlap weight was {m['overlap_weight']}. This comparison cannot establish causation.",
         )
     if topic not in ("dots", "boundaries"):
         raise ValueError("Unsupported topic")
@@ -87,7 +88,7 @@ def story(c):
         f"{c['response_pct']:.2f}%",
         "next-ball boundary rate" if dots else "next-ball boundaries conceded",
         f"{b} in {m} attempts {label}, versus {a} in {n} after {base}.",
-        f"{name} {verb} a boundary on {b} of {m} next deliveries {label} ({c['response_pct']:.2f}%), compared with {a} of {n} after {base} ({c['baseline_pct']:.2f}%). Only consecutive attempts in the same IPL over count. Match situations vary.",
+        f"{name} {verb} a boundary on {b} of {m} next deliveries {label} ({c['response_pct']:.2f}%), compared with {a} of {n} after {base} ({c['baseline_pct']:.2f}%). Only consecutive attempts in the same {competition} over count. Match situations vary.",
     )
 
 
@@ -128,7 +129,7 @@ footer{{border-top:2px solid #4c7374;padding-top:28px;color:#bfdbd7;font-size:23
 svg{{position:absolute;top:13%;right:-65px}}
 @media(min-height:1200px){{main{{padding-block:85px}}strong{{margin:40px 0}}p{{font-size:44px}}}}
 </style><main>
-<header><span><i></i> CRICSHEET LAKEHOUSE</span><small>{escape(label)} &nbsp; / &nbsp; {escape(period)}</small></header>
+<header><span><i></i> CRICSHEET LAKEHOUSE</span><small>{escape(label)} <span style="display:inline;white-space:nowrap">/ {escape(period)}</span></small></header>
 <svg width="470" height="470" viewBox="-235 -235 470 470">
 <g fill="none" stroke="#598784" stroke-width="2" opacity=".55"><circle r="222"/><circle r="170"/><circle r="120"/><path d="M-220 0H220M0 -220V220" stroke-dasharray="4 10"/></g>
 <g transform="rotate(38)"><path d="M0 83V230M-22 83V181M22 83V154" stroke="#7baba3" stroke-width="5"/>
@@ -151,7 +152,7 @@ def render(report, period, out, channel):
         page.route("**/*", lambda route: route.abort())
         for index, c in enumerate(report["candidates"], 1):
             scope = report.get("scope")
-            label = "IPL"
+            label = report.get("label", "IPL")
             dates = period
             if scope:
                 parts = scoped_story(c, scope)
@@ -159,7 +160,10 @@ def render(report, period, out, channel):
                 label = f"{gender} / {scope['format']} / {scope['balls_per_over']}b"
                 dates = scope["first"] + " to " + scope["last"]
             else:
-                parts = story(c)
+                parts = story(c, label)
+                if "competition" in report:
+                    event = report["competition"]
+                    dates = event["first"] + " to " + event["last"]
             stem = f"{index:02d}-{c['topic']}"
             caption = (
                 parts[-1] + f"\n\n{label} snapshot {dates}.\n{CREDIT}\n\n#CricketStats"
@@ -178,6 +182,10 @@ def render(report, period, out, channel):
                 page.set_viewport_size({"width": 1080, "height": height})
                 page.set_content(card(parts, period, label))
                 page.evaluate("""() => {
+                    const heading=document.querySelector('header small')
+                    heading.style.maxWidth='460px'
+                    heading.style.textAlign='right'
+                    heading.style.overflowWrap='anywhere'
                     for(const [tag,width] of [['.tag',690],['h1',680],['strong',760],['h2',915]]){
                         const el=document.querySelector(tag)
                         el.style.width=width+'px'
@@ -218,6 +226,7 @@ def main():
     parser.add_argument("--limit", type=int, default=8)
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--channel", default="msedge")
+    tournament.arguments(parser)
     args = parser.parse_args()
     try:
         if args.out.exists():
@@ -228,10 +237,15 @@ def main():
             sqlite3.connect(args.db.resolve().as_uri() + "?mode=ro", uri=True)
         ) as db:
             db.execute("BEGIN")
-            report = queue(db, args.archive, args.history, args.limit)
-            lo, hi = db.execute(
-                "SELECT min(year),max(year) FROM matches WHERE competition='Indian Premier League'"
-            ).fetchone()
+            report = queue(
+                db,
+                args.archive,
+                args.history,
+                args.limit,
+                tournament.from_args(db, args),
+            )
+            lo = report["competition"]["first"][:4]
+            hi = report["competition"]["last"][:4]
         render(report, f"{lo}-{hi}", args.out, args.channel)
         print(args.out / "index.html")
     except (ValueError, OSError, sqlite3.Error, BadZipFile, ImportError) as exc:

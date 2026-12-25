@@ -1,4 +1,4 @@
-"""Next-delivery boundary rates in regulation IPL overs."""
+"""Next-delivery boundary rates in regulation T20 overs."""
 
 from collections import defaultdict
 
@@ -120,7 +120,7 @@ def responses(topic, minimum, needed, documents):
 
 def display(report):
     print(
-        f"IPL {report['topic']} | {report['fixtures_with_observations']}/{report['fixtures']} fixtures | {report['qualified']} candidates | {report['reviewed_count']} reviewed | Cricsheet"
+        f"{report.get('label', 'IPL')} {report['topic']} | {report['fixtures_with_observations']}/{report['fixtures']} fixtures | {report['qualified']} candidates | {report['reviewed_count']} reviewed | Cricsheet"
     )
     groups = (
         "one dot vs three dots"

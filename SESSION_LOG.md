@@ -4,6 +4,13 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-25 | Advanced T20 discovery
+
+Audited 38 domestic labels with all eight discovery topics. Checked
+WPL and both T20 World Cup drafts. All 39 targeted tests passed. Nine
+labels had no qualifying stories. Next, cover short tournaments without
+weakening sample thresholds.
+
 ## 2026-12-25 | Coverage and contextual drafts
 
 Verified all 23,660 catalog hashes and generated stories across 18 groups.
@@ -29,9 +36,3 @@ v0.6.0 for release.
 Verified 167 season leaders and their team totals against raw deliveries.
 Rajasthan had joint leaders in 2014. All 29 targeted tests passed. Next,
 rank candidates across topics for editorial review.
-
-## 2026-12-25 | IPL finishing under pressure
-
-Verified Dhoni and Miller from raw deliveries. Sixteen batters qualified at
-50 balls and three at 100. All 26 targeted discovery tests passed. Next,
-examine team dependence on individual players.

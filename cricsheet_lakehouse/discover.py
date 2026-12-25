@@ -1,4 +1,4 @@
-"""Find descriptive IPL chase comparisons for local editorial review."""
+"""Find descriptive T20 chase comparisons for local editorial review."""
 
 import argparse
 import hashlib
@@ -9,6 +9,7 @@ from contextlib import closing
 from pathlib import Path
 from zipfile import BadZipFile, ZipFile
 
+from . import tournament
 from .catalog import pressure_rows
 
 SCOPE = """competition='Indian Premier League' AND format='T20'
@@ -57,7 +58,7 @@ def compare(records, minimum):
     }
 
 
-def discover(db, minimum=100, limit=10):
+def discover(db, minimum=100, limit=10, scope=SCOPE, params=()):
     if minimum < 1 or (limit is not None and limit < 1):
         raise ValueError("Minimum balls and limit must be positive")
     if db.execute("PRAGMA user_version").fetchone()[0] < 5:
@@ -65,14 +66,20 @@ def discover(db, minimum=100, limit=10):
     version = db.execute("SELECT version FROM checkpoint").fetchone()
     if not version:
         raise ValueError("Catalog has no checkpoint")
-    total, eligible = db.execute(f"""SELECT count(*),sum(EXISTS(
+    total, eligible = db.execute(
+        f"""SELECT count(*),sum(EXISTS(
         SELECT 1 FROM batter_pressure b WHERE b.match_id=m.match_id))
-        FROM matches m WHERE {SCOPE}""").fetchone()
-    cursor = db.execute(f"""SELECT match_id,date,season,sha256,player_id,player,band,
+        FROM matches m WHERE {scope}""",
+        params,
+    ).fetchone()
+    cursor = db.execute(
+        f"""SELECT match_id,date,season,sha256,player_id,player,band,
         b.runs,b.balls,b.dismissals FROM matches JOIN batter_pressure b USING(match_id)
         JOIN innings i USING(match_id) JOIN figures f USING(match_id,player_id,number,team)
-        WHERE {SCOPE} AND i.number=2 AND band IN (8,12)
-        ORDER BY date,match_id,band,player_id""")
+        WHERE {scope} AND i.number=2 AND band IN (8,12)
+        ORDER BY date,match_id,band,player_id""",
+        params,
+    )
     players = defaultdict(list)
     for row in cursor:
         record = dict(zip([c[0] for c in cursor.description], row, strict=True))
@@ -254,23 +261,26 @@ def shortlist(report, history, limit, *, fresh=False, reviewed=None, archives=No
             )
 
 
-def response_report(db, topic, archives, minimum=50):
+def response_report(db, topic, archives, minimum=50, scope=SCOPE, params=()):
     from .responses import responses
 
     if not archives or minimum < 1:
         raise ValueError("Responses require --archive and a positive minimum")
-    needed = dict(db.execute(f"SELECT match_id,sha256 FROM matches WHERE {SCOPE}"))
+    needed = dict(
+        db.execute(f"SELECT match_id,sha256 FROM matches WHERE {scope}", params)
+    )
     if not needed:
-        raise ValueError("No IPL matches found")
+        raise ValueError("No tournament matches found")
     if topic == "finishing":
         from .finishing import finishing
 
         eligible = dict(
-            db.execute(f"""SELECT match_id,sha256 FROM matches m WHERE {SCOPE}
-            AND EXISTS (SELECT 1 FROM batter_pressure b WHERE b.match_id=m.match_id)""")
+            db.execute(
+                f"""SELECT match_id,sha256 FROM matches m WHERE {scope}
+            AND EXISTS (SELECT 1 FROM batter_pressure b WHERE b.match_id=m.match_id)""",
+                params,
+            )
         )
-        if not eligible:
-            raise ValueError("No standard IPL chases found. Refresh the catalog.")
         return finishing(minimum, len(needed), eligible, sources(eligible, archives))
     if topic == "collapse":
         from .collapse import collapses
@@ -281,6 +291,19 @@ def response_report(db, topic, archives, minimum=50):
 
         return scoring(topic, minimum, needed, sources(needed, archives))
     return responses(topic, minimum, needed, sources(needed, archives))
+
+
+def analyze(db, topic, archives, minimum, selection):
+    from .team_share import team_share
+
+    scope, params = selection["sql"], selection["params"]
+    if topic == "pressure":
+        data = discover(db, minimum, None, scope, params)
+    elif topic == "team-share":
+        data = team_share(db, minimum, scope, params)
+    else:
+        data = response_report(db, topic, archives, minimum, scope, params)
+    return tournament.identify(data, selection)
 
 
 def main():
@@ -325,6 +348,7 @@ def main():
         "--reviewed", metavar="KEY", help="Mark one displayed review key as reviewed"
     )
     parser.add_argument("--json", action="store_true")
+    tournament.arguments(parser)
     args = parser.parse_args()
     try:
         with closing(
@@ -337,14 +361,9 @@ def main():
                 args.topic, 500 if scoring else 50
             )
             minimum = args.minimum if args.minimum is not None else default
-            if pressure:
-                report = discover(db, minimum, None)
-            elif args.topic == "team-share":
-                from .team_share import team_share
-
-                report = team_share(db, minimum, SCOPE)
-            else:
-                report = response_report(db, args.topic, args.archive, minimum)
+            report = analyze(
+                db, args.topic, args.archive, minimum, tournament.from_args(db, args)
+            )
         if args.history.resolve() == args.db.resolve():
             raise ValueError("Use a separate review history")
         shortlist(
@@ -386,7 +405,7 @@ def main():
         display_responses(report)
         return
     print(
-        f"IPL | {report['eligible_chases']}/{report['fixtures']} matches included | {report['qualified']} candidates | {report['reviewed_count']} reviewed | Cricsheet"
+        f"{report['label']} | {report['eligible_chases']}/{report['fixtures']} matches included | {report['qualified']} candidates | {report['reviewed_count']} reviewed | Cricsheet"
     )
     print(
         "Strike rate at 8 to under 10 vs 12+ required (balls). Difference after removing one match at a time."

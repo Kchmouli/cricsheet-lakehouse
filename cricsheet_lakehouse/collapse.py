@@ -1,4 +1,4 @@
-"""First-innings IPL wicket clusters and the following twelve legal balls."""
+"""First-innings T20 wicket clusters and the following twelve legal balls."""
 
 from collections import Counter, defaultdict, deque
 
@@ -114,7 +114,7 @@ def collapses(minimum, needed, documents):
 def display_collapses(report):
     cov = Counter(report["coverage"])
     print(
-        f"IPL first innings | {report['fixtures']} fixtures | {cov['recovered'] + cov['failed']} assessed | {cov['recovered']} recovered | {cov['late']} late | {cov['incomplete']} incomplete | {report['reviewed_count']} reviewed | Cricsheet"
+        f"{report.get('label', 'IPL')} first innings | {report['fixtures']} fixtures | {cov['recovered'] + cov['failed']} assessed | {cov['recovered']} recovered | {cov['late']} late | {cov['incomplete']} incomplete | {report['reviewed_count']} reviewed | Cricsheet"
     )
     print(
         "First cluster of 3 wickets within 12 legal-ball positions. Recovery requires 12+ runs and no wickets in the next 12 legal balls."

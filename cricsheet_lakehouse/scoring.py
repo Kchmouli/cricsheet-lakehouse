@@ -1,4 +1,4 @@
-"""Batter scoring profiles based on regulation IPL deliveries."""
+"""Batter scoring profiles based on regulation T20 deliveries."""
 
 from collections import Counter, defaultdict
 
@@ -116,7 +116,7 @@ def scoring(topic, minimum, needed, documents):
 
 def display_scoring(report):
     print(
-        f"IPL {report['topic']} | {report['fixtures_with_batting']}/{report['fixtures']} fixtures | {report['qualified']} candidates | {report['reviewed_count']} reviewed | Cricsheet"
+        f"{report.get('label', 'IPL')} {report['topic']} | {report['fixtures_with_batting']}/{report['fixtures']} fixtures | {report['qualified']} candidates | {report['reviewed_count']} reviewed | Cricsheet"
     )
     print(
         "Boundary runs / batter runs"

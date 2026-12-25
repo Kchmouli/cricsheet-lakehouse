@@ -1,4 +1,4 @@
-"""Produce a local, topic-balanced IPL review queue."""
+"""Produce a local, topic-balanced T20 review queue."""
 
 import argparse
 import json
@@ -7,8 +7,8 @@ from contextlib import closing
 from pathlib import Path
 from zipfile import BadZipFile
 
-from .discover import SCOPE, add_context, discover, response_report, shortlist
-from .team_share import team_share
+from . import tournament
+from .discover import add_context, analyze, shortlist
 
 MINIMUM = {
     "pressure": 100,
@@ -130,7 +130,8 @@ def select(items, limit):
     return selected
 
 
-def queue(db, archives, history, limit):
+def queue(db, archives, history, limit, selection=None):
+    selection = selection or tournament.resolve(db)
     if limit < 1:
         raise ValueError("Limit must be positive")
     report = {
@@ -138,15 +139,13 @@ def queue(db, archives, history, limit):
         "topics": {},
         "candidates": [],
     }
+    report["competition"] = selection["info"]
+    report["label"] = selection["label"]
     for topic, minimum in MINIMUM.items():
+        data = analyze(db, topic, archives, minimum, selection)
         if topic == "pressure":
-            data = discover(db, minimum, None)
             report["catalog_version"] = data["catalog_version"]
             add_context(data, archives)
-        elif topic == "team-share":
-            data = team_share(db, minimum, SCOPE)
-        else:
-            data = response_report(db, topic, archives, minimum)
         ranked = list(rank_topic(topic, data.pop("candidates")))
         report["topics"][topic] = {**data, "eligible": len(ranked)}
         report["candidates"].extend(ranked)
@@ -165,20 +164,27 @@ def main():
     parser.add_argument("--archive", type=Path, action="append", required=True)
     parser.add_argument("--limit", type=int, default=8)
     parser.add_argument("--json", action="store_true")
+    tournament.arguments(parser)
     args = parser.parse_args()
     try:
         with closing(
             sqlite3.connect(args.db.resolve().as_uri() + "?mode=ro", uri=True)
         ) as db:
             db.execute("BEGIN")
-            report = queue(db, args.archive, args.history, args.limit)
+            report = queue(
+                db,
+                args.archive,
+                args.history,
+                args.limit,
+                tournament.from_args(db, args),
+            )
     except (ValueError, OSError, sqlite3.Error, BadZipFile) as exc:
         parser.error(str(exc))
     if args.json:
         print(json.dumps(report, indent=2))
         return
     print(
-        f"IPL | {report['available']} eligible unreviewed | Cricsheet | editorial priorities only"
+        f"{report['label']} | {report['available']} eligible unreviewed | Cricsheet | editorial priorities only"
     )
     for i, c in enumerate(report["candidates"], 1):
         print(f"{i}. {c['topic']} | {c.get('player') or c['team']} | {c['preview']}")

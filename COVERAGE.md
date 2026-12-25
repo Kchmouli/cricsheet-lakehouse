@@ -88,12 +88,89 @@ uv run --no-project --with playwright python -m cricsheet_lakehouse.social --arc
   Trophy were present under those labels. An absent label does not prove
   a match never occurred. Cross-season comparisons need reviewed mappings
   for renamed teams and competitions such as the T20 Blast.
-- The catalog has pressure records in 16,557 matches. The eight advanced
-  discovery topics and their balanced editorial queue still target the
-  IPL. Extend them first to six-ball leagues with tested phase and target
-  rules. Build distinct models for five-ball sets and multi-day cricket.
+- The catalog has pressure records in 16,557 matches. Advanced discovery
+  now accepts named six-ball T20 and IT20 competitions. Five-ball sets,
+  one-day and multi-day cricket still use the five basic measures here.
 - Source archives contain historical observations. Upcoming fixtures,
   squad availability and news relevance require separate inputs. No
   automatic schedule matching, live scoring or external posting is enabled.
 - See the [source schema](https://cricsheet.org/format/json/) for available
   fields. Shot locations, drops, speed and ball movement require extra data.
+
+
+## Advanced T20 discovery
+
+Use the same tournament filters with `discover`, `editorial` and `social`.
+Omitting the competition keeps the IPL default and existing review keys.
+Use the exact source event name. Select one gender, level and format when
+an event spans several groups. The engine rejects five-ball sets. Supply
+all matching source ZIPs using repeated `--archive` options when needed.
+
+```sh
+python -m cricsheet_lakehouse.discover --competition "Women's Premier League" --topic rotation --archive path/to/source.zip
+python -m cricsheet_lakehouse.editorial --competition "Big Bash League" --last-seasons 5 --archive path/to/source.zip
+uv run --no-project --with playwright python -m cricsheet_lakehouse.social --competition "ICC Women's T20 World Cup" --archive path/to/source.zip --out data/social/world-cup
+```
+
+Use the same competition filters when recording a review. A restricted
+season window has its own review keys. The most recent recorded season
+can be incomplete. The [editorial rules](API.md#editorial-shortlist) use
+the same sample thresholds across competitions. They can return no picks.
+Team names use the existing IPL alias mapping where applicable. No event
+labels are merged. For example, ICC World Twenty20 and ICC Men's T20
+World Cup cover separate records.
+
+### Domestic audit
+
+Catalog v1 through 21 December 2026. Counts are eligible candidates before
+review history, topic balancing and player deduplication. Source data from
+[Cricsheet](https://cricsheet.org/) under the [Open Data Commons Attribution
+License](https://opendatacommons.org/licenses/by/1-0/). Seven of 13 women's
+labels and 22 of 25 men's labels produced at least one candidate. A zero
+means no result passed that topic's rules in this snapshot. It does not
+mean the competition had no matches.
+
+Pressure uses the matched comparison. Dots and boundaries measure the next
+delivery. Dependency is the batter's boundary run share. Team share is the
+season contribution. These are descriptive leads for human review.
+
+| Competition | Gender | Pressure | Finishing | Dots | Boundaries | Rotation | Dependency | Team share | Collapse | Total |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| Charlotte Edwards Cup | female | 0 | 0 | 0 | 14 | 1 | 11 | 6 | 0 | 32 |
+| FairBreak Invitational Tournament | female | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| New Zealand Cricket Women's Twenty20 | female | 0 | 0 | 0 | 0 | 0 | 0 | 6 | 0 | 6 |
+| T20 Blaze | female | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Vitality Blast Women | female | 0 | 0 | 0 | 16 | 0 | 3 | 17 | 0 | 36 |
+| Women's Big Bash League | female | 0 | 3 | 4 | 71 | 54 | 75 | 82 | 7 | 296 |
+| Women's Caribbean Premier League | female | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Women's Cricket Super League | female | 0 | 0 | 0 | 16 | 2 | 10 | 10 | 0 | 38 |
+| Women's Premier League | female | 0 | 0 | 0 | 16 | 2 | 15 | 4 | 0 | 37 |
+| Women's Super Smash | female | 0 | 0 | 0 | 11 | 9 | 26 | 17 | 1 | 64 |
+| Women's T20 Blaze | female | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Women's T20 Challenge | female | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Women's T20 Challenge Match | female | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Bangladesh Premier League | male | 1 | 1 | 0 | 66 | 34 | 58 | 71 | 4 | 235 |
+| Big Bash League | male | 1 | 1 | 0 | 77 | 60 | 92 | 74 | 8 | 313 |
+| CSA Pro20 | male | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| CSA T20 Challenge | male | 0 | 0 | 0 | 19 | 1 | 11 | 3 | 0 | 34 |
+| Caribbean Premier League | male | 0 | 2 | 2 | 66 | 34 | 54 | 64 | 5 | 227 |
+| Cricket Ireland Inter-Provincial Twenty20 Trophy | male | 0 | 0 | 0 | 19 | 2 | 7 | 4 | 0 | 32 |
+| European T20 Premier League | male | 0 | 0 | 0 | 0 | 0 | 0 | 6 | 0 | 6 |
+| HRV Cup | male | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| HRV Twenty20 | male | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| Indian Premier League | male | 11 | 16 | 8 | 163 | 103 | 140 | 167 | 8 | 616 |
+| International League T20 | male | 0 | 0 | 0 | 30 | 6 | 21 | 28 | 0 | 85 |
+| Lanka Premier League | male | 0 | 0 | 0 | 17 | 6 | 15 | 15 | 0 | 53 |
+| Major Clubs T20 Tournament | male | 0 | 0 | 0 | 2 | 0 | 0 | 0 | 0 | 2 |
+| Major League Cricket | male | 0 | 0 | 0 | 12 | 1 | 8 | 12 | 0 | 33 |
+| MiWAY T20 Challenge | male | 0 | 0 | 0 | 0 | 0 | 0 | 2 | 0 | 2 |
+| Mzansi Super League | male | 0 | 0 | 0 | 2 | 0 | 1 | 6 | 0 | 9 |
+| NatWest T20 Blast | male | 0 | 0 | 0 | 95 | 32 | 76 | 72 | 0 | 275 |
+| Nepal Premier League | male | 0 | 0 | 0 | 3 | 0 | 3 | 3 | 0 | 9 |
+| Pakistan Super League | male | 0 | 1 | 1 | 64 | 25 | 47 | 48 | 5 | 191 |
+| Ram Slam T20 Challenge | male | 0 | 0 | 0 | 13 | 3 | 16 | 7 | 0 | 39 |
+| SA20 | male | 0 | 0 | 0 | 20 | 5 | 15 | 18 | 1 | 59 |
+| Super Smash | male | 0 | 0 | 0 | 40 | 24 | 37 | 31 | 4 | 136 |
+| Syed Mushtaq Ali Trophy | male | 0 | 0 | 0 | 91 | 23 | 88 | 17 | 0 | 219 |
+| Vitality Blast | male | 0 | 0 | 0 | 140 | 73 | 135 | 118 | 8 | 474 |
+| Vitality Blast Men | male | 0 | 0 | 0 | 47 | 0 | 14 | 36 | 0 | 97 |

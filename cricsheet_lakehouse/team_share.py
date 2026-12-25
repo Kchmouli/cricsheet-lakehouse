@@ -1,4 +1,4 @@
-"""Season scoring concentration in IPL teams, including innings missed by the leader."""
+"""Season scoring concentration in T20 teams, including innings missed by the leader."""
 
 from collections import Counter, defaultdict
 
@@ -59,16 +59,19 @@ def leaders(team, season, innings, minimum):
         }
 
 
-def team_share(db, minimum, scope):
+def team_share(db, minimum, scope, params=()):
     if minimum < 2:
         raise ValueError("Choose at least two team innings")
     groups = defaultdict(dict)
-    rows = db.execute(f"""SELECT season,i.team,i.match_id,sha256,i.runs,f.player_id,f.player,f.runs
+    rows = db.execute(
+        f"""SELECT season,i.team,i.match_id,sha256,i.runs,f.player_id,f.player,f.runs
         FROM matches JOIN innings i USING(match_id)
         LEFT JOIN figures f ON f.match_id=i.match_id AND f.number=i.number AND f.team=i.team AND f.batted=1
         WHERE {scope} AND i.runs IS NOT NULL AND i.number IN (1,2)
         AND (i.legal_balls>0 OR i.runs>0 OR i.wickets>0)
-        ORDER BY date,i.match_id,i.number,f.player_id""")
+        ORDER BY date,i.match_id,i.number,f.player_id""",
+        params,
+    )
     for season, name, mid, digest, total, pid, player, runs in rows:
         group = groups[ALIASES.get(name, name), season]
         row = group.setdefault(
@@ -96,7 +99,7 @@ def team_share(db, minimum, scope):
 
 def display(report):
     print(
-        f"IPL | {report['team_seasons']} team seasons | {report['qualified']} leaders | {report['reviewed_count']} reviewed | Cricsheet"
+        f"{report.get('label', 'IPL')} | {report['team_seasons']} team seasons | {report['qualified']} leaders | {report['reviewed_count']} reviewed | Cricsheet"
     )
     for c in report["candidates"]:
         print(

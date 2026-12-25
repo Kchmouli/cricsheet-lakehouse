@@ -19,8 +19,9 @@ passed. Existing schema 5 catalogs need no migration.
 
 **v0.7.0 in development.** [Coverage and contextual drafts](COVERAGE.md)
 support five measures in all 18 observed catalog groups. The local
-inventory is data/coverage-v1.html. The advanced queue remains IPL-only.
-Next, generalize the six-ball T20 analytics with competition-specific
-checks. Upcoming schedules and live squad data are still missing.
+inventory is data/coverage-v1.html. [Advanced T20 discovery](COVERAGE.md#advanced-t20-discovery)
+now accepts named six-ball T20 and IT20 events. Of 38 domestic labels,
+29 generated candidates. Next, design short-tournament comparisons with
+explicit small-sample warnings. Upcoming schedules and live squad data are still missing.
 
 [Working agreement](AGENTS.md) | [Roadmap](ROADMAP.md) | [Recent work](SESSION_LOG.md)

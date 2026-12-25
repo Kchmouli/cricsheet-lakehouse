@@ -11,8 +11,8 @@ local snapshot. Landing uses only the Python 3.11+ standard library.
 **[Cricket coverage and contextual drafts](COVERAGE.md)** lists available formats,
 source gaps and local player, team and tournament filters.
 
-**[IPL story discovery](API.md#editorial-shortlist)** ranks local story
-ideas across eight topics. With a schema 5 catalog and the original
+**[T20 story discovery](COVERAGE.md#advanced-t20-discovery)** ranks local story
+ideas across eight topics. The default is IPL. Use `--competition` to select a named six-ball T20 event. With a schema 5 catalog and the original
 Cricsheet ZIPs, run the command below. Repeat `--archive` for revised
 matches. Add `--json` to inspect samples and match evidence.
 
