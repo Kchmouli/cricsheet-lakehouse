@@ -8,6 +8,9 @@ Independent community project for reproducible cricket analytics.
 The pipeline builds [16 Silver tables](SILVER.md) from a validated
 local snapshot. Landing uses only the Python 3.11+ standard library.
 
+**[Cricket coverage and contextual drafts](COVERAGE.md)** lists available formats,
+source gaps and local player, team and tournament filters.
+
 **[IPL story discovery](API.md#editorial-shortlist)** ranks local story
 ideas across eight topics. With a schema 5 catalog and the original
 Cricsheet ZIPs, run the command below. Repeat `--archive` for revised

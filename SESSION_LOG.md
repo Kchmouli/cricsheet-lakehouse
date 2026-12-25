@@ -4,6 +4,12 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-25 | Coverage and contextual drafts
+
+Verified all 23,660 catalog hashes and generated stories across 18 groups.
+Checked local coverage controls, WPL, Hundred and India-Australia Test
+drafts. Next, extend IPL-specific measures to other six-ball competitions.
+
 ## 2026-12-25 | v0.6.0 published
 
 Verified tag 34fd6b3 and both GitHub asset hashes. All 122 acceptance tests
@@ -29,10 +35,3 @@ rank candidates across topics for editorial review.
 Verified Dhoni and Miller from raw deliveries. Sixteen batters qualified at
 50 balls and three at 100. All 26 targeted discovery tests passed. Next,
 examine team dependence on individual players.
-
-## 2026-12-25 | IPL collapse and recovery
-
-Added a first-innings collapse topic with franchise aliases. Independently
-confirmed 64 of 224 recoveries including 15 of 30 for RCB. Excluded 211
-late triggers. All 22 discovery tests passed. Next, examine finishing
-under pressure.

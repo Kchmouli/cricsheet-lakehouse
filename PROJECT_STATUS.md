@@ -17,8 +17,10 @@ passed. Existing schema 5 catalogs need no migration.
 - Launch local dashboards with `Open Explorer.cmd` or an offline IPL export.
   [API and measures](API.md) | [IPL guide](LIVE.md) | [Operations](OPERATIONS.md)
 
-**Next, v0.7.0.** Generate reproducible local social graphics and captions
-with Cricsheet attribution and links to evidence. Keep dashboards local.
-No paid services or automatic posting assumed.
+**v0.7.0 in development.** [Coverage and contextual drafts](COVERAGE.md)
+support five measures in all 18 observed catalog groups. The local
+inventory is data/coverage-v1.html. The advanced queue remains IPL-only.
+Next, generalize the six-ball T20 analytics with competition-specific
+checks. Upcoming schedules and live squad data are still missing.
 
 [Working agreement](AGENTS.md) | [Roadmap](ROADMAP.md) | [Recent work](SESSION_LOG.md)

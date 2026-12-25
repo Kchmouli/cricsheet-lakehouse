@@ -1,0 +1,274 @@
+"""Select cricket stories from a single compatible catalog scope."""
+
+import argparse
+import hashlib
+import json
+import sqlite3
+from collections import defaultdict
+from contextlib import closing
+from datetime import date
+from pathlib import Path
+
+from .coverage import FIELDS
+from .discover import shortlist
+
+METRICS = ("runs", "wickets", "catches", "stumpings", "run_outs")
+LABELS = {
+    "runs": "runs scored",
+    "wickets": "bowling wickets",
+    "catches": "catches",
+    "stumpings": "stumpings",
+    "run_outs": "run-out involvements",
+}
+
+
+def context(
+    db,
+    *,
+    competition=None,
+    gender=None,
+    level=None,
+    format=None,
+    balls_per_over=None,
+    team=None,
+    opponent=None,
+    player=None,
+    season=None,
+    last_seasons=None,
+    year=None,
+    since=None,
+    as_of=None,
+    metric=None,
+):
+    if sum(x is not None for x in (season, last_seasons, year, since)) > 1:
+        raise ValueError("Select one time window")
+    if last_seasons is not None and (last_seasons < 1 or not competition):
+        raise ValueError("Use a named competition and positive season count")
+    if opponent and not team:
+        raise ValueError("Select a team with an opponent")
+    where = ["1=1"]
+    values = []
+    for field, value in zip(
+        (*FIELDS, "competition", "year", "season"),
+        (gender, level, format, balls_per_over, competition, year, season),
+        strict=True,
+    ):
+        if value is not None:
+            where.append(f"m.{field}=? COLLATE NOCASE")
+            values.append(value)
+    for op, day in ((">=", since), ("<=", as_of)):
+        if day:
+            where.append(f"m.date{op}?")
+            values.append(date.fromisoformat(day).isoformat())
+    selection = " AND ".join(where)
+    scopes = db.execute(
+        f"SELECT DISTINCT gender,level,format,balls_per_over FROM matches m WHERE {selection}",
+        values,
+    ).fetchall()
+    if not scopes:
+        raise ValueError("No matching fixtures. Check the coverage inventory.")
+    if len(scopes) > 1:
+        raise ValueError(
+            f"Choose one gender, level, format and balls per over from {sorted(scopes)}"
+        )
+    scope = dict(zip(FIELDS, scopes[0], strict=True))
+    if last_seasons:
+        seasons = db.execute(
+            f"SELECT season FROM matches m WHERE {selection} GROUP BY season ORDER BY max(date) DESC,season DESC LIMIT ?",
+            [*values, last_seasons],
+        ).fetchall()
+        if len(seasons) < last_seasons:
+            raise ValueError(f"Only {len(seasons)} recorded seasons available")
+        where.append("m.season IN (" + ",".join("?" for _ in seasons) + ")")
+        values.extend(r[0] for r in seasons)
+    for side in (team, opponent):
+        if side:
+            where.append("(?=m.team1 COLLATE NOCASE OR ?=m.team2 COLLATE NOCASE)")
+            values.extend([side, side])
+    if team and opponent and team.casefold() == opponent.casefold():
+        raise ValueError("Choose distinct teams")
+    selection = " AND ".join(where)
+    fixtures = db.execute(
+        f"SELECT count(*),min(date),max(date) FROM matches m WHERE {selection}", values
+    ).fetchone()
+    if not fixtures[0]:
+        raise ValueError("No fixtures for these teams or dates")
+    if team:
+        selection += " AND f.team=? COLLATE NOCASE"
+        values.append(team)
+    columns = ",".join("f." + k for k in METRICS)
+    rows = db.execute(
+        f"""SELECT f.player_id,f.player,m.match_id,m.date,m.sha256,f.team,f.opponent,f.number,{columns}
+        FROM matches m JOIN figures f USING(match_id) WHERE {selection} ORDER BY m.date,m.match_id,f.number,f.team,f.player_id""",
+        values,
+    )
+    people = defaultdict(list)
+    names = defaultdict(set)
+    for pid, name, mid, day, digest, side, other, number, *counts in rows:
+        names[pid].add(name)
+        people[pid].append(
+            {
+                "match_id": mid,
+                "date": day,
+                "sha256": digest,
+                "team": side,
+                "opponent": other,
+                "innings": number,
+                "player": name,
+                **dict(zip(METRICS, counts, strict=True)),
+            }
+        )
+    ambiguous = {
+        pid
+        for pid, records in people.items()
+        if len({(r["match_id"], r["team"]) for r in records})
+        > len({r["match_id"] for r in records})
+    }
+    if player:
+        found = [pid for pid in names if pid == player] or [
+            pid
+            for pid in names
+            if any(player.casefold() in n.casefold() for n in names[pid])
+        ]
+        if len(found) != 1:
+            options = [(pid, sorted(names[pid])) for pid in found[:12]]
+            raise ValueError(
+                f"Expected one player in scope, found {len(found)}. Choose an ID from {options}"
+            )
+        if found[0] in ambiguous:
+            raise ValueError(
+                "Player ID occurs on both sides in one match. Select a team."
+            )
+        people = {found[0]: people[found[0]]}
+    else:
+        for pid in ambiguous:
+            del people[pid]
+    scope.update(
+        competition=competition,
+        team=team,
+        opponent=opponent,
+        season=season,
+        last_seasons=last_seasons,
+        year=year,
+        since=since,
+        as_of=as_of,
+        ambiguous_player_ids=sorted(ambiguous),
+        fixtures=fixtures[0],
+        first=fixtures[1],
+        last=fixtures[2],
+    )
+    groups = []
+    for key in [metric] if metric else METRICS:
+        candidates = []
+        for pid, records in people.items():
+            contributions = [r for r in records if r[key]]
+            if not contributions:
+                continue
+            total = sum(r[key] for r in contributions)
+            best = max(contributions, key=lambda r: r[key])
+            candidates.append(
+                {
+                    "topic": key,
+                    "player": records[-1]["player"],
+                    "player_id": pid,
+                    "total": total,
+                    "best": best[key],
+                    "best_opponent": best["opponent"],
+                    "best_date": best["date"],
+                    "contributing_matches": len({r["match_id"] for r in contributions}),
+                    "evidence": contributions,
+                }
+            )
+        candidates.sort(key=lambda c: (-c["total"], c["player_id"]))
+        groups.append(candidates)
+    identity = {
+        k: str(v).casefold()
+        for k, v in scope.items()
+        if k not in {"fixtures", "first", "last", "ambiguous_player_ids"}
+    }
+    tag = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()[:16]
+    stories = []
+    for i in range(max(map(len, groups), default=0)):
+        for group in groups:
+            if i < len(group):
+                c = group[i]
+                c["id"] = f"scope-{tag}-{c['topic']}-{c['player_id']}"
+                stories.append(c)
+    return {
+        "catalog_version": db.execute("SELECT version FROM checkpoint").fetchone()[0],
+        "scope": scope,
+        "topics": {k: scope for k in METRICS},
+        "candidates": stories,
+        "source": "Cricsheet https://cricsheet.org/",
+    }
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--db", type=Path, default=Path("data/analytics.sqlite"))
+    for field in (
+        "competition",
+        "gender",
+        "level",
+        "format",
+        "team",
+        "opponent",
+        "player",
+        "season",
+        "since",
+        "as_of",
+    ):
+        parser.add_argument("--" + field.replace("_", "-"))
+    for field in ("year", "last-seasons", "balls-per-over"):
+        parser.add_argument("--" + field, type=int)
+    parser.add_argument("--metric", choices=METRICS)
+    parser.add_argument("--limit", type=int, default=5)
+    parser.add_argument("--json", action="store_true")
+    parser.add_argument(
+        "--history", type=Path, default=Path("data/story-reviews.sqlite")
+    )
+    parser.add_argument("--fresh", action="store_true")
+    parser.add_argument("--reviewed")
+    parser.add_argument("--out", type=Path)
+    parser.add_argument("--channel", default="msedge")
+    args = parser.parse_args()
+    filters = {
+        k: v
+        for k, v in vars(args).items()
+        if k
+        not in ("db", "limit", "history", "json", "out", "channel", "fresh", "reviewed")
+    }
+    try:
+        if args.reviewed and args.out:
+            raise ValueError("Record reviews separately from draft generation")
+        if args.history.resolve() == args.db.resolve():
+            raise ValueError("Use a separate history file")
+        with closing(
+            sqlite3.connect(args.db.resolve().as_uri() + "?mode=ro", uri=True)
+        ) as db:
+            db.execute("BEGIN")
+            report = context(db, **filters)
+        shortlist(
+            report, args.history, args.limit, fresh=args.fresh, reviewed=args.reviewed
+        )
+        s = report["scope"]
+        if args.out:
+            from .social import render
+
+            render(report, s["first"][:4] + "-" + s["last"][:4], args.out, args.channel)
+        if args.json:
+            print(json.dumps(report, indent=2))
+        else:
+            print(s)
+            if not report["candidates"]:
+                print("No positive contributions for this selection")
+            for c in report["candidates"]:
+                print(
+                    f"{c['player']} | {c['total']} {LABELS[c['topic']]} | best innings {c['best']} vs {c['best_opponent']} | {c['review_key']}"
+                )
+    except (ValueError, OSError, sqlite3.Error, ImportError) as exc:
+        parser.error(str(exc))
+
+
+if __name__ == "__main__":
+    main()
