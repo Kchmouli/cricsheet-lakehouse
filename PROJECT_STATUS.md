@@ -30,8 +30,9 @@ historical and 130,222 working batter innings after a team join fix.
 **v0.6.0 in development.** [Local IPL discovery](API.md#local-ipl-discovery)
 ranks 38 pressure comparisons in the historical snapshot. With matching by over and
 wickets, 11 of 38 met the default overlap and direction checks. [Review history](API.md#avoid-repeating-stories)
-now filters repeated stories locally. Next, test dot-ball recovery and
-bowling responses to boundaries from the [catalogue](ROADMAP.md#analytics-catalogue). Keep dashboards local. Prioritize
+now filters repeated stories locally. [Next-delivery rates](API.md#next-delivery-boundary-rates)
+yielded eight batter and 163 bowler comparisons at 50 attempts per group.
+Next, check boundary dependence and strike rotation. Keep dashboards local. Prioritize
 social content over public hosting. No paid services or automatic publishing
 assumed.
 

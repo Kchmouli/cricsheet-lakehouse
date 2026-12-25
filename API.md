@@ -393,3 +393,37 @@ below the selected minimum, a change of direction, a zero gap, or loss of
 all overlap. The initial ten-innings rule applies before matching. These
 checks leave differences in venue, opposition, season and ball within the
 over unresolved. The output is descriptive.
+
+### Next-delivery boundary rates
+
+Run either topic with the source ZIPs covering the catalog's IPL fixtures.
+Repeat `--archive` for revisions. A missing or mismatched match stops the run.
+
+```sh
+python -m cricsheet_lakehouse.discover --topic dots --archive path/to/source.zip --fresh
+python -m cricsheet_lakehouse.discover --topic boundaries --archive path/to/source.zip --json
+```
+
+Both topics use all available regulation innings, including shortened
+matches. A response is the immediately following recorded delivery by
+the same bowler within the over. Wides and no-balls count as attempts.
+Only fours and sixes off the bat count as boundaries. Exclude runs marked
+non-boundary. Nothing carries across an over or into a Super Over.
+
+- **dots** compares the same striker after exactly one versus exactly
+  three consecutive scoreless deliveries without wickets or extras.
+  A longer streak contributes at each checkpoint once.
+- **boundaries** compares a bowler after a non-boundary versus after
+  conceding a boundary. A change of striker is allowed.
+
+Require 50 attempts per group by default (override with `--minimum`) and
+at least ten matches per group. Subtract the baseline percentage from the
+response percentage before rounding. Remove each match in turn, drop
+comparisons that reach zero or reverse direction at two decimals, and
+rank by smallest absolute remaining gap. JSON records the count order and
+per-match totals. Review keys are separate for each topic.
+
+The samples overlap. Three dots require a later delivery within the over.
+Match stage, wickets, opposition and delivery position may differ between
+groups. A boundary rate alone does not measure total scoring or recovery.
+Treat these as descriptive leads for review.

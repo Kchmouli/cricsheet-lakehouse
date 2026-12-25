@@ -136,34 +136,40 @@ def matched(rows, exclude=None):
     }
 
 
-def add_context(report, archives):
-    needed = {
-        r["match_id"]: r["sha256"] for c in report["candidates"] for r in c["evidence"]
-    }
-    matches = {}
+def sources(needed, archives):
+    found = set()
     for path in archives:
         with ZipFile(path) as archive:
-            for mid in sorted(needed.keys() - matches.keys()):
+            for mid in sorted(needed.keys() - found):
                 try:
                     raw = archive.read(mid + ".json")
                 except KeyError:
                     continue
                 if hashlib.sha256(raw).hexdigest() != needed[mid]:
                     continue
-                doc = json.loads(raw)
-                chase = doc["innings"][1]
-                people = doc["info"]["registry"]["people"]
-                data = defaultdict(list)
-                for (name, band, over, wickets), stats in pressure_rows(
-                    chase, chase["target"]["runs"], 20, by_context=True
-                ).items():
-                    data[people[name], band].append([over, wickets, *stats])
-                matches[mid] = data
-    missing = needed.keys() - matches.keys()
+                found.add(mid)
+                yield mid, json.loads(raw)
+    missing = needed.keys() - found
     if missing:
         raise ValueError(
             f"Missing matching source for {len(missing)} fixtures including {min(missing)}"
         )
+
+
+def add_context(report, archives):
+    needed = {
+        r["match_id"]: r["sha256"] for c in report["candidates"] for r in c["evidence"]
+    }
+    matches = {}
+    for mid, doc in sources(needed, archives):
+        chase = doc["innings"][1]
+        people = doc["info"]["registry"]["people"]
+        data = defaultdict(list)
+        for (name, band, over, wickets), stats in pressure_rows(
+            chase, chase["target"]["runs"], 20, by_context=True
+        ).items():
+            data[people[name], band].append([over, wickets, *stats])
+        matches[mid] = data
     for c in report["candidates"]:
         rows = []
         for r in c["evidence"]:
@@ -247,16 +253,34 @@ def shortlist(report, history, limit, *, fresh=False, reviewed=None, archives=No
             )
 
 
+def response_report(db, topic, archives, minimum=50):
+    from .responses import responses
+
+    if not archives or minimum < 1:
+        raise ValueError("Responses require --archive and a positive minimum")
+    needed = dict(db.execute(f"SELECT match_id,sha256 FROM matches WHERE {SCOPE}"))
+    if not needed:
+        raise ValueError("No IPL matches found")
+    return responses(topic, minimum, needed, sources(needed, archives))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--db", type=Path, default=Path("data/analytics.sqlite"))
-    parser.add_argument("--minimum", type=int, default=100)
+    parser.add_argument(
+        "--topic", choices=("pressure", "dots", "boundaries"), default="pressure"
+    )
+    parser.add_argument(
+        "--minimum",
+        type=int,
+        help="Minimum observations per group (pressure 100, responses 50)",
+    )
     parser.add_argument("--limit", type=int, default=10)
     parser.add_argument(
         "--archive",
         type=Path,
         action="append",
-        help="Match over and wickets using pinned source ZIPs (repeatable)",
+        help="Pinned source ZIPs for matching or response analysis (repeatable)",
     )
     parser.add_argument(
         "--history",
@@ -277,7 +301,14 @@ def main():
             sqlite3.connect(args.db.resolve().as_uri() + "?mode=ro", uri=True)
         ) as db:
             db.execute("BEGIN")
-            report = discover(db, args.minimum, None)
+            pressure = args.topic == "pressure"
+            minimum = (
+                args.minimum if args.minimum is not None else (100 if pressure else 50)
+            )
+            if pressure:
+                report = discover(db, minimum, None)
+            else:
+                report = response_report(db, args.topic, args.archive, minimum)
         if args.history.resolve() == args.db.resolve():
             raise ValueError("Use a separate review history")
         shortlist(
@@ -286,12 +317,17 @@ def main():
             args.limit,
             fresh=args.fresh,
             reviewed=args.reviewed,
-            archives=args.archive,
+            archives=args.archive if pressure else None,
         )
     except (sqlite3.Error, ValueError, OSError, BadZipFile) as exc:
         parser.error(str(exc))
     if args.json:
         print(json.dumps(report, indent=2))
+        return
+    if not pressure:
+        from .responses import display
+
+        display(report)
         return
     print(
         f"IPL | {report['eligible_chases']}/{report['fixtures']} matches included | {report['qualified']} candidates | {report['reviewed_count']} reviewed | Cricsheet"
