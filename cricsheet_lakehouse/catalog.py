@@ -129,10 +129,11 @@ def save_target(db, mid, doc):
     )
 
 
-def pressure_rows(chase, goal, overs):
+def pressure_rows(chase, goal, overs, *, by_context=False):
     """Band by runs required per six legal balls immediately before delivery."""
     rows = defaultdict(lambda: [0, 0, 0])
     needed = goal - chase.get("penalty_runs", {}).get("pre", 0)
+    wickets_left = 10
     left = overs * 6
     for i, over in enumerate(chase.get("overs", [])):
         if over["over"] != i or left != (overs - i) * 6:
@@ -143,13 +144,18 @@ def pressure_rows(chase, goal, overs):
             extras = d.get("extras", {})
             name = d["batter"]
             band = max(rate for rate in (0, 6, 8, 10, 12) if needed * 6 >= rate * left)
-            stats = rows[name, band]
+            key = (name, band, i + 1, wickets_left) if by_context else (name, band)
+            stats = rows[key]
             stats[0] += d["runs"]["batter"]
             stats[1] += int("wides" not in extras)
             stats[2] += sum(
                 w["player_out"] == name and w["kind"] not in NOT_OUT
                 for w in d.get("wickets", [])
             )
+            if by_context:
+                wickets_left -= sum(
+                    w["kind"] not in NOT_OUT for w in d.get("wickets", [])
+                )
             left -= int("wides" not in extras and "noballs" not in extras)
             needed -= d["runs"]["total"]
     return rows

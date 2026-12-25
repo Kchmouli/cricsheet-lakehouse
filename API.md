@@ -352,3 +352,23 @@ The range measures sensitivity to a single match. It is not a confidence
 interval. Innings stage, wickets remaining and opposition may differ.
 Use these comparisons as leads for investigation, never as evidence that
 pressure caused a player to improve.
+
+### Match the over and wickets in hand
+
+Run `python -m cricsheet_lakehouse.discover --archive path/to/source.zip --limit 100 --json`.
+Repeat `--archive` for incremental ZIPs. The tool verifies each contributing
+match against its catalog SHA-256 and reconciles band totals. Missing or
+changed records stop the comparison. The original ranking and limit apply
+before this optional check.
+
+Within each batter, group deliveries by over number and wickets remaining
+before the delivery. Use only groups with balls faced in both bands. Weight
+both strike rates in each group by the smaller ball count and average them
+using those weights. Overlap weight is their sum, not a count of paired
+deliveries. Calculate the difference before rounding. No overlap gives null.
+
+Recompute groups and weights after removing each match. Flag low overlap
+below the selected minimum, a change of direction, a zero gap, or loss of
+all overlap. The initial ten-innings rule applies before matching. These
+checks leave differences in venue, opposition, season and ball within the
+over unresolved. The output is descriptive.

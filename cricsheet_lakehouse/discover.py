@@ -1,11 +1,15 @@
 """Find descriptive IPL chase comparisons for local editorial review."""
 
 import argparse
+import hashlib
 import json
 import sqlite3
 from collections import defaultdict
 from contextlib import closing
 from pathlib import Path
+from zipfile import BadZipFile, ZipFile
+
+from .catalog import pressure_rows
 
 SCOPE = """competition='Indian Premier League' AND format='T20'
     AND level='club' AND gender='male' AND balls_per_over=6"""
@@ -100,11 +104,117 @@ def discover(db, minimum=100, limit=10):
     }
 
 
+def matched(rows, exclude=None):
+    """Give both bands the same mix of overs and wickets in hand."""
+    groups = defaultdict(lambda: {8: [0, 0], 12: [0, 0]})
+    for mid, band, over, wickets, runs, balls in rows:
+        if mid == exclude:
+            continue
+        t = groups[over, wickets][band]
+        t[0] += runs
+        t[1] += balls
+    weighted = [0.0, 0.0]
+    weight = cells = 0
+    for pair in groups.values():
+        common = min(pair[8][1], pair[12][1])
+        if not common:
+            continue
+        cells += 1
+        weight += common
+        for i, band in enumerate((8, 12)):
+            runs, balls = pair[band]
+            weighted[i] += common * runs / balls
+    if not weight:
+        return None
+    a, b = (100 * x / weight for x in weighted)
+    return {
+        "shared_contexts": cells,
+        "overlap_weight": weight,
+        "sr_8_to_under_10": round(a, 2),
+        "sr_12_plus": round(b, 2),
+        "gap": round(b - a, 2),
+    }
+
+
+def add_context(report, archives):
+    needed = {
+        r["match_id"]: r["sha256"] for c in report["candidates"] for r in c["evidence"]
+    }
+    matches = {}
+    for path in archives:
+        with ZipFile(path) as archive:
+            for mid in sorted(needed.keys() - matches.keys()):
+                try:
+                    raw = archive.read(mid + ".json")
+                except KeyError:
+                    continue
+                if hashlib.sha256(raw).hexdigest() != needed[mid]:
+                    continue
+                doc = json.loads(raw)
+                chase = doc["innings"][1]
+                people = doc["info"]["registry"]["people"]
+                data = defaultdict(list)
+                for (name, band, over, wickets), stats in pressure_rows(
+                    chase, chase["target"]["runs"], 20, by_context=True
+                ).items():
+                    data[people[name], band].append([over, wickets, *stats])
+                matches[mid] = data
+    missing = needed.keys() - matches.keys()
+    if missing:
+        raise ValueError(
+            f"Missing matching source for {len(missing)} fixtures including {min(missing)}"
+        )
+    for c in report["candidates"]:
+        rows = []
+        for r in c["evidence"]:
+            mid, band = r["match_id"], r["band"]
+            parts = matches[mid][r["player_id"], band]
+            if [sum(x[i] for x in parts) for i in (2, 3, 4)] != [
+                r["runs"],
+                r["balls"],
+                r["dismissals"],
+            ]:
+                raise ValueError(f"Pressure totals disagree for {mid}")
+            r["contexts"] = [
+                {
+                    "over": o,
+                    "wickets_left": w,
+                    "runs": runs,
+                    "balls": balls,
+                    "dismissals": outs,
+                }
+                for o, w, runs, balls, outs in parts
+            ]
+            rows.extend(
+                (mid, band, o, w, runs, balls) for o, w, runs, balls, _ in parts
+            )
+        result = matched(rows)
+        c["matched"] = result
+        if result:
+            checks = [matched(rows, mid) for mid in sorted({r[0] for r in rows})]
+            gaps = [x["gap"] for x in checks if x]
+            result["leave_one_out_range"] = (
+                [min(gaps), max(gaps)] if len(gaps) == len(checks) else None
+            )
+            result["stable_direction"] = len(gaps) == len(checks) and all(
+                g * result["gap"] > 0 for g in gaps
+            )
+            result["meets_minimum_weight"] = (
+                result["overlap_weight"] >= report["minimum_balls_per_band"]
+            )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--db", type=Path, default=Path("data/analytics.sqlite"))
     parser.add_argument("--minimum", type=int, default=100)
     parser.add_argument("--limit", type=int, default=10)
+    parser.add_argument(
+        "--archive",
+        type=Path,
+        action="append",
+        help="Match over and wickets using pinned source ZIPs (repeatable)",
+    )
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
     try:
@@ -113,7 +223,9 @@ def main():
         ) as db:
             db.execute("BEGIN")
             report = discover(db, args.minimum, args.limit)
-    except (sqlite3.Error, ValueError) as exc:
+        if args.archive:
+            add_context(report, args.archive)
+    except (sqlite3.Error, ValueError, OSError, BadZipFile) as exc:
         parser.error(str(exc))
     if args.json:
         print(json.dumps(report, indent=2))
@@ -129,6 +241,17 @@ def main():
         print(
             f"{c['player']}  {a['strike_rate']} ({a['balls']}) -> {b['strike_rate']} ({b['balls']})  {c['leave_one_out_range']}"
         )
+
+        if args.archive:
+            m = c["matched"]
+            if not m:
+                print("  No shared contexts")
+                continue
+            print(
+                f"  Matched SR {m['sr_8_to_under_10']} -> {m['sr_12_plus']} | gap {m['gap']} | overlap weight {m['overlap_weight']} | leave-one-out {m['leave_one_out_range']}"
+            )
+            if not m["meets_minimum_weight"] or not m["stable_direction"]:
+                print("  Caution: low overlap or unstable direction")
 
 
 if __name__ == "__main__":

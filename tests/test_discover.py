@@ -4,7 +4,8 @@ import unittest
 from contextlib import closing
 from pathlib import Path
 
-from cricsheet_lakehouse.discover import compare, discover
+from cricsheet_lakehouse.catalog import pressure_rows
+from cricsheet_lakehouse.discover import add_context, compare, discover, matched
 
 
 def sample():
@@ -16,6 +17,48 @@ def sample():
 
 
 class Discovery(unittest.TestCase):
+    def test_weighting(self):
+        rows = [
+            ("a", 8, 12, 5, 10, 10),
+            ("b", 12, 12, 5, 4, 2),
+            ("a", 8, 13, 5, 3, 3),
+            ("c", 12, 13, 5, 10, 10),
+            ("d", 8, 12, 4, 60, 10),
+        ]
+        result = matched(rows)
+        self.assertEqual(result["overlap_weight"], 5)
+        self.assertEqual(result["gap"], 40)
+        self.assertEqual(matched(rows, "b")["gap"], 0)
+        self.assertIsNone(matched(rows, "a"))
+
+    def test_wicket_before_ball(self):
+        ball = {"batter": "A", "runs": {"total": 0, "batter": 0}}
+        chase = {
+            "overs": [
+                {
+                    "over": 0,
+                    "deliveries": [
+                        {**ball, "wickets": [{"player_out": "B", "kind": "run out"}]},
+                        {
+                            **ball,
+                            "wickets": [{"player_out": "C", "kind": "retired hurt"}],
+                        },
+                        ball,
+                    ],
+                }
+            ]
+        }
+        self.assertEqual(
+            pressure_rows(chase, 240, 20, by_context=True),
+            {("A", 12, 1, 10): [0, 1, 0], ("A", 12, 1, 9): [0, 2, 0]},
+        )
+
+    def test_missing_archive(self):
+        with self.assertRaisesRegex(ValueError, "Missing matching source"):
+            add_context(
+                {"candidates": [{"evidence": [{"match_id": "1", "sha256": "x"}]}]}, []
+            )
+
     def test_shared_matches(self):
         rows = sample()
         rows[0]["runs"] += 5
@@ -50,6 +93,19 @@ class Discovery(unittest.TestCase):
         self.assertEqual(len({r["id"] for r in report["candidates"]}), 38)
         leader = report["candidates"][0]
         self.assertEqual(leader["player"], "MS Dhoni")
+        if os.getenv("IPL_RUN"):
+            add_context(report, [Path(os.environ["IPL_RUN"]) / "source.zip"])
+            self.assertEqual(leader["matched"]["gap"], 47.61)
+            self.assertEqual(leader["matched"]["overlap_weight"], 183)
+            self.assertEqual(leader["matched"]["leave_one_out_range"], [42.05, 51.28])
+            self.assertEqual(
+                sum(
+                    c["matched"]["meets_minimum_weight"]
+                    and c["matched"]["stable_direction"]
+                    for c in report["candidates"]
+                ),
+                11,
+            )
         self.assertEqual(leader["leave_one_out_range"], [76.73, 83.16])
         for band, key, runs, balls in [
             (8, "required_8_to_under_10", 320, 343),

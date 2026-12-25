@@ -28,8 +28,9 @@ historical and 130,222 working batter innings after a team join fix.
 
 
 **v0.6.0 in development.** [Local IPL discovery](API.md#local-ipl-discovery)
-ranks 38 pressure comparisons in the historical snapshot. Next, compare
-similar innings stages and detect repeated stories across runs. Keep dashboards local. Prioritize
+ranks 38 pressure comparisons in the historical snapshot. With matching by over and
+wickets, 11 of 38 met the default overlap and direction checks. Next,
+detect repeated stories across runs. Keep dashboards local. Prioritize
 social content over public hosting. No paid services or automatic publishing
 assumed.
 
