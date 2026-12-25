@@ -96,6 +96,12 @@ def scoped_story(c, scope):
     from .context import LABELS
 
     gender = {"male": "Men", "female": "Women"}[scope["gender"]]
+    if c["topic"].startswith("odi-"):
+        event = scope["competition"] or "ODI"
+        filters = "".join(" / " + scope[k] for k in ("team", "opponent") if scope[k])
+        title = event + filters
+        caption = f"{title} ({gender}). {c['player']} | {c['value']} {c['measure']}. {c['detail']} Sample of {c['matches']} matches. {scope['sample_note']}"
+        return title, c["player"], c["value"], c["measure"], c["detail"], caption
     if "headline" in c:
         event = scope["competition"] or scope["level"].title()
         label = f"{gender}, {scope['format']}, {scope['balls_per_over']}-ball overs"

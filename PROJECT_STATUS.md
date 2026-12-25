@@ -23,6 +23,8 @@ inventory is data/coverage-v1.html. [Advanced T20 discovery](COVERAGE.md#advance
 now accepts named six-ball T20 and IT20 events. Of 38 domestic labels,
 29 generated candidates. The other nine yielded
 [scorecard highlights](COVERAGE.md#single-matches-and-short-tournaments).
-Next, evaluate format-specific ODI and Test insights. Upcoming schedules and live squad data are still missing.
+[ODI profiles](COVERAGE.md#odi-profiles) cover middle-over economy,
+paired acceleration and high required rates in chases. Next, evaluate
+fourth-innings Test performances. Upcoming schedules and live squad data are still missing.
 
 [Working agreement](AGENTS.md) | [Roadmap](ROADMAP.md) | [Recent work](SESSION_LOG.md)

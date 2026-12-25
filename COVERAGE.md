@@ -89,8 +89,8 @@ uv run --no-project --with playwright python -m cricsheet_lakehouse.social --arc
   a match never occurred. Cross-season comparisons need reviewed mappings
   for renamed teams and competitions such as the T20 Blast.
 - The catalog has pressure records in 16,557 matches. Advanced discovery
-  now accepts named six-ball T20 and IT20 competitions. Five-ball sets,
-  one-day and multi-day cricket still use the five basic measures here.
+  now accepts named six-ball T20 and IT20 competitions. ODIs now have [three dedicated measures](#odi-profiles). Five-ball sets,
+  domestic one-day and multi-day cricket retain the basic measures and highlights.
 - Source archives contain historical observations. Upcoming fixtures,
   squad availability and news relevance require separate inputs. No
   automatic schedule matching, live scoring or external posting is enabled.
@@ -205,3 +205,40 @@ to the separate editorial queue.
 
 All nine domestic labels without qualifying advanced stories in the
 audit above yielded batting, bowling and partnership highlights.
+
+## ODI profiles
+
+Use a schema 5 catalog. Combine one mode with the usual competition, team,
+opponent, player and date filters. Add `--json` for match-level evidence,
+`--fresh` to skip reviewed stories or `--out` with a new directory for local
+drafts. These profiles run separately from the T20 editorial queue.
+
+```sh
+python -m cricsheet_lakehouse.context --gender female --odi control
+python -m cricsheet_lakehouse.context --gender male --odi chase --player "Shahid Afridi"
+uv run --no-project --with playwright python -m cricsheet_lakehouse.context --gender female --odi acceleration --out data/social/odi-example
+```
+
+All three modes use the [standard chase checks](API.md#batter-pressure).
+The same fixture filter applies to both innings. Catalog version 1 includes
+524 of 629 women's and 2,181 of 2,660 men's ODIs under these checks.
+Revised targets, ties, incomplete results and invalid chases are excluded.
+The over bands are fixed even when fielding restrictions differ by era.
+
+| Mode | Measure | Minimum across at least ten matches |
+| --- | --- | --- |
+| control | Bowler runs conceded per six legal balls in overs 11-40, with credited wickets | 300 legal balls |
+| acceleration | Strike rate in overs 41-50 minus strike rate in overs 11-40, using only innings with balls faced in both bands | 100 balls faced per band |
+| chase | Strike rate on deliveries with at least eight runs required per over immediately before delivery, at any chase stage | 100 balls faced |
+
+Pool runs and balls before calculating rates. Remove each match in turn
+and recompute. For control, rank the lowest worst-case economy first.
+For the other modes, rank the highest remaining minimum first. Acceleration
+must stay positive after every removal. Wides count toward bowler charges
+and can carry striker dismissals even when no ball is faced. Matches
+count toward the minimum only when the denominator is positive.
+
+These samples select regulation winners and batters who lasted into the
+measured phases. Results describe scoring and bowling in those situations.
+They do not adjust for opposition, venue or era, establish match impact,
+or represent complete career totals.

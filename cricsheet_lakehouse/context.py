@@ -41,7 +41,21 @@ def context(
     metric=None,
     match_id=None,
     highlights=False,
+    odi=None,
 ):
+    if odi:
+        if (
+            metric
+            or highlights
+            or match_id is not None
+            or format not in (None, "ODI")
+            or level not in (None, "international")
+            or balls_per_over not in (None, 6)
+        ):
+            raise ValueError(
+                "ODI profiles require six-ball international ODIs without a metric or match filter"
+            )
+        format, level, balls_per_over = "ODI", "international", 6
     if sum(x is not None for x in (season, last_seasons, year, since)) > 1:
         raise ValueError("Select one time window")
     if last_seasons is not None and (last_seasons < 1 or not competition):
@@ -177,6 +191,16 @@ def context(
         first=fixtures[1],
         last=fixtures[2],
     )
+    identity = {
+        k: str(v).casefold()
+        for k, v in scope.items()
+        if k not in {"fixtures", "first", "last", "ambiguous_player_ids"}
+    }
+    tag = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()[:16]
+    if odi:
+        from .odi import build
+
+        return build(db, scope, selection, values, people, odi, tag)
     if highlights:
         from .highlights import build
 
@@ -205,12 +229,6 @@ def context(
             )
         candidates.sort(key=lambda c: (-c["total"], c["player_id"]))
         groups.append(candidates)
-    identity = {
-        k: str(v).casefold()
-        for k, v in scope.items()
-        if k not in {"fixtures", "first", "last", "ambiguous_player_ids"}
-    }
-    tag = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()[:16]
     stories = []
     for i in range(max(map(len, groups), default=0)):
         for group in groups:
@@ -245,6 +263,7 @@ def main():
         parser.add_argument("--" + field.replace("_", "-"))
     for field in ("year", "last-seasons", "balls-per-over"):
         parser.add_argument("--" + field, type=int)
+    parser.add_argument("--odi", choices=("control", "acceleration", "chase"))
     parser.add_argument("--metric", choices=METRICS)
     parser.add_argument(
         "--match-id", help="Show regulation innings highlights for one fixture"
@@ -293,8 +312,13 @@ def main():
         else:
             print(s)
             if not report["candidates"]:
-                print("No positive contributions for this selection")
+                print("No eligible stories for this selection")
             for c in report["candidates"]:
+                if c["topic"].startswith("odi-"):
+                    print(
+                        f"{c['player']} | {c['value']} {c['measure']} | {c['detail']} | {c['matches']} matches | leave-one-out {c['leave_one_out']} | {c['review_key']}"
+                    )
+                    continue
                 if "headline" in c:
                     print(
                         f"{c['player']} | {c['headline']} | {c['detail']} | {c['review_key']}"

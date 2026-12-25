@@ -4,6 +4,13 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-25 | ODI profiles
+
+Validated 524 women's and 2,181 men's standard chases. Recounted leading
+profiles from raw deliveries for all three modes and both genders. Nine
+targeted tests passed. Generated nine local drafts. Next, examine Test
+fourth innings.
+
 ## 2026-12-25 | Short tournaments and match highlights
 
 Checked all nine previously sparse domestic labels. Raw data confirmed
@@ -30,10 +37,3 @@ Verified tag 34fd6b3 and both GitHub asset hashes. All 122 acceptance tests
 passed without skips. Both browser suites passed. The isolated wheel
 returned eight topics and replaced a reviewed pick using temporary history.
 Next, build attributed local graphics and captions for v0.7.0.
-
-## 2026-12-25 | Editorial shortlist
-
-Ranked eight topics with sample weights, matched pressure checks and
-review history. Historical preview covered all topics without repeated
-players or featured teams. All 33 targeted tests passed. Next, validate
-v0.6.0 for release.
