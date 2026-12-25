@@ -427,3 +427,32 @@ The samples overlap. Three dots require a later delivery within the over.
 Match stage, wickets, opposition and delivery position may differ between
 groups. A boundary rate alone does not measure total scoring or recovery.
 Treat these as descriptive leads for review.
+
+### Boundary dependency and strike rotation
+
+Use the IPL source archives as above. Both topics support review history,
+`--fresh`, `--json` and `--limit`.
+
+```sh
+python -m cricsheet_lakehouse.discover --topic dependency --archive path/to/source.zip
+python -m cricsheet_lakehouse.discover --topic rotation --archive path/to/source.zip
+```
+
+**Dependency** divides runs from genuine fours and sixes by all batter
+runs. Runs marked non-boundary count only toward total runs. The minimum
+is 500 balls faced, excluding wides and including no-balls. A high share
+describes scoring style. It cannot establish reliance on boundaries to win.
+
+**Rotation** divides observed swaps of striker and non-striker by eligible
+deliveries. Require a non-boundary delivery without extras or wickets and
+the same distinct pair on the next recorded delivery in that over. Count
+a swap only when the pair reverses. Dots and twos usually stay in the
+denominator. The minimum is 500 eligible deliveries. Over endings and
+changes of partner are excluded. This measure does not count missed singles.
+
+Both use regulation innings and at least ten matches with qualifying
+observations. Change the sample threshold with `--minimum`. Rank by the
+lowest rate after removing each match in turn, then by full rate and
+stable ID. Exclude undefined rates. Percentages pool observations across
+matches. JSON includes match counts and source hashes. The leave-one-out
+range measures sensitivity to one match. Phase, role and era can differ.

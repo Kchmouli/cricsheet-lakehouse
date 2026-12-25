@@ -261,6 +261,10 @@ def response_report(db, topic, archives, minimum=50):
     needed = dict(db.execute(f"SELECT match_id,sha256 FROM matches WHERE {SCOPE}"))
     if not needed:
         raise ValueError("No IPL matches found")
+    if topic in ("dependency", "rotation"):
+        from .scoring import scoring
+
+        return scoring(topic, minimum, needed, sources(needed, archives))
     return responses(topic, minimum, needed, sources(needed, archives))
 
 
@@ -268,12 +272,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--db", type=Path, default=Path("data/analytics.sqlite"))
     parser.add_argument(
-        "--topic", choices=("pressure", "dots", "boundaries"), default="pressure"
+        "--topic",
+        choices=("pressure", "dots", "boundaries", "dependency", "rotation"),
+        default="pressure",
     )
     parser.add_argument(
         "--minimum",
         type=int,
-        help="Minimum observations per group (pressure 100, responses 50)",
+        help="Minimum observations per group (pressure 100, responses 50, dependency/rotation 500)",
     )
     parser.add_argument("--limit", type=int, default=10)
     parser.add_argument(
@@ -302,9 +308,9 @@ def main():
         ) as db:
             db.execute("BEGIN")
             pressure = args.topic == "pressure"
-            minimum = (
-                args.minimum if args.minimum is not None else (100 if pressure else 50)
-            )
+            scoring = args.topic in ("dependency", "rotation")
+            default = 500 if scoring else 100 if pressure else 50
+            minimum = args.minimum if args.minimum is not None else default
             if pressure:
                 report = discover(db, minimum, None)
             else:
@@ -323,6 +329,11 @@ def main():
         parser.error(str(exc))
     if args.json:
         print(json.dumps(report, indent=2))
+        return
+    if scoring:
+        from .scoring import display_scoring
+
+        display_scoring(report)
         return
     if not pressure:
         from .responses import display

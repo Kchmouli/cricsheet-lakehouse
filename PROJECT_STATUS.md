@@ -32,7 +32,9 @@ ranks 38 pressure comparisons in the historical snapshot. With matching by over 
 wickets, 11 of 38 met the default overlap and direction checks. [Review history](API.md#avoid-repeating-stories)
 now filters repeated stories locally. [Next-delivery rates](API.md#next-delivery-boundary-rates)
 yielded eight batter and 163 bowler comparisons at 50 attempts per group.
-Next, check boundary dependence and strike rotation. Keep dashboards local. Prioritize
+[Scoring profiles](API.md#boundary-dependency-and-strike-rotation)
+cover 140 batters for boundary share and 103 for rotation at the default
+thresholds. Next, investigate batting collapses and recovery. Keep dashboards local. Prioritize
 social content over public hosting. No paid services or automatic publishing
 assumed.
 
