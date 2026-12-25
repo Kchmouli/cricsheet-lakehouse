@@ -39,6 +39,8 @@ def context(
     since=None,
     as_of=None,
     metric=None,
+    match_id=None,
+    highlights=False,
 ):
     if sum(x is not None for x in (season, last_seasons, year, since)) > 1:
         raise ValueError("Select one time window")
@@ -46,8 +48,23 @@ def context(
         raise ValueError("Use a named competition and positive season count")
     if opponent and not team:
         raise ValueError("Select a team with an opponent")
+    if match_id is not None:
+        if last_seasons is not None:
+            raise ValueError("Select either a match or a season window")
+        if not competition:
+            event = db.execute(
+                "SELECT competition FROM matches WHERE match_id=?", (match_id,)
+            ).fetchone()
+            if event:
+                competition = event[0]
+        highlights = True
+    if highlights and metric:
+        raise ValueError("Use --metric for aggregate stories only")
     where = ["1=1"]
     values = []
+    if match_id is not None:
+        where.append("m.match_id=?")
+        values.append(str(match_id))
     for field, value in zip(
         (*FIELDS, "competition", "year", "season"),
         (gender, level, format, balls_per_over, competition, year, season),
@@ -97,6 +114,8 @@ def context(
         selection += " AND f.team=? COLLATE NOCASE"
         values.append(team)
     columns = ",".join("f." + k for k in METRICS)
+    if highlights:
+        columns += ",f.balls,f.conceded,f.legal_balls"
     rows = db.execute(
         f"""SELECT f.player_id,f.player,m.match_id,m.date,m.sha256,f.team,f.opponent,f.number,{columns}
         FROM matches m JOIN figures f USING(match_id) WHERE {selection} ORDER BY m.date,m.match_id,f.number,f.team,f.player_id""",
@@ -104,6 +123,7 @@ def context(
     )
     people = defaultdict(list)
     names = defaultdict(set)
+    fields = (*METRICS, "balls", "conceded", "legal_balls") if highlights else METRICS
     for pid, name, mid, day, digest, side, other, number, *counts in rows:
         names[pid].add(name)
         people[pid].append(
@@ -115,7 +135,7 @@ def context(
                 "opponent": other,
                 "innings": number,
                 "player": name,
-                **dict(zip(METRICS, counts, strict=True)),
+                **dict(zip(fields, counts, strict=True)),
             }
         )
     ambiguous = {
@@ -157,6 +177,10 @@ def context(
         first=fixtures[1],
         last=fixtures[2],
     )
+    if highlights:
+        from .highlights import build
+
+        return build(db, scope, selection, values, people)
     groups = []
     for key in [metric] if metric else METRICS:
         candidates = []
@@ -222,6 +246,14 @@ def main():
     for field in ("year", "last-seasons", "balls-per-over"):
         parser.add_argument("--" + field, type=int)
     parser.add_argument("--metric", choices=METRICS)
+    parser.add_argument(
+        "--match-id", help="Show regulation innings highlights for one fixture"
+    )
+    parser.add_argument(
+        "--highlights",
+        action="store_true",
+        help="Compare individual innings and partnerships",
+    )
     parser.add_argument("--limit", type=int, default=5)
     parser.add_argument("--json", action="store_true")
     parser.add_argument(
@@ -263,6 +295,11 @@ def main():
             if not report["candidates"]:
                 print("No positive contributions for this selection")
             for c in report["candidates"]:
+                if "headline" in c:
+                    print(
+                        f"{c['player']} | {c['headline']} | {c['detail']} | {c['review_key']}"
+                    )
+                    continue
                 print(
                     f"{c['player']} | {c['total']} {LABELS[c['topic']]} | best innings {c['best']} vs {c['best_opponent']} | {c['review_key']}"
                 )

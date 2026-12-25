@@ -174,3 +174,34 @@ season contribution. These are descriptive leads for human review.
 | Syed Mushtaq Ali Trophy | male | 0 | 0 | 0 | 91 | 23 | 88 | 17 | 0 | 219 |
 | Vitality Blast | male | 0 | 0 | 0 | 140 | 73 | 135 | 118 | 8 | 474 |
 | Vitality Blast Men | male | 0 | 0 | 0 | 47 | 0 | 14 | 36 | 0 | 97 |
+
+## Single matches and short tournaments
+
+Use a match ID for one scorecard, or add `--highlights` to a context
+selection. This works with the local catalog, without the source ZIPs.
+
+```sh
+python -m cricsheet_lakehouse.context --match-id 1146789
+python -m cricsheet_lakehouse.context --competition "Women's T20 Blaze" --highlights --json
+uv run --no-project --with playwright python -m cricsheet_lakehouse.context --match-id 1146789 --limit 4 --out data/social/example-match
+```
+
+The engine cycles through four sets of regulation scorecard facts.
+
+- All-round performances require 20 or more runs and two or more credited
+  wickets across the same match. Sort by wickets, runs and fewer runs conceded.
+- Batting innings sort by runs, then fewer balls faced.
+- Bowling innings sort by wickets, then fewer runs conceded.
+- Partnerships sort by team runs during an uninterrupted pair's stand,
+  including extras, then fewer legal balls.
+
+Repeated players or pairs move later in the list. Use `--team`, `--player`
+or `--opponent` to narrow the selection. A player's partnerships include
+their partner. Use `--fresh` and `--reviewed KEY` to track stories across
+selections. The date is the match start. Captions identify single matches
+and flag samples below ten fixtures. These cards describe performances
+without making trend claims. The advanced discovery thresholds still apply
+to the separate editorial queue.
+
+All nine domestic labels without qualifying advanced stories in the
+audit above yielded batting, bowling and partnership highlights.

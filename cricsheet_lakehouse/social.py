@@ -96,6 +96,11 @@ def scoped_story(c, scope):
     from .context import LABELS
 
     gender = {"male": "Men", "female": "Women"}[scope["gender"]]
+    if "headline" in c:
+        event = scope["competition"] or scope["level"].title()
+        label = f"{gender}, {scope['format']}, {scope['balls_per_over']}-ball overs"
+        caption = f"{event} ({label}). {c['player']} | {c['headline']}. {c['detail']} {scope['sample_note']}"
+        return (event, c["player"], c["value"], c["measure"], c["detail"], caption)
     measure = LABELS[c["topic"]]
     name = c["player"]
     event = scope["competition"] or scope["level"].title()
@@ -109,6 +114,13 @@ def scoped_story(c, scope):
 
 def card(parts, period, label="IPL"):
     kicker, name, value, measure, detail, _ = map(escape, parts)
+    if " | " in detail and detail.endswith(".") and detail[-11:-7].isdigit():
+        detail = (
+            detail[:-11]
+            + "<span style='white-space:nowrap'>"
+            + detail[-11:]
+            + "</span>"
+        )
     if period[:4] == period[-4:]:
         period = period[:4]
     return f"""<!doctype html><meta charset="utf-8">
@@ -159,6 +171,8 @@ def render(report, period, out, channel):
                 gender = "Women" if scope["gender"] == "female" else "Men"
                 label = f"{gender} / {scope['format']} / {scope['balls_per_over']}b"
                 dates = scope["first"] + " to " + scope["last"]
+                if "headline" in c:
+                    dates = c["evidence"][0]["date"]
             else:
                 parts = story(c, label)
                 if "competition" in report:
@@ -180,7 +194,9 @@ def render(report, period, out, channel):
             )
             for size, height in (("square", 1080), ("portrait", 1350)):
                 page.set_viewport_size({"width": 1080, "height": height})
-                page.set_content(card(parts, period, label))
+                page.set_content(
+                    card(parts, dates[:4] if "headline" in c else period, label)
+                )
                 page.evaluate("""() => {
                     const heading=document.querySelector('header small')
                     heading.style.maxWidth='460px'

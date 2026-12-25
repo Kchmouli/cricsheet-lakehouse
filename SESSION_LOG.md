@@ -4,6 +4,13 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-25 | Short tournaments and match highlights
+
+Checked all nine previously sparse domestic labels. Raw data confirmed
+Bates' 32 and 2/16 and the 47-run Wyatt-Raj stand. Rendered match and
+tournament drafts. Five targeted tests passed. Next, evaluate ODI and
+Test-specific insights.
+
 ## 2026-12-25 | Advanced T20 discovery
 
 Audited 38 domestic labels with all eight discovery topics. Checked
@@ -30,9 +37,3 @@ Ranked eight topics with sample weights, matched pressure checks and
 review history. Historical preview covered all topics without repeated
 players or featured teams. All 33 targeted tests passed. Next, validate
 v0.6.0 for release.
-
-## 2026-12-25 | Team scoring share
-
-Verified 167 season leaders and their team totals against raw deliveries.
-Rajasthan had joint leaders in 2014. All 29 targeted tests passed. Next,
-rank candidates across topics for editorial review.

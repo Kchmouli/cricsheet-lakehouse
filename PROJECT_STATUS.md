@@ -21,7 +21,8 @@ passed. Existing schema 5 catalogs need no migration.
 support five measures in all 18 observed catalog groups. The local
 inventory is data/coverage-v1.html. [Advanced T20 discovery](COVERAGE.md#advanced-t20-discovery)
 now accepts named six-ball T20 and IT20 events. Of 38 domestic labels,
-29 generated candidates. Next, design short-tournament comparisons with
-explicit small-sample warnings. Upcoming schedules and live squad data are still missing.
+29 generated candidates. The other nine yielded
+[scorecard highlights](COVERAGE.md#single-matches-and-short-tournaments).
+Next, evaluate format-specific ODI and Test insights. Upcoming schedules and live squad data are still missing.
 
 [Working agreement](AGENTS.md) | [Roadmap](ROADMAP.md) | [Recent work](SESSION_LOG.md)
