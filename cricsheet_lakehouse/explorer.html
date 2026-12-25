@@ -137,7 +137,7 @@ const cap=s=>s.charAt(0).toUpperCase()+s.slice(1);
 const unique=arr=>[...new Set(arr)];
 const content=$('content'),detail=$('detail');
 const ranks={runs:'Runs',wickets:'Wickets',catches:'Catches',stumpings:'Stumpings',run_outs:'Run-outs'};
-let minimum=3;
+let minimum=3,insight="recovery",remaining=5;
 let scopes=[],mode='Players',version,query='',order='runs',selected=[],team='',opponent='',page=0,ticket=0;
 function button(text,action,cls=''){
  const b=el('button',text,cls);b.onclick=action;return b
@@ -200,7 +200,7 @@ function filters(){
  const [format,balls_per_over]=$('format').value.split('|');
  return {level:$('level').value,gender:$('gender').value,format,balls_per_over,competition:$('competition').value,year:$('year').value}
 }
-function reset(){minimum=3;selected=[];query='';team='';opponent='';page=0}
+function reset(){minimum=3;remaining=5;selected=[];query='';team='';opponent='';page=0}
 async function update(changed){
  const token=++ticket;
  $('status').textContent='Loading...';content.replaceChildren();detail.replaceChildren();
@@ -497,11 +497,60 @@ function scorecard(match_id){
   return parts
  })
 }
-async function insights(){
- const f=filters(),p=panel('Recovery after a wicket over');
- if(f.balls_per_over!=='6'||!['ODI','ODM','IT20','T20'].includes(f.format)){
-  p.append(el('p','Select a six-ball T20 or one-day format to compare first innings.'));return [p]
+async function pressure(f,p){
+ const all=await allRows('pressure',{...f,remaining});
+ const eligible=all.filter(r=>!r.exclusion);
+ const exclusions=new Map();
+ for(const r of all)if(r.exclusion)exclusions.set(r.exclusion,(exclusions.get(r.exclusion)||0)+1);
+ const audit=el('details');
+ audit.append(el('summary',eligible.length+' of '+all.length+' matches eligible / see exclusions'),
+  table(['Excluded reason','Matches'],[...exclusions]));
+ p.append(el('p','How often did teams win from this position? One observation per ongoing chase. Only standard targets with a regulation winner qualify. Revised targets and ties are excluded.'),audit);
+ const controls=p.querySelector('.actions');
+ controls.append(select('Overs left',[10,5,2].map(n=>[n,n+' overs left']),remaining,v=>{remaining=+v;update()}));
+ if(!eligible.length){p.append(el('p','No qualifying chases. Try another year or competition.'));return [p]}
+ const panelRows=panel('Chase scorecards'),summary=el('div'),list=el('div');
+ const labels=['Below 6','6 to <8','8 to <10','10 to <12','12+'];
+ const band=r=>[6,8,10,12].filter(n=>r.needed>=n*remaining).length;
+ const side=select('Chasing team',[['','All chasing teams'],...unique(eligible.map(r=>r.team)).sort().map(t=>[t,t])],'',render);
+ const wickets=select('Wickets in hand',[['','All wickets in hand'],['low','1-3 wickets left'],['mid','4-6 wickets left'],['high','7-10 wickets left']],'',render);
+ const rate=select('Required rate',[['','All required rates'],...labels.map((name,i)=>[String(i),name])],'',render);
+ controls.append(side,wickets);panelRows.querySelector('.actions').append(rate);
+ function render(){
+  const rows=eligible.filter(r=>(!side.value||side.value===r.team)&&(!wickets.value||wickets.value===(r.fallen>=7?'low':r.fallen>=4?'mid':'high')));
+  summary.replaceChildren(el('h3','Chase win rate by runs required per over'));
+  for(let i=0;i<labels.length;i++){
+   const part=rows.filter(r=>band(r)===i),wins=part.filter(r=>r.won).length;
+   const row=el('div',null,'delta'),track=el('div',null,'track'),fill=el('div',null,'fill');
+   const share=part.length?100*wins/part.length:0;
+   fill.style.width=share+'%';track.append(fill);
+   row.append(button(labels[i],()=>{rate.value=String(i);render();panelRows.scrollIntoView()},'link'),track,el('strong',part.length?share.toFixed(1)+'%':'N/A'));
+   summary.append(row,el('small',wins+' wins / '+part.length+' chases'+(part.length>0&&part.length<20?' (small sample)':'')))
+  }
+  summary.append(el('p','Select a rate to inspect the matches. These historical frequencies are descriptive. Opponents, conditions and eras vary.'));
+  const data=rows.filter(r=>rate.value===''||band(r)===+rate.value);
+  function showPage(index){
+   const offset=index*25;
+   list.replaceChildren(el('p',data.length+' chases with '+remaining+' overs left. Select a date to open the scorecard.'),
+    table(['Date','Chasing','Against','Target','Score','Needed','Required rate','Result'],data.slice(offset,offset+25).map(r=>[
+    button(r.date,()=>scorecard(r.match_id),'link'),r.team,r.opponent,r.target_runs,r.score+'/'+r.fallen,r.needed,r.required_rate,r.won?'Won':'Lost'])));
+   if(data.length>25){
+    const prev=button('Previous',()=>showPage(index-1)),next=button('Next',()=>showPage(index+1));
+    prev.disabled=!index;next.disabled=offset+25>=data.length;
+    list.append(prev,el('span',' Page '+(index+1)+' '),next)
+   }
+  }
+  showPage(0)
  }
+ render();p.append(summary);panelRows.append(list);return [p,panelRows]
+}
+async function insights(){
+ const f=filters(),p=panel(insight==='pressure'?'Chase pressure':'Recovery after a wicket over',
+  select('Insight',[['recovery','Post-wicket recovery'],['pressure','Chase pressure']],insight,v=>{insight=v;team='';page=0;update()}));
+ if(f.balls_per_over!=='6'||!['ODI','ODM','IT20','T20'].includes(f.format)){
+  p.append(el('p','Select a six-ball T20 or one-day format to explore these insights.'));return [p]
+ }
+ if(insight==='pressure')return pressure(f,p);
  const rows=await allRows('recovery',{...f,minimum});
  p.querySelector('.actions').append(select('Comparison minimum',[[3,'3+ comparisons'],[5,'5+ comparisons']],minimum,v=>{minimum=+v;page=0;update()}));
  p.append(el('p','What happens in the next two overs? Compare each first-innings wicket over with wicketless overs ending at the same over and wickets down, in the same calendar year and competition.'));

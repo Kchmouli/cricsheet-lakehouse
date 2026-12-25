@@ -177,6 +177,57 @@ class Catalog(unittest.TestCase):
                 http.shutdown()
                 worker.join()
 
+    def test_pressure(self):
+        catalog.refresh(self.root, self.db)
+        with closing(sqlite3.connect(self.db)) as db:
+            db.row_factory = sqlite3.Row
+            db.execute("UPDATE matches SET format='T20',winner='B'")
+            db.execute("UPDATE innings SET runs=159")
+            db.execute("INSERT INTO innings VALUES ('1',2,'B','A',160,5,118,0)")
+            db.execute("INSERT INTO progression VALUES ('1',2,15,100,4,90)")
+            db.execute(
+                "UPDATE chase_targets SET scheduled=20,target_overs=20,target_runs=160"
+            )
+
+            def result():
+                (row,) = api.query(
+                    db, "/v1/pressure", {"format": "T20", "remaining": 5}
+                )
+                return row
+
+            row = result()
+            self.assertEqual(
+                (row["needed"], row["required_rate"], row["won"]), (60, 12, True)
+            )
+            db.execute("UPDATE chase_targets SET method='D/L',target_overs=9.2")
+            self.assertEqual(result()["exclusion"], "Special result method")
+            db.execute("UPDATE chase_targets SET method=NULL")
+            self.assertEqual(result()["exclusion"], "Nonstandard overs")
+            db.execute("UPDATE chase_targets SET target_overs=20,target_runs=155")
+            self.assertEqual(result()["exclusion"], "Target or result mismatch")
+            db.execute("UPDATE chase_targets SET target_runs=NULL")
+            self.assertEqual(result()["exclusion"], "Missing target or innings")
+            db.execute("UPDATE matches SET result='tie'")
+            self.assertEqual(result()["exclusion"], "Tie or no result")
+            with self.assertRaises(ValueError):
+                api.query(db, "/v1/pressure", {"format": "T20", "remaining": 0})
+
+    def test_target_upgrade(self):
+        catalog.refresh(self.root, self.db)
+        with closing(sqlite3.connect(self.db)) as db:
+            db.execute("DROP TABLE chase_targets")
+            db.execute("PRAGMA user_version=3")
+            db.commit()
+        self.assertEqual(catalog.refresh(self.root, self.db), 1)
+        self.assertEqual(catalog.refresh(self.root, self.db), 0)
+        with closing(sqlite3.connect(self.db)) as db:
+            self.assertEqual(
+                db.execute("SELECT count(*) FROM chase_targets").fetchone()[0], 1
+            )
+            self.assertEqual(
+                db.execute("SELECT sum(runs) FROM figures").fetchone()[0], 4
+            )
+
     def test_analysis(self):
         catalog.refresh(self.root, self.db)
         with closing(sqlite3.connect(self.db)) as db:
@@ -309,6 +360,30 @@ class Catalog(unittest.TestCase):
             )
             self.assertEqual(
                 [(x["innings"], x["runs"], x["balls"]) for x in bands], expected
+            )
+        for remaining, count, high, wins in [
+            (2, 912, 484, 59),
+            (5, 1103, 421, 52),
+            (10, 1173, 193, 18),
+        ]:
+            chases = [
+                r
+                for offset in range(0, 1500, 500)
+                for r in rows(
+                    "pressure",
+                    format="T20",
+                    competition="Indian Premier League",
+                    remaining=remaining,
+                    offset=offset,
+                    limit=500,
+                )
+            ]
+            self.assertEqual(len(chases), 1242)
+            eligible = [r for r in chases if not r["exclusion"]]
+            difficult = [r for r in eligible if r["needed"] >= 12 * remaining]
+            self.assertEqual(
+                (len(eligible), len(difficult), sum(r["won"] for r in difficult)),
+                (count, high, wins),
             )
         for minimum, expected in [(3, 4312), (5, 3780)]:
             recovery = rows(

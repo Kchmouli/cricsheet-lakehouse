@@ -4,6 +4,13 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-25 | Chase pressure
+
+v0.4.0 published. Added target checks, exclusions, rate bands and links to
+scorecards. Raw IPL deliveries agreed with all three checkpoints. Fifteen
+targeted tests and both browser widths passed. Next, evaluate batter-level
+pressure. Revised-target history is still unavailable.
+
 ## 2026-12-25 | v0.4.0 release preparation
 
 Rebuilt seven Gold references and upgraded a copy of the historical catalog.
@@ -28,8 +35,3 @@ of 31+ balls. See [replay evidence](REPLAY.md) and [methodology](API.md).
 Verified both comparison thresholds against 1,242 IPL files. Of 5,426
 eligible wicket overs, 4,312 met the three-control minimum. Desktop and
 mobile scorecard navigation passed.
-
-## 2026-12-21 | Context and UI | c79aa70
-
-Verified six teammate-relative scoring results. Added reset controls and
-interactive charts. See [review](REVIEW.md) for limitations.

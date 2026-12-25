@@ -18,8 +18,10 @@ for published assets. Upgrade the local catalog before starting Explorer.
 - Local access: launch `Open Explorer.cmd` or open an existing offline IPL
   export. [API and measures](API.md) | [IPL guide](LIVE.md) | [Operations](OPERATIONS.md).
 
-**Next milestone:** v0.5.0 chase pressure. Validate targets and exclusions
-before calculating pressure metrics. Keep dashboards local. Prioritize
+**v0.5.0 in development.** [Chase pressure](API.md#chase-pressure) is available
+on main. Standard six-ball targets were checked at 2, 5 and 10 overs left
+across 1,242 IPL fixtures. Revised targets remain excluded. Next, evaluate
+batter-level pressure with minimum samples and dismissal rates. Keep dashboards local. Prioritize
 social content over public hosting. No paid services or automatic publishing
 assumed.
 

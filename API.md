@@ -255,3 +255,43 @@ uv run --no-project --with playwright python tests/explorer_smoke.py
 
 This variable selects test inputs only. The application continues to use
 its own database path. Keep the historical fixtures unchanged during tests.
+
+## Chase pressure
+
+After upgrading from v0.4.0, stop Explorer and run
+`python -m cricsheet_lakehouse.catalog` once. Keep the original archives
+available. Version-three catalogs backfill targets for unchanged matches
+without rebuilding figures. New or revised matches still receive a full
+refresh. Restart Explorer and choose **Insights > Chase pressure**.
+
+`/v1/pressure?format=T20&competition=Indian%20Premier%20League&remaining=5`
+
+The format is required (T20, IT20, ODI or ODM). Only six-ball overs qualify.
+Choose 2, 5 (default) or 10 overs remaining. Use team for the chasing side,
+opponent for the defending side and the usual match filters and pagination.
+Each row contains either the match exclusion reason or the runs needed,
+required rate and regulation win flag. For an unfiltered download page
+through all rows before aggregating. The interface shows the qualifying
+count for the global selection before team and wicket filters.
+
+For a standard T20 with five overs left, use the score after over 15 and
+verify 90 legal balls have been bowled. Divide target minus score by five.
+For one-day cricket use the same approach after over 45. Group by the exact
+rate before rounding. The last band includes exactly 12. A chase must still
+be in progress. Each match contributes at most once per checkpoint.
+
+Exclude ties, no-results, special methods including D/L, missing inputs,
+nonstandard lengths, targets inconsistent with the first score plus one,
+inconsistent winners, completed or missing checkpoints and irregular ball
+counts. The final target alone cannot tell us when a revision took effect.
+Earlier aggregate chase statistics have a different denominator.
+
+### IPL regression, five overs remaining
+
+Of 1,242 matches, 1,103 qualified. Exclusions were 24 ties or no-results,
+23 special methods, 10 nonstandard lengths, 79 finished or missing
+checkpoints and three irregular ball counts. At least 60 runs were needed
+in 421 cases. Teams won 52. With 1-3, 4-6 and 7-10 wickets in hand the
+respective counts were 1/84, 24/258 and 27/79. These historical frequencies
+include different exact targets, team strengths and conditions. They do
+not estimate the causal effect of preserving wickets or predict a live result.

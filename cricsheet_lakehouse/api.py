@@ -97,6 +97,47 @@ def query(db, path, params):
             FROM eligible JOIN matches USING(match_id)"""
         values.extend([player, minimum])
         group = order = "phase," + SCOPE
+    elif path == "/v1/pressure":
+        remaining = int(params.pop("remaining", 5))
+        if remaining not in (2, 5, 10) or params.get("format") not in (
+            "T20",
+            "IT20",
+            "ODI",
+            "ODM",
+        ):
+            raise ValueError("Choose a limited-overs format and 2, 5 or 10 overs left")
+        if "balls_per_over" in params and str(params["balls_per_over"]) != "6":
+            raise ValueError("Six-ball overs required")
+        if db.execute("PRAGMA user_version").fetchone()[0] < 4:
+            raise ValueError("Refresh catalog")
+        overs = 20 if params["format"] in ("T20", "IT20") else 50
+        allowed = FILTERS | {"team", "opponent"}
+        sql = """SELECT * FROM (
+           SELECT m.match_id,date,year,competition,season,level,gender,format,balls_per_over,venue,
+              b.team,b.opponent,winner,t.method,t.target_runs,t.target_overs,
+              p.score,p.fallen,p.over_number,
+              CASE
+                WHEN result<>'win' OR winner IS NULL THEN 'Tie or no result'
+                WHEN t.method IS NOT NULL THEN 'Special result method'
+                WHEN t.target_runs IS NULL OR t.target_overs IS NULL OR t.scheduled IS NULL
+                     OR a.runs IS NULL OR b.runs IS NULL THEN 'Missing target or innings'
+                WHEN t.scheduled<>? OR t.target_overs<>? THEN 'Nonstandard overs'
+                WHEN t.target_runs<>a.runs+1 OR (winner=b.team)<>(b.runs>=t.target_runs)
+                     OR winner NOT IN (a.team,b.team) THEN 'Target or result mismatch'
+                WHEN p.score IS NULL OR p.score>=t.target_runs OR p.fallen>=10
+                     OR (b.legal_balls=p.legal AND b.runs=p.score AND b.wickets=p.fallen)
+                     THEN 'Finished or checkpoint missing'
+                WHEN p.legal<>6*p.over_number THEN 'Irregular ball count'
+              END AS exclusion,
+              ? AS overs_left
+           FROM matches m LEFT JOIN chase_targets t USING(match_id)
+           LEFT JOIN innings a ON a.match_id=m.match_id AND a.number=1
+           LEFT JOIN innings b ON b.match_id=m.match_id AND b.number=2
+           LEFT JOIN progression p ON p.match_id=m.match_id AND p.number=2 AND p.over_number=?
+           WHERE m.balls_per_over=6
+        )"""
+        values.extend([overs, overs, remaining, overs - remaining])
+        order = "date DESC,match_id"
     elif path == "/v1/chases":
         predicates.extend(
             [
@@ -289,7 +330,17 @@ def query(db, path, params):
         sql + " ORDER BY " + order + " LIMIT ? OFFSET ?",
         (*values, *params.values(), limit, offset),
     )
-    return [dict(row) for row in cursor]
+    rows = [dict(row) for row in cursor]
+    if path == "/v1/pressure":
+        for row in rows:
+            if row["exclusion"] is None:
+                needed = row["target_runs"] - row["score"]
+                row.update(
+                    needed=needed,
+                    required_rate=needed / remaining,
+                    won=row["winner"] == row["team"],
+                )
+    return rows
 
 
 def fetch(file, path, params):

@@ -23,6 +23,9 @@ CREATE TABLE IF NOT EXISTS matches(
  match_id TEXT PRIMARY KEY, date TEXT, year INTEGER, season TEXT, competition TEXT,
  level TEXT, format TEXT, gender TEXT, balls_per_over INTEGER, venue TEXT,
  team1 TEXT, team2 TEXT, winner TEXT, result TEXT, sha256 TEXT);
+CREATE TABLE IF NOT EXISTS chase_targets(
+ match_id TEXT PRIMARY KEY REFERENCES matches ON DELETE CASCADE,
+ scheduled REAL, target_overs REAL, target_runs INTEGER, method TEXT);
 CREATE TABLE IF NOT EXISTS innings(
  match_id TEXT REFERENCES matches ON DELETE CASCADE, number INTEGER, team TEXT,
  opponent TEXT, runs INTEGER, wickets INTEGER, legal_balls INTEGER, forfeited INTEGER,
@@ -62,9 +65,38 @@ CREATE INDEX IF NOT EXISTS by_player ON figures(player_id);
 """
 
 
-def insert(db, mid, raw, digest):
+def save_target(db, mid, doc):
+    info = doc["info"]
+    if (
+        info["match_type"] not in ("T20", "IT20", "ODI", "ODM")
+        or info["balls_per_over"] != 6
+    ):
+        return
+    innings = doc["innings"]
+    target = (
+        innings[1].get("target", {})
+        if len(innings) > 1 and not innings[1].get("super_over")
+        else {}
+    )
+    db.execute(
+        "INSERT OR REPLACE INTO chase_targets VALUES (?,?,?,?,?)",
+        (
+            mid,
+            info.get("overs"),
+            target.get("overs"),
+            target.get("runs"),
+            info["outcome"].get("method"),
+        ),
+    )
+
+
+def insert(db, mid, raw, digest, *, targets_only=False):
     if hashlib.sha256(raw).hexdigest() != digest:
         raise ValueError(f"Source no longer matches Silver: {mid}")
+    if targets_only:
+        if mid != "1473495":
+            save_target(db, mid, json.loads(raw))
+        return
     db.execute("DELETE FROM matches WHERE match_id=?", (mid,))
     if mid == "1473495":
         return
@@ -95,6 +127,7 @@ def insert(db, mid, raw, digest):
             digest,
         ),
     )
+    save_target(db, mid, doc)
     for num, inn in enumerate(doc["innings"], 1):
         if inn.get("super_over"):
             continue
@@ -248,6 +281,7 @@ def refresh(source, path):
         with db:
             db.execute("BEGIN IMMEDIATE")
             old = db.execute("SELECT * FROM checkpoint").fetchone()
+            existing = {}
             if old:
                 version, base, history = old
                 if (
@@ -256,7 +290,12 @@ def refresh(source, path):
                     or json.loads(history) != state["batches"][:version]
                 ):
                     raise ValueError("Source history changed. Use a new database.")
-                if db.execute("PRAGMA user_version").fetchone()[0] < 3:
+                schema_version = db.execute("PRAGMA user_version").fetchone()[0]
+                if schema_version < 4:
+                    if schema_version == 3:
+                        existing = dict(
+                            db.execute("SELECT match_id,sha256 FROM matches")
+                        )
                     old = None
                     version = 0
                 elif version == state["version"]:
@@ -283,6 +322,8 @@ def refresh(source, path):
                             mid,
                             z.read(mid + ".json"),
                             state["matches"][mid]["sha256"],
+                            targets_only=existing.get(mid)
+                            == state["matches"][mid]["sha256"],
                         )
             count = db.execute("SELECT count(*) FROM matches").fetchone()[0]
             if count != len(state["matches"]) - int("1473495" in state["matches"]):
@@ -296,7 +337,7 @@ def refresh(source, path):
                     json.dumps(state["batches"]),
                 ),
             )
-            db.execute("PRAGMA user_version=3")
+            db.execute("PRAGMA user_version=4")
             return len(sources)
 
 

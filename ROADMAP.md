@@ -18,7 +18,7 @@ Use [project status](PROJECT_STATUS.md) for the active scope.
 
 | Version | Scope | Completion evidence |
 | --- | --- | --- |
-| 0.5.0 | Advanced cricket insights, starting with required-rate pressure. | Validate original and revised targets, report exclusions and reproduce samples from deliveries. |
+| 0.5.0 | Team chase pressure implemented. Batter pressure next. | Reproduce standard targets and exclusions. Keep revised chases separate until target history is available. |
 | 0.6.0 | Find noteworthy statistics automatically. | Ranked candidates with sources, coverage, sensitivity checks and duplicate detection. |
 | 0.7.0 | Generate local graphics and captions. | Reproducible, attributed draft posts linked to supporting records. |
 | 0.8.0 | Schedule and publish approved content. | Approval queue, manual fallback and explicit authorization before external posting. |
