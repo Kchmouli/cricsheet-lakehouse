@@ -19,6 +19,8 @@ opposition splits, batting order, phase matchups and offline dashboards.
 
 [Reproduce the December 2026 baseline](REPLAY.md) | [Batting acceleration](API.md#batting-acceleration)
 
+[Release notes and upgrade instructions](CHANGELOG.md)
+
 ## Architecture
 
 ```mermaid

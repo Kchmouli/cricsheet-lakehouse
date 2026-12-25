@@ -4,6 +4,13 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-25 | v0.4.0 release preparation
+
+Rebuilt seven Gold references and upgraded a copy of the historical catalog.
+The daily catalog had advanced beyond the expected snapshot. Browser tests
+now honor CATALOG_DB and passed on desktop and mobile. Verified the wheel
+in a clean environment. Next: validate chase targets for v0.5.0.
+
 ## 2026-12-21 | Working protocol
 
 Added economy mode, scope limits, weekly budget guidance and project memory.

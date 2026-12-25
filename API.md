@@ -65,7 +65,7 @@ from official records.
 
 For a desktop and mobile browser regression with Edge installed, run
 `uv run --no-project --with playwright python tests/explorer_smoke.py`
-against the original catalog from the project root.
+from the project root against the original catalog.
 
 ## Read-only HTTP interface
 
@@ -239,3 +239,19 @@ have unfolded.
 These numbers were checked separately by slicing individual innings in
 the source ZIP. The increase after ball 30 persists in the fixed cohort.
 It may partly reflect when in the team innings those balls were faced.
+
+## Historical browser regression after daily updates
+
+Set `CATALOG_DB` to a version-zero SQLite catalog built with the current
+schema. The browser test defaults to `data/analytics.sqlite`, which can move
+past the historical assertions after a daily refresh. Use the same isolated
+[replay](REPLAY.md) for all tests. Build reference Gold tables using its
+incremental directory so that their manifest roots remain at version zero.
+
+```powershell
+$env:CATALOG_DB = 'data/reproduction/analytics.sqlite'
+uv run --no-project --with playwright python tests/explorer_smoke.py
+```
+
+This variable selects test inputs only. The application continues to use
+its own database path. Keep the historical fixtures unchanged during tests.

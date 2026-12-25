@@ -1,6 +1,6 @@
 [project]
 name = "cricsheet-lakehouse"
-version = "0.3.0"
+version = "0.4.0"
 description = "Cricsheet ingestion, incremental Spark analytics and a local cricket explorer"
 readme = {text = "Build local cricket analytics from Cricsheet JSON with Python, Spark and Delta Lake. See the [project guide](https://github.com/Kchmouli/cricsheet-lakehouse) for setup, data attribution and examples. Install the spark extra for lakehouse transformations.", content-type = "text/markdown"}
 requires-python = ">=3.11"

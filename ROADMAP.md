@@ -1,6 +1,6 @@
 # Product roadmap
 
-Priorities as of 2026-12-21. Future version labels are proposals.
+Priorities as of 2026-12-25. Future version labels are proposals.
 Use [project status](PROJECT_STATUS.md) for the active scope.
 
 ## Verified foundations
@@ -12,11 +12,12 @@ Use [project status](PROJECT_STATUS.md) for the active scope.
 - Released: v0.1.0 pipeline foundation, v0.2.0 IPL analytics and offline
   dashboard, v0.3.0 multi-competition Cricket Explorer.
 
+- v0.4.0: [Contextual analytics and replay](CHANGELOG.md).
+
 ## Next releases in order
 
 | Version | Scope | Completion evidence |
 | --- | --- | --- |
-| 0.4.0 | Package existing work on main. | Changelog, regression results, installed wheel check, passing CI and GitHub release. |
 | 0.5.0 | Advanced cricket insights, starting with required-rate pressure. | Validate original and revised targets, report exclusions and reproduce samples from deliveries. |
 | 0.6.0 | Find noteworthy statistics automatically. | Ranked candidates with sources, coverage, sensitivity checks and duplicate detection. |
 | 0.7.0 | Generate local graphics and captions. | Reproducible, attributed draft posts linked to supporting records. |

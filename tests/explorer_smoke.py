@@ -1,5 +1,6 @@
 """Browser regression for the historical multi-competition catalog."""
 
+import os
 import sys
 from pathlib import Path
 from threading import Thread
@@ -9,7 +10,10 @@ from playwright.sync_api import sync_playwright
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from cricsheet_lakehouse.api import server
 
-with server(Path("data/analytics.sqlite"), 0) as api, sync_playwright() as driver:
+with (
+    server(Path(os.environ.get("CATALOG_DB") or "data/analytics.sqlite"), 0) as api,
+    sync_playwright() as driver,
+):
     worker = Thread(target=api.serve_forever, daemon=True)
     worker.start()
     browser = driver.chromium.launch(channel="msedge", headless=True)
