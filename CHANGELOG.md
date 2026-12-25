@@ -1,3 +1,25 @@
+# 0.5.0 | Chase pressure
+
+## Upgrading from 0.4.0
+
+Stop Explorer and keep the original landing archives and incremental state.
+After upgrading, run `python -m cricsheet_lakehouse.catalog` once to backfill
+schema 5. Wait for it to finish before restarting Explorer. New installations
+need local match data. The package includes no match archives.
+
+## Explore the evidence
+
+- [Chase pressure](API.md#chase-pressure) compares team outcomes with 10,
+  5 or 2 overs left. Filter by required rate and wickets in hand, review
+  exclusions and open the underlying scorecards.
+- [Batter pressure](API.md#batter-pressure) measures scoring and striker
+  dismissals by required rate before each delivery. Filter by minimum balls
+  faced and select a batter to compare all five bands.
+
+Both views cover standard six-ball T20 and one-day chases with a regulation
+winner. Revised targets and ties are excluded. The figures describe past
+results. They do not estimate win probabilities.
+
 # 0.4.0 | Contextual cricket analytics
 
 ## Upgrading from 0.3.0

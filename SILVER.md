@@ -29,9 +29,12 @@ new paths together when rebuilding. The acceptance command follows the
 manifests to locate deliveries, historical Bronze, source ZIP and match
 tables. It refuses mismatched dependencies and fails if any test skips.
 For the full suite, configure the [Gold and dashboard test
-paths](LIVE.md#validation), including LIVE_RUN and DASHBOARD_FILE. Set CATALOG_DB
-to the historical [catalog](API.md) before
-running acceptance. For a Silver-only check, use the individual test
+paths](LIVE.md#validation), including LIVE_RUN and DASHBOARD_FILE. For a
+historical replay, point LIVE_RUN to the replay's `data/gold/live` directory.
+Check that its latest commit contains `layers` and `source` and that both
+the Gold commit and the linked Silver commit are version zero. Point
+DASHBOARD_FILE at the version-zero IPL export and CATALOG_DB at the
+upgraded historical [catalog](API.md) before running acceptance. For a Silver-only check, use the individual test
 commands below.
 
 ```powershell

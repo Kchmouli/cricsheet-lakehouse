@@ -118,9 +118,10 @@ def query(db, path, params):
             round(100.0*sum(b.runs)/nullif(sum(b.balls),0),2) AS strike_rate,
             round(100.0*sum(dismissals)/nullif(sum(b.balls),0),2) AS outs_per_100
             FROM batter_pressure b JOIN matches USING(match_id)
-            JOIN figures f USING(match_id,player_id)"""
+            JOIN innings i USING(match_id)
+            JOIN figures f USING(match_id,player_id,number,team)"""
         )
-        predicates.append("f.number=2")
+        predicates.append("i.number=2")
         group = "player_id,band," + SCOPE + f" HAVING sum(b.balls)>={minimum}"
         order = "band,balls DESC,player_id," + SCOPE
     elif path == "/v1/pressure":

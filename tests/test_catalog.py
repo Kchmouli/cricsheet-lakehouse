@@ -325,6 +325,13 @@ class Catalog(unittest.TestCase):
                 "rows"
             ]
 
+        # Both teams list J Butler with the same registry ID.
+        butler = rows(
+            "batter-pressure", format="T20", match_id="1229824", player_id="efcb778e"
+        )
+        self.assertEqual(sum(r["runs"] for r in butler), 37)
+        self.assertEqual(sum(r["balls"] for r in butler), 27)
+        self.assertTrue(butler and all(r["innings"] == 1 for r in butler))
         kohli = {
             "format": "T20",
             "competition": "Indian Premier League",
