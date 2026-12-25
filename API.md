@@ -322,3 +322,33 @@ excluding retired hurt and non-striker run outs. Both rates are null without
 balls faced. Innings count appearances on strike in each band, including
 wides. One innings can contribute to several bands. Comparing these rates
 does not control for wickets, opposition or stage of the chase.
+
+## Local IPL discovery
+
+From a checkout with a schema 5 catalog, run either command locally.
+
+```sh
+python -m cricsheet_lakehouse.discover
+python -m cricsheet_lakehouse.discover --minimum 200 --limit 5 --json
+```
+
+Use `--db` for a different SQLite snapshot. The command opens a read-only
+transaction and prints candidates for human review. No content is posted.
+
+Compare the same IPL batter at 12+ required runs per over against 8 to
+under 10 using [batter pressure](#batter-pressure). Each band requires
+100 balls by default and ten innings with a ball faced. Recompute the
+strike rate difference after removing each contributing match from both
+bands. Drop comparisons that cross or touch zero at two decimals. Rank by
+the smallest absolute difference across those removals, breaking ties by
+stable candidate ID. Calculate differences before rounding rates.
+
+JSON includes coverage, catalog version, dismissals, match IDs, source
+hashes and band totals. Each player appears once. Duplicate match-band
+records for a player stop the run. The stable ID identifies the comparison
+across reruns. No publication history is maintained yet.
+
+The range measures sensitivity to a single match. It is not a confidence
+interval. Innings stage, wickets remaining and opposition may differ.
+Use these comparisons as leads for investigation, never as evidence that
+pressure caused a player to improve.

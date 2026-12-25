@@ -4,6 +4,13 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-25 | v0.5.0 published and IPL discovery started
+
+Verified both release hashes and tag 320ed3e. Four discovery tests passed.
+Raw deliveries confirmed Dhoni scored 320 off 343 at 8 to under 10 and
+1,206 off 698 at 12+ required. He ranked first at both 100 and 200 balls.
+Next, account for chase stage and check for repeat stories across runs.
+
 ## 2026-12-25 | v0.5.0 release validation
 
 Restricted the batter join to the chasing team after finding a shared ID
@@ -32,9 +39,3 @@ Rebuilt seven Gold references and upgraded a copy of the historical catalog.
 The daily catalog had advanced beyond the expected snapshot. Browser tests
 now honor CATALOG_DB and passed on desktop and mobile. Verified the wheel
 in a clean environment. Next: validate chase targets for v0.5.0.
-
-## 2026-12-21 | Working protocol
-
-Added economy mode, scope limits, weekly budget guidance and project memory.
-Social content now precedes a public dashboard. Feature development remains
-paused. Next when resumed: prepare v0.4.0.
