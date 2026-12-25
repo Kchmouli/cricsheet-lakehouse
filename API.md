@@ -346,7 +346,28 @@ stable candidate ID. Calculate differences before rounding rates.
 JSON includes coverage, catalog version, dismissals, match IDs, source
 hashes and band totals. Each player appears once. Duplicate match-band
 records for a player stop the run. The stable ID identifies the comparison
-across reruns. No publication history is maintained yet.
+across reruns. Review history is separate from publication or approval.
+
+### Avoid repeating stories
+
+Run `python -m cricsheet_lakehouse.discover --fresh --limit 5` to preview
+unreviewed stories. Previewing does not create a history file. To record
+one decision, replace KEY below with the displayed key, including the part
+after @. Keep the same minimum and catalog options.
+
+```sh
+python -m cricsheet_lakehouse.discover --reviewed KEY --fresh --limit 5
+```
+
+The key includes a fingerprint of contributing match IDs and source hashes.
+If those inputs change before review, refresh the preview. Once reviewed,
+the player and comparison stay excluded from fresh results even when new
+matches arrive. Omit `--fresh` to see them again. Filtering happens before
+the limit. The optional archive check applies to the returned shortlist.
+
+The local history defaults to `data/story-reviews.sqlite`. Use
+`--history PATH` for a separate queue. Repeating a decision is harmless.
+No post is approved or sent by this command.
 
 The range measures sensitivity to a single match. It is not a confidence
 interval. Innings stage, wickets remaining and opposition may differ.

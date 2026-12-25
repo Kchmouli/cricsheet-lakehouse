@@ -3,9 +3,16 @@ import sqlite3
 import unittest
 from contextlib import closing
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 from cricsheet_lakehouse.catalog import pressure_rows
-from cricsheet_lakehouse.discover import add_context, compare, discover, matched
+from cricsheet_lakehouse.discover import (
+    add_context,
+    compare,
+    discover,
+    matched,
+    shortlist,
+)
 
 
 def sample():
@@ -17,6 +24,39 @@ def sample():
 
 
 class Discovery(unittest.TestCase):
+    def test_review_history(self):
+        def report(digest="a"):
+            return {
+                "candidates": [
+                    {"id": name, "evidence": [{"match_id": "1", "sha256": digest}]}
+                    for name in ("one", "two")
+                ]
+            }
+
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp) / "reviews.sqlite"
+            preview = report()
+            shortlist(preview, path, 1, fresh=True)
+            key = preview["candidates"][0]["review_key"]
+            self.assertFalse(path.exists())
+            with self.assertRaisesRegex(ValueError, "stale"):
+                shortlist(report("b"), path, 1, reviewed=key)
+            self.assertFalse(path.exists())
+            for _ in range(2):
+                shortlist(report(), path, 1, reviewed=key)
+            with closing(sqlite3.connect(path)) as db:
+                self.assertEqual(
+                    db.execute("select count(*) from story_reviews").fetchone()[0], 1
+                )
+            new = report("b")
+            shortlist(new, path, 1, fresh=True)
+            self.assertEqual(new["reviewed_count"], 1)
+            self.assertEqual(new["candidates"][0]["id"], "two")
+            shortlist(report("b"), path, 1, reviewed=new["candidates"][0]["review_key"])
+            empty = report()
+            shortlist(empty, path, 1, fresh=True)
+            self.assertEqual(empty["candidates"], [])
+
     def test_weighting(self):
         rows = [
             ("a", 8, 12, 5, 10, 10),

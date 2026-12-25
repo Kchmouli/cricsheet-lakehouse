@@ -30,6 +30,33 @@ Keep quality, reliability and documentation part of each milestone. Prefer
 local workflows and free options. Recheck platform terms and cost before
 integration. Public hosting is deferred.
 
+## Analytics catalogue
+
+These 48 topics guide research across releases. Coverage varies by format
+and season. The next editorial priority is to test responses to dot balls
+and boundaries before expanding to model-based stories.
+
+| IDs | Topics | Evidence or dependency |
+| --- | --- | --- |
+| 1-4 | Batting, bowling, fielding and keeping, player matchups | Existing scorecards and player figures |
+| 5-8 | Team matchups, venues, innings phases, partnerships | Existing team and innings data |
+| 9-13 | Acceleration, chase pressure, post-wicket recovery, standings and champions, context adjustment | Existing measures with scope limits in [API.md](API.md) |
+| 14-17 | Strike rotation, dot-ball recovery, boundary dependence, collapses | Identify opportunities, legal deliveries and wicket sequences |
+| 18-21 | Finishing, bowling under pressure, spell effectiveness, partnership dependence | Define roles, pressure bands and spell breaks |
+| 22-26 | Batting order, player dependence, toss advantage, captaincy decisions, knockout performance | Require verified captain and stage data for attribution |
+| 27-30 | Form cycles, milestones, era adjustment, opposition strength | Define time windows, coverage and historical baselines |
+| 31-34 | Expected runs, win probability, player impact, score forecasting | Validate on later seasons and report calibration |
+| 35-37 | Pace versus spin, batter handedness, weather and pitch conditions | Additional player and venue observations |
+| 38-40 | Auction value, fantasy projections, squad optimization | Prices, rules, rosters and player availability |
+| 41-44 | Shot maps, speed and placement, movement and bounce, batting control | Tracking or annotated video |
+| 45-48 | Drops and runs saved, catch difficulty, field positions, physical workload | Fielding opportunities, tracking or consented sensor data |
+
+Use the [Cricsheet schema](https://cricsheet.org/format/json/) to check
+what can be observed. [IPL statistics](https://www.iplt20.com/stats),
+[ICC rankings](https://www.icc-cricket.com/rankings/faqs) and
+[CricViz analysis](https://cricviz.com/broadcast-and-media/) provide
+examples. Build independent measures and document missing inputs.
+
 ## Later possibilities
 
 Predictive models with held-out evaluation, a grounded cricket assistant,

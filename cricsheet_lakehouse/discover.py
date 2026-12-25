@@ -58,7 +58,7 @@ def compare(records, minimum):
 
 
 def discover(db, minimum=100, limit=10):
-    if minimum < 1 or limit < 1:
+    if minimum < 1 or (limit is not None and limit < 1):
         raise ValueError("Minimum balls and limit must be positive")
     if db.execute("PRAGMA user_version").fetchone()[0] < 5:
         raise ValueError("Refresh the catalog to schema 5")
@@ -204,6 +204,49 @@ def add_context(report, archives):
             )
 
 
+def review_key(candidate):
+    sources = sorted({(r["match_id"], r["sha256"]) for r in candidate["evidence"]})
+    digest = hashlib.sha256(json.dumps(sources).encode()).hexdigest()
+    return candidate["id"] + "@" + digest[:16]
+
+
+def shortlist(report, history, limit, *, fresh=False, reviewed=None, archives=None):
+    """Filter before limiting. Only explicit reviews persist, after archive checks."""
+    if limit < 1:
+        raise ValueError("Limit must be positive")
+    seen = set()
+    if history.exists():
+        with closing(
+            sqlite3.connect(history.resolve().as_uri() + "?mode=ro", uri=True)
+        ) as db:
+            seen = {row[0] for row in db.execute("SELECT story FROM story_reviews")}
+    candidates = report["candidates"]
+    keys = {review_key(c): c["id"] for c in candidates}
+    if reviewed:
+        if reviewed not in keys:
+            raise ValueError("Unknown or stale review key. Run discovery again.")
+        seen.add(keys[reviewed])
+    for c in candidates:
+        c["review_key"] = review_key(c)
+        c["reviewed"] = c["id"] in seen
+    report["reviewed_count"] = sum(c["reviewed"] for c in candidates)
+    report["candidates"] = [c for c in candidates if not fresh or not c["reviewed"]][
+        :limit
+    ]
+    if archives:
+        add_context(report, archives)
+    if reviewed:
+        history.parent.mkdir(parents=True, exist_ok=True)
+        with closing(sqlite3.connect(history)) as db, db:
+            db.execute(
+                "CREATE TABLE IF NOT EXISTS story_reviews(story TEXT PRIMARY KEY, review_key TEXT NOT NULL, reviewed_at TEXT DEFAULT CURRENT_TIMESTAMP)"
+            )
+            db.execute(
+                "INSERT OR IGNORE INTO story_reviews(story,review_key) VALUES (?,?)",
+                (keys[reviewed], reviewed),
+            )
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--db", type=Path, default=Path("data/analytics.sqlite"))
@@ -215,6 +258,18 @@ def main():
         action="append",
         help="Match over and wickets using pinned source ZIPs (repeatable)",
     )
+    parser.add_argument(
+        "--history",
+        type=Path,
+        default=Path("data/story-reviews.sqlite"),
+        help="Local editorial review history",
+    )
+    parser.add_argument(
+        "--fresh", action="store_true", help="Exclude previously reviewed story IDs"
+    )
+    parser.add_argument(
+        "--reviewed", metavar="KEY", help="Mark one displayed review key as reviewed"
+    )
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
     try:
@@ -222,16 +277,24 @@ def main():
             sqlite3.connect(args.db.resolve().as_uri() + "?mode=ro", uri=True)
         ) as db:
             db.execute("BEGIN")
-            report = discover(db, args.minimum, args.limit)
-        if args.archive:
-            add_context(report, args.archive)
+            report = discover(db, args.minimum, None)
+        if args.history.resolve() == args.db.resolve():
+            raise ValueError("Use a separate review history")
+        shortlist(
+            report,
+            args.history,
+            args.limit,
+            fresh=args.fresh,
+            reviewed=args.reviewed,
+            archives=args.archive,
+        )
     except (sqlite3.Error, ValueError, OSError, BadZipFile) as exc:
         parser.error(str(exc))
     if args.json:
         print(json.dumps(report, indent=2))
         return
     print(
-        f"IPL | {report['eligible_chases']}/{report['fixtures']} matches included | {report['qualified']} candidates | Cricsheet"
+        f"IPL | {report['eligible_chases']}/{report['fixtures']} matches included | {report['qualified']} candidates | {report['reviewed_count']} reviewed | Cricsheet"
     )
     print(
         "Strike rate at 8 to under 10 vs 12+ required (balls). Difference after removing one match at a time."
@@ -242,6 +305,7 @@ def main():
             f"{c['player']}  {a['strike_rate']} ({a['balls']}) -> {b['strike_rate']} ({b['balls']})  {c['leave_one_out_range']}"
         )
 
+        print(f"  {'Reviewed' if c['reviewed'] else 'New'} {c['review_key']}")
         if args.archive:
             m = c["matched"]
             if not m:
