@@ -261,6 +261,16 @@ def response_report(db, topic, archives, minimum=50):
     needed = dict(db.execute(f"SELECT match_id,sha256 FROM matches WHERE {SCOPE}"))
     if not needed:
         raise ValueError("No IPL matches found")
+    if topic == "finishing":
+        from .finishing import finishing
+
+        eligible = dict(
+            db.execute(f"""SELECT match_id,sha256 FROM matches m WHERE {SCOPE}
+            AND EXISTS (SELECT 1 FROM batter_pressure b WHERE b.match_id=m.match_id)""")
+        )
+        if not eligible:
+            raise ValueError("No standard IPL chases found. Refresh the catalog.")
+        return finishing(minimum, len(needed), eligible, sources(eligible, archives))
     if topic == "collapse":
         from .collapse import collapses
 
@@ -284,13 +294,14 @@ def main():
             "dependency",
             "rotation",
             "collapse",
+            "finishing",
         ),
         default="pressure",
     )
     parser.add_argument(
         "--minimum",
         type=int,
-        help="Minimum observations per group (pressure 100, responses 50, dependency/rotation 500, collapse 10)",
+        help="Minimum observations per group (pressure 100, responses/finishing 50, dependency/rotation 500, collapse 10)",
     )
     parser.add_argument("--limit", type=int, default=10)
     parser.add_argument(
@@ -342,6 +353,11 @@ def main():
         parser.error(str(exc))
     if args.json:
         print(json.dumps(report, indent=2))
+        return
+    if args.topic == "finishing":
+        from .finishing import display_finishing
+
+        display_finishing(report)
         return
     if args.topic == "collapse":
         from .collapse import display_collapses

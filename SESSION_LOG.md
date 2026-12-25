@@ -4,6 +4,12 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-25 | IPL finishing under pressure
+
+Verified Dhoni and Miller from raw deliveries. Sixteen batters qualified at
+50 balls and three at 100. All 26 targeted discovery tests passed. Next,
+examine team dependence on individual players.
+
 ## 2026-12-25 | IPL collapse and recovery
 
 Added a first-innings collapse topic with franchise aliases. Independently
@@ -31,10 +37,3 @@ Added explicit review keys and filtering before the shortlist limit.
 Eight discovery tests passed. Separate processes confirmed that reviewing
 Dhoni surfaced Miller using temporary history. The roadmap now lists 48
 analytics topics. Next, test responses to dots and boundaries.
-
-## 2026-12-25 | IPL over and wicket matching
-
-Added optional archive-based matching and sensitivity checks. Sixteen tests
-passed. Independent raw data confirmed Dhoni's 47.61 point gap across 37
-shared contexts. Eleven of 38 comparisons passed both checks. Next, track
-repeated stories across runs.

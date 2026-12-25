@@ -484,3 +484,24 @@ target and no special result method. This is a descriptive definition.
 The measure captures short-term scoring and wicket preservation. It
 does not adjust for era, opposition, innings stage or wickets remaining.
 The sensitivity range is not a confidence interval.
+
+### Finishing under pressure
+
+Run `python -m cricsheet_lakehouse.discover --topic finishing --archive path/to/source.zip`.
+Use a refreshed schema 5 catalog and repeat the archive option for revisions.
+Review history and JSON match evidence are available as for other topics.
+
+Use [standard chases](#batter-pressure) and only deliveries in overs 19
+and 20 with at least 12 runs per over required immediately before the
+delivery. A chase can enter and leave this group several times. Include
+batter runs and striker dismissals on qualifying deliveries. Wides do not
+count as balls faced. No-balls do. Team wins and match counts cover games
+with at least one qualifying ball faced, even if the player was dismissed.
+Multiple batters can share the same team win.
+
+Require ten such matches and 50 qualifying balls by default. Use
+`--minimum 100` to check a larger sample. Rank by the lowest pooled
+strike rate after excluding each match in turn, breaking ties by more
+balls faced and then stable ID. The range measures sensitivity to one
+match. It does not establish who caused a win or account for differences
+in wickets remaining, target difficulty, opposition or batting partners.

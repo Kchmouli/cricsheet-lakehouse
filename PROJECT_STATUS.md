@@ -35,8 +35,9 @@ yielded eight batter and 163 bowler comparisons at 50 attempts per group.
 [Scoring profiles](API.md#boundary-dependency-and-strike-rotation)
 cover 140 batters for boundary share and 103 for rotation at the default
 thresholds. [Collapse analysis](API.md#first-innings-collapse-and-recovery)
-found 64 recoveries in 224 assessable IPL first innings. Next, examine
-finishing under pressure. Keep dashboards local. Prioritize
+found 64 recoveries in 224 assessable IPL first innings. [Finishing under pressure](API.md#finishing-under-pressure)
+covers 584 qualifying IPL chases and 16 batters at the default thresholds.
+Next, examine team dependence on individual players. Keep dashboards local. Prioritize
 social content over public hosting. No paid services or automatic publishing
 assumed.
 
