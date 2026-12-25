@@ -456,3 +456,31 @@ lowest rate after removing each match in turn, then by full rate and
 stable ID. Exclude undefined rates. Percentages pool observations across
 matches. JSON includes match counts and source hashes. The leave-one-out
 range measures sensitivity to one match. Phase, role and era can differ.
+
+### First-innings collapse and recovery
+
+Run `python -m cricsheet_lakehouse.discover --topic collapse --archive path/to/source.zip`.
+Repeat the archive option for revisions. Use `--json` for coverage, match
+IDs, source hashes, wicket positions and recovery totals. Review history
+works as for other discovery topics.
+
+Use the first innings only to avoid truncation by a successful chase.
+Require 20 scheduled overs, a second regulation innings with a 20-over
+target and no special result method. This is a descriptive definition.
+
+- Take the first cluster of three wickets in any 12 consecutive legal-ball
+  positions. Position is one plus the legal deliveries already completed.
+  Wides and no-balls can carry wickets without consuming a position.
+  Exclude retired hurt and retired not out. Count one cluster per innings.
+- After the triggering delivery, require at least 12 team runs from the
+  next 12 legal balls without another wicket. Include intervening extras.
+  An early all-out fails. Report triggers after 108 legal balls as late
+  and other truncated windows as incomplete. Neither enters the rate.
+- Combine franchise aliases as in team standings. Rank by the lowest
+  recovery percentage after removing each assessed match in turn, then
+  by assessed sample size. Require ten assessed innings per team by
+  default (override with `--minimum`, floor two).
+
+The measure captures short-term scoring and wicket preservation. It
+does not adjust for era, opposition, innings stage or wickets remaining.
+The sensitivity range is not a confidence interval.

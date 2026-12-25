@@ -261,6 +261,10 @@ def response_report(db, topic, archives, minimum=50):
     needed = dict(db.execute(f"SELECT match_id,sha256 FROM matches WHERE {SCOPE}"))
     if not needed:
         raise ValueError("No IPL matches found")
+    if topic == "collapse":
+        from .collapse import collapses
+
+        return collapses(minimum, needed, sources(needed, archives))
     if topic in ("dependency", "rotation"):
         from .scoring import scoring
 
@@ -273,13 +277,20 @@ def main():
     parser.add_argument("--db", type=Path, default=Path("data/analytics.sqlite"))
     parser.add_argument(
         "--topic",
-        choices=("pressure", "dots", "boundaries", "dependency", "rotation"),
+        choices=(
+            "pressure",
+            "dots",
+            "boundaries",
+            "dependency",
+            "rotation",
+            "collapse",
+        ),
         default="pressure",
     )
     parser.add_argument(
         "--minimum",
         type=int,
-        help="Minimum observations per group (pressure 100, responses 50, dependency/rotation 500)",
+        help="Minimum observations per group (pressure 100, responses 50, dependency/rotation 500, collapse 10)",
     )
     parser.add_argument("--limit", type=int, default=10)
     parser.add_argument(
@@ -309,7 +320,9 @@ def main():
             db.execute("BEGIN")
             pressure = args.topic == "pressure"
             scoring = args.topic in ("dependency", "rotation")
-            default = 500 if scoring else 100 if pressure else 50
+            default = {"pressure": 100, "collapse": 10}.get(
+                args.topic, 500 if scoring else 50
+            )
             minimum = args.minimum if args.minimum is not None else default
             if pressure:
                 report = discover(db, minimum, None)
@@ -329,6 +342,11 @@ def main():
         parser.error(str(exc))
     if args.json:
         print(json.dumps(report, indent=2))
+        return
+    if args.topic == "collapse":
+        from .collapse import display_collapses
+
+        display_collapses(report)
         return
     if scoring:
         from .scoring import display_scoring
