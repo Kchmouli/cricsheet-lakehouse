@@ -16,11 +16,12 @@ Use [project status](PROJECT_STATUS.md) for the active scope.
 
 - v0.5.0: [Chase pressure](https://github.com/Kchmouli/cricsheet-lakehouse/releases/tag/v0.5.0).
 
+- v0.6.0: [Local IPL story discovery](https://github.com/Kchmouli/cricsheet-lakehouse/releases/tag/v0.6.0).
+
 ## Next releases in order
 
 | Version | Scope | Completion evidence |
 | --- | --- | --- |
-| 0.6.0 | Find noteworthy statistics automatically. | Ranked candidates with sources, coverage, sensitivity checks and duplicate detection. |
 | 0.7.0 | Generate local graphics and captions. | Reproducible, attributed draft posts linked to supporting records. |
 | 0.8.0 | Schedule and publish approved content. | Approval queue, manual fallback and explicit authorization before external posting. |
 | 0.9.0 | Engagement analysis and multilingual content. | Measure audience response and check numerical consistency across languages. |
