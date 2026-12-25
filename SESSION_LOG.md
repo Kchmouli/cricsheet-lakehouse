@@ -4,6 +4,12 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-25 | Team scoring share
+
+Verified 167 season leaders and their team totals against raw deliveries.
+Rajasthan had joint leaders in 2014. All 29 targeted tests passed. Next,
+rank candidates across topics for editorial review.
+
 ## 2026-12-25 | IPL finishing under pressure
 
 Verified Dhoni and Miller from raw deliveries. Sixteen batters qualified at
@@ -30,10 +36,3 @@ Added dots and boundaries topics with match evidence and review keys.
 Thirteen tests passed. Independently verified Warner and Gowtham from
 source JSON. The default requires 50 attempts and ten matches per group.
 Next, investigate boundary dependence and strike rotation.
-
-## 2026-12-25 | Local story reviews
-
-Added explicit review keys and filtering before the shortlist limit.
-Eight discovery tests passed. Separate processes confirmed that reviewing
-Dhoni surfaced Miller using temporary history. The roadmap now lists 48
-analytics topics. Next, test responses to dots and boundaries.

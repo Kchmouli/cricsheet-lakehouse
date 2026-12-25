@@ -37,7 +37,9 @@ cover 140 batters for boundary share and 103 for rotation at the default
 thresholds. [Collapse analysis](API.md#first-innings-collapse-and-recovery)
 found 64 recoveries in 224 assessable IPL first innings. [Finishing under pressure](API.md#finishing-under-pressure)
 covers 584 qualifying IPL chases and 16 batters at the default thresholds.
-Next, examine team dependence on individual players. Keep dashboards local. Prioritize
+[Team scoring share](API.md#team-scoring-share) covers 166 IPL team
+seasons and 167 leaders including a tie. Next, rank stories across topics
+for editorial review. Keep dashboards local. Prioritize
 social content over public hosting. No paid services or automatic publishing
 assumed.
 

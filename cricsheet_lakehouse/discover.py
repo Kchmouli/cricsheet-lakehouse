@@ -295,13 +295,14 @@ def main():
             "rotation",
             "collapse",
             "finishing",
+            "team-share",
         ),
         default="pressure",
     )
     parser.add_argument(
         "--minimum",
         type=int,
-        help="Minimum observations per group (pressure 100, responses/finishing 50, dependency/rotation 500, collapse 10)",
+        help="Minimum observations per group (pressure 100, responses/finishing 50, dependency/rotation 500, collapse/team-share 10)",
     )
     parser.add_argument("--limit", type=int, default=10)
     parser.add_argument(
@@ -331,12 +332,16 @@ def main():
             db.execute("BEGIN")
             pressure = args.topic == "pressure"
             scoring = args.topic in ("dependency", "rotation")
-            default = {"pressure": 100, "collapse": 10}.get(
+            default = {"pressure": 100, "collapse": 10, "team-share": 10}.get(
                 args.topic, 500 if scoring else 50
             )
             minimum = args.minimum if args.minimum is not None else default
             if pressure:
                 report = discover(db, minimum, None)
+            elif args.topic == "team-share":
+                from .team_share import team_share
+
+                report = team_share(db, minimum, SCOPE)
             else:
                 report = response_report(db, args.topic, args.archive, minimum)
         if args.history.resolve() == args.db.resolve():
@@ -354,6 +359,11 @@ def main():
     if args.json:
         print(json.dumps(report, indent=2))
         return
+    if args.topic == "team-share":
+        from .team_share import display
+
+        display(report)
+        return
     if args.topic == "finishing":
         from .finishing import display_finishing
 
@@ -370,9 +380,9 @@ def main():
         display_scoring(report)
         return
     if not pressure:
-        from .responses import display
+        from .responses import display as display_responses
 
-        display(report)
+        display_responses(report)
         return
     print(
         f"IPL | {report['eligible_chases']}/{report['fixtures']} matches included | {report['qualified']} candidates | {report['reviewed_count']} reviewed | Cricsheet"

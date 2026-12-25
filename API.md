@@ -505,3 +505,22 @@ strike rate after excluding each match in turn, breaking ties by more
 balls faced and then stable ID. The range measures sensitivity to one
 match. It does not establish who caused a win or account for differences
 in wickets remaining, target difficulty, opposition or batting partners.
+
+### Team scoring share
+
+Run `python -m cricsheet_lakehouse.discover --topic team-share --fresh`.
+This topic reads the local catalog directly. Use `--json` to see match
+IDs, source hashes, innings totals and individual contributions.
+
+For each IPL franchise and season, identify the highest run scorer by
+player ID and retain ties. Divide that batter's runs by the team's full
+regulation runs, including extras, penalties, playoffs and innings the
+player missed. Exclude Super Overs, forfeits and empty innings. Combine
+franchise aliases using the team standings mappings. Require ten team
+innings by default (override with `--minimum`, floor two).
+
+Remove one match at a time from both totals, keeping the original batter
+fixed. Rank by lowest remaining share, then full share. Skip undefined
+ratios. This describes scoring concentration. Batting order, appearances
+and team totals affect the share. It cannot establish how the team would
+perform without the player.
