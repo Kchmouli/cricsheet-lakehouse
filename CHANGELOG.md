@@ -1,3 +1,26 @@
+# 0.6.0 | Local IPL story discovery
+
+Find IPL stories across eight topics, from strike rotation to scoring under
+pressure. Review match evidence, sample sizes and sensitivity to individual
+matches. The local shortlist avoids repeated players and featured franchises.
+Only explicit review decisions change local history. Nothing is posted.
+
+## Upgrading from 0.5.0
+
+Keep your schema 5 catalog and original Cricsheet ZIPs. No catalog migration
+is needed. Run the following with the ZIP that covers your IPL matches.
+Repeat `--archive` for additional revisions.
+
+```sh
+python -m cricsheet_lakehouse.editorial --archive path/to/source.zip
+python -m cricsheet_lakehouse.discover --topic team-share --fresh
+```
+
+See the [editorial guide](API.md#editorial-shortlist) and
+[discovery methods](API.md#local-ipl-discovery). Use `--json` to inspect
+evidence. Rankings prioritize review and do not predict audience response.
+Match data and review history are excluded from the downloads.
+
 # 0.5.0 | Chase pressure
 
 ## Upgrading from 0.4.0

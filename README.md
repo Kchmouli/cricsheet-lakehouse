@@ -8,6 +8,15 @@ Independent community project for reproducible cricket analytics.
 The pipeline builds [16 Silver tables](SILVER.md) from a validated
 local snapshot. Landing uses only the Python 3.11+ standard library.
 
+**[IPL story discovery](API.md#editorial-shortlist)** ranks local story
+ideas across eight topics. With a schema 5 catalog and the original
+Cricsheet ZIPs, run the command below. Repeat `--archive` for revised
+matches. Add `--json` to inspect samples and match evidence.
+
+```sh
+python -m cricsheet_lakehouse.editorial --archive path/to/source.zip
+```
+
 **[Cricket Explorer](API.md#open-cricket-explorer)** covers international and domestic matches.
 Build the catalog, then double-click **Open Explorer.cmd** on Windows or
 run `python -m cricsheet_lakehouse.api --open`.
