@@ -38,8 +38,9 @@ thresholds. [Collapse analysis](API.md#first-innings-collapse-and-recovery)
 found 64 recoveries in 224 assessable IPL first innings. [Finishing under pressure](API.md#finishing-under-pressure)
 covers 584 qualifying IPL chases and 16 batters at the default thresholds.
 [Team scoring share](API.md#team-scoring-share) covers 166 IPL team
-seasons and 167 leaders including a tie. Next, rank stories across topics
-for editorial review. Keep dashboards local. Prioritize
+seasons and 167 leaders including a tie. The [editorial shortlist](API.md#editorial-shortlist)
+selects across eight topics from 616 eligible historical candidates before
+review filtering. Next, validate v0.6.0 for release. Keep dashboards local. Prioritize
 social content over public hosting. No paid services or automatic publishing
 assumed.
 

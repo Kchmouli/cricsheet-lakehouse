@@ -65,6 +65,7 @@ def finishing(minimum, fixtures, eligible, documents):
         if stats:
             candidates.append(
                 {
+                    "player_id": pid,
                     "id": "ipl-finish-19-20-rr12-" + pid,
                     "player": records[-1]["player"],
                     **stats,

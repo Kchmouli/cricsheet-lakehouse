@@ -94,6 +94,7 @@ def scoring(topic, minimum, needed, documents):
             records.sort(key=lambda r: r["match_id"])
             candidates.append(
                 {
+                    "player_id": pid,
                     "id": f"ipl-{topic}-{pid}",
                     "player": records[-1]["player"],
                     "evidence": records,

@@ -524,3 +524,42 @@ fixed. Rank by lowest remaining share, then full share. Skip undefined
 ratios. This describes scoring concentration. Batting order, appearances
 and team totals affect the share. It cannot establish how the team would
 perform without the player.
+
+## Editorial shortlist
+
+Run from a checkout with a refreshed catalog and the source ZIPs covering
+the IPL matches. Repeat `--archive` for updates.
+
+```sh
+python -m cricsheet_lakehouse.editorial --archive path/to/source.zip
+python -m cricsheet_lakehouse.editorial --archive path/to/source.zip --limit 12 --json
+```
+
+The default queue previews eight stories. JSON includes topic coverage,
+score components, sample units, sensitivity checks, match evidence and
+review keys. The command reads the catalog and local review history. It
+does not record decisions or publish content.
+
+1. Run the eight discovery topics at their default thresholds. For
+   pressure, require stable matched direction and at least 100 overlap
+   weight. Rank those stories by smallest absolute matched gap across
+   single-match removals. Other topics use their discovery ranking.
+2. Assign 80 points to first place within a topic, decreasing linearly to
+   zero for last place. A sole candidate gets 80. Add 10 points at the
+   sample minimum, rising proportionally to 20 at twice that minimum.
+   For two-group response topics use the smaller group. These weights
+   are editorial choices. They do not measure statistical significance
+   or predict audience engagement.
+3. Exclude reviewed IDs after scoring. Sort by total points, breaking ties
+   by better topic rank then story ID. Take one per topic per pass. Skip
+   repeated player IDs and featured teams across the entire list. A
+   team-share pick occupies both slots. Player-only stories do not reserve
+   franchises. The queue can be shorter than requested.
+
+To record a decision, replace TOPIC and KEY with the displayed values.
+Use the same `--db` and `--history` paths if customized. See
+[review history](#avoid-repeating-stories) for details.
+
+```sh
+python -m cricsheet_lakehouse.discover --topic TOPIC --archive path/to/source.zip --reviewed KEY --fresh --limit 1
+```

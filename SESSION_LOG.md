@@ -4,6 +4,13 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-25 | Editorial shortlist
+
+Ranked eight topics with sample weights, matched pressure checks and
+review history. Historical preview covered all topics without repeated
+players or featured teams. All 33 targeted tests passed. Next, validate
+v0.6.0 for release.
+
 ## 2026-12-25 | Team scoring share
 
 Verified 167 season leaders and their team totals against raw deliveries.
@@ -29,10 +36,3 @@ Added boundary share and observed strike rotation. Eighteen tests passed.
 Independent checks confirmed Narine's 1,484 boundary runs and Markram's
 489 swaps. Both led at 500 and 750 observations. Next, examine collapses
 and recovery.
-
-## 2026-12-25 | Next-delivery boundary rates
-
-Added dots and boundaries topics with match evidence and review keys.
-Thirteen tests passed. Independently verified Warner and Gowtham from
-source JSON. The default requires 50 attempts and ten matches per group.
-Next, investigate boundary dependence and strike rotation.

@@ -83,6 +83,7 @@ def discover(db, minimum=100, limit=10):
         if stats:
             candidates.append(
                 {
+                    "player_id": pid,
                     "id": "ipl-rr12-vs-8-" + pid,
                     "player": records[-1]["player"],
                     **stats,
