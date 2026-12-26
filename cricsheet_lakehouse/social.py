@@ -106,6 +106,8 @@ def scoped_story(c, scope):
         event = (
             "Test / Fourth innings"
             if c["topic"] == "fourth"
+            else "Test / Early wickets"
+            if c["topic"] == "rebuild"
             else scope["competition"] or scope["level"].title()
         )
         label = f"{gender}, {scope['format']}, {scope['balls_per_over']}-ball overs"

@@ -4,6 +4,12 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-26 | Test recovery
+
+Verified 850 starting scores from deliveries and checked runs and legal
+balls against catalog stands. Generated six local drafts. Ruff and 12
+targeted tests passed. Next, define Test bowling endurance.
+
 ## 2026-12-26 | Fourth-innings Test stories
 
 Verified 5,530 batting records and 685 reconstructed targets against raw
@@ -30,9 +36,3 @@ Audited 38 domestic labels with all eight discovery topics. Checked
 WPL and both T20 World Cup drafts. All 39 targeted tests passed. Nine
 labels had no qualifying stories. Next, cover short tournaments without
 weakening sample thresholds.
-
-## 2026-12-25 | Coverage and contextual drafts
-
-Verified all 23,660 catalog hashes and generated stories across 18 groups.
-Checked local coverage controls, WPL, Hundred and India-Australia Test
-drafts. Next, extend IPL-specific measures to other six-ball competitions.

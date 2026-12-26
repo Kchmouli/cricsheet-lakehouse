@@ -8,6 +8,7 @@ from collections import defaultdict
 from contextlib import closing
 from datetime import date
 from pathlib import Path
+from zipfile import BadZipFile
 
 from .coverage import FIELDS
 from .discover import shortlist
@@ -43,11 +44,17 @@ def context(
     highlights=False,
     odi=None,
     fourth_innings=None,
+    test_recovery=False,
+    archives=None,
     result=None,
 ):
     if result and not fourth_innings:
         raise ValueError("Use --result with --fourth-innings")
-    if fourth_innings:
+    if bool(archives) != bool(test_recovery):
+        raise ValueError("Use --test-recovery and --archive together")
+    if test_recovery and fourth_innings:
+        raise ValueError("Choose one Test story mode")
+    if fourth_innings or test_recovery:
         if (
             odi
             or highlights
@@ -85,7 +92,7 @@ def context(
             ).fetchone()
             if event:
                 competition = event[0]
-        highlights = not fourth_innings
+        highlights = not (fourth_innings or test_recovery)
     if highlights and metric:
         raise ValueError("Use --metric for aggregate stories only")
     where = ["1=1"]
@@ -138,6 +145,12 @@ def context(
     ).fetchone()
     if not fixtures[0]:
         raise ValueError("No fixtures for these teams or dates")
+    if test_recovery:
+        needed = dict(
+            db.execute(
+                f"SELECT m.match_id,m.sha256 FROM matches m WHERE {selection}", values
+            )
+        )
     if team:
         selection += " AND f.team=? COLLATE NOCASE"
         values.append(team)
@@ -221,6 +234,12 @@ def context(
         first=fixtures[1],
         last=fixtures[2],
     )
+    if test_recovery:
+        from .rebuild import build
+
+        return build(
+            db, scope, needed, archives, next(iter(people)) if player else None
+        )
     identity = {
         k: str(v).casefold()
         for k, v in scope.items()
@@ -293,6 +312,12 @@ def main():
         parser.add_argument("--" + field.replace("_", "-"))
     for field in ("year", "last-seasons", "balls-per-over"):
         parser.add_argument("--" + field, type=int)
+    parser.add_argument(
+        "--test-recovery",
+        action="store_true",
+        help="Rank the next stand after 3 wickets for 50 or fewer",
+    )
+    parser.add_argument("--archive", dest="archives", action="append", type=Path)
     parser.add_argument("--fourth-innings", choices=("runs", "balls"))
     parser.add_argument("--result", choices=("win", "loss", "draw", "tie"))
     parser.add_argument("--odi", choices=("control", "acceleration", "chase"))
@@ -359,7 +384,7 @@ def main():
                 print(
                     f"{c['player']} | {c['total']} {LABELS[c['topic']]} | best innings {c['best']} vs {c['best_opponent']} | {c['review_key']}"
                 )
-    except (ValueError, OSError, sqlite3.Error, ImportError) as exc:
+    except (ValueError, OSError, sqlite3.Error, BadZipFile, ImportError) as exc:
         parser.error(str(exc))
 
 

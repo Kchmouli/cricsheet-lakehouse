@@ -268,3 +268,27 @@ targets. The version 1 snapshot had 666 men's and 19 women's fourth
 innings. All targets were reconstructed from scores. The catalog is a
 partial historical sample. Balls faced alone cannot establish whether
 a batter saved a match or how long they batted.
+
+## Test recovery
+
+```sh
+python -m cricsheet_lakehouse.context --test-recovery --gender female --archive source.zip --limit 3
+python -m cricsheet_lakehouse.context --test-recovery --match-id 1145001 --player "TM Head" --archive source.zip
+```
+
+Repeat `--archive` to supply all selected match revisions. Every JSON must
+match its catalog hash. Use `--team` for the batting side or `--opponent`
+for the fielding side. Either partner can match the player filter.
+
+We chose 50 runs as the inclusive cutoff at the third dismissal in any
+Test innings. The score includes pre-innings penalties and delivery runs.
+Count the next pair through the first dismissal, retirement, pair change
+or innings end. Include extras and runs on the final delivery. Wides and
+no-balls do not count as legal balls. Retired hurt and retired not out
+do not count as dismissals. A missing next delivery is reported separately
+before player filtering. Rank by runs added then legal balls descending.
+
+The working snapshot contains 818 such stands in 909 men's Tests and
+32 in 25 women's Tests. Of these, 197 and 9 respectively added at least
+50. These are observations in the archive. The small women's sample and
+different periods limit comparisons. No match outcome is implied.

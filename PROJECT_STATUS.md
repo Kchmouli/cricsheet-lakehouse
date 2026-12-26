@@ -1,6 +1,6 @@
 # Project status
 
-**Checkpoint 2026-12-25.** [v0.6.0](https://github.com/Kchmouli/cricsheet-lakehouse/releases/tag/v0.6.0)
+**Checkpoint 2026-12-26.** [v0.6.0](https://github.com/Kchmouli/cricsheet-lakehouse/releases/tag/v0.6.0)
 published at 34fd6b3. Both asset hashes verified. All 122 acceptance
 tests passed without skips. Both browser suites and the isolated wheel
 passed. Existing schema 5 catalogs need no migration.
@@ -25,7 +25,7 @@ now accepts named six-ball T20 and IT20 events. Of 38 domestic labels,
 [scorecard highlights](COVERAGE.md#single-matches-and-short-tournaments).
 [ODI profiles](COVERAGE.md#odi-profiles) cover middle-over economy,
 paired acceleration and high required rates in chases. [Test fourth innings](COVERAGE.md#test-fourth-innings) now
-covers 685 innings. Next, investigate Test partnerships after early
-wickets. Upcoming schedules and live squad data are still missing.
+covers 685 innings. [Test recovery](COVERAGE.md#test-recovery) covers 850
+stands. Next, investigate Test bowling endurance. Upcoming schedules and live squad data are still missing.
 
 [Working agreement](AGENTS.md) | [Roadmap](ROADMAP.md) | [Recent work](SESSION_LOG.md)
