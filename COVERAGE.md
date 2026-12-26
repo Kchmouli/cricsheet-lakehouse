@@ -20,6 +20,26 @@ and renamed competitions. Many international labels are tours. Of the
 1,429 groups, 724 have fewer than five matches. Avoid career or all-time
 claims based on these groupings.
 
+## Content coverage by format
+
+Counts describe catalog fixtures, not matches guaranteed to yield stories.
+All groups support basic measures and scorecard highlights. Advanced
+profiles require compatible rules, evidence and sufficient samples.
+
+| Group | Men | Women | Additional profiles |
+|---|---:|---:|---|
+| Domestic T20, six-ball | 7,134 | 1,280 | [T20 discovery](#advanced-t20-discovery) |
+| Domestic Hundred, five-ball | 201 | 188 | Pending |
+| International T20 | 3,697 | 2,257 | T20 discovery |
+| International IT20 | 240 | 80 | T20 discovery |
+| International ODI | 2,660 | 629 | [Three ODI profiles](#odi-profiles) |
+| International ODM | 476 | 30 | Pending |
+| Domestic ODM | 1,264 | 327 | [One-day profiles](#domestic-one-day-profiles) in seven of nine labels |
+| Tests | 909 | 25 | Fourth innings, recovery, workload and pressure |
+| Domestic MDM | 2,246 | 0 | [Five multi-day profiles](#domestic-multi-day-profiles) |
+| International MDM | 17 | 0 | [Intercontinental profiles](#international-multi-day-profiles) |
+| Total | 18,844 | 4,816 | |
+
 ## Find the available competitions
 
 Use a schema 5 catalog. Choose a new filename for each report. HTML gives
@@ -88,9 +108,9 @@ uv run --no-project --with playwright python -m cricsheet_lakehouse.social --arc
   Trophy were present under those labels. An absent label does not prove
   a match never occurred. Cross-season comparisons need reviewed mappings
   for renamed teams and competitions such as the T20 Blast.
-- The catalog has pressure records in 16,557 matches. Advanced discovery
-  now accepts named six-ball T20 and IT20 competitions. ODIs now have [three dedicated measures](#odi-profiles). Five-ball sets,
-  domestic one-day and multi-day cricket retain the basic measures and highlights.
+- Prioritize international ODM profiles and five-ball Hundred analysis.
+  These 895 matches currently have basic measures and highlights.
+  Missing target data also limits domestic one-day coverage.
 - Source archives contain historical observations. Upcoming fixtures,
   squad availability and news relevance require separate inputs. No
   automatic schedule matching, live scoring or external posting is enabled.
@@ -369,3 +389,22 @@ innings of at least 120 legal balls. A streak can span spells.
 
 The snapshot contains only men's domestic multi-day matches. The 17
 international MDM fixtures are outside this selection.
+
+## International multi-day profiles
+
+```sh
+python -m cricsheet_lakehouse.context --competition "ICC Intercontinental Cup" --international-multi-day fourth-runs
+python -m cricsheet_lakehouse.context --competition "ICC Intercontinental Shield" --international-multi-day pressure --archive source.zip
+```
+
+The same five [multi-day modes](#domestic-multi-day-profiles) apply to
+international MDM only. Select one event. Tests remain separate.
+
+| Men's event | Fixtures | Fourth innings | Recovery stands | Bowling innings |
+|---|---:|---:|---:|---:|
+| ICC Intercontinental Cup | 15 | 11 | 16 | 56 |
+| ICC Intercontinental Shield | 2 | 2 | 0 | 11 |
+
+Coverage spans 2006 to 2017 and is incomplete. Both Shield matches
+reached three wickets above 50 in every innings. An empty recovery
+selection is expected. Avoid tournament-wide record claims.

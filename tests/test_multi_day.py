@@ -27,6 +27,41 @@ class MultiDay(unittest.TestCase):
                 None, competition="County Championship", domestic_multi_day="pressure"
             )
 
+    def test_international_scope(self):
+        for args in (
+            {"level": "club"},
+            {"domestic_multi_day": "pressure"},
+            {"format": "Test"},
+        ):
+            with self.assertRaises(ValueError):
+                context(
+                    None,
+                    competition="ICC Intercontinental Cup",
+                    international_multi_day="fourth-runs",
+                    **args,
+                )
+
+    @unittest.skipUnless(
+        os.getenv("CATALOG_DB") and os.getenv("IPL_RUN"), "needs historical archive"
+    )
+    def test_intercontinental(self):
+        uri = Path(os.environ["CATALOG_DB"]).resolve().as_uri() + "?mode=ro"
+        with closing(sqlite3.connect(uri, uri=True)) as db:
+            cup = "ICC Intercontinental Cup"
+            r = context(db, competition=cup, international_multi_day="fourth-runs")
+            c = r["candidates"][0]
+            self.assertEqual((c["player"], c["value"]), ("BN Cooper", "173*"))
+            self.assertEqual(r["scope"]["fixtures"], 15)
+            self.assertIn(cup, scoped_story(c, r["scope"])[-1])
+            shield = context(
+                db,
+                competition="ICC Intercontinental Shield",
+                international_multi_day="recovery",
+                archives=[Path(os.environ["IPL_RUN"]) / "source.zip"],
+            )
+            self.assertEqual(shield["scope"]["fixtures"], 2)
+            self.assertFalse(shield["candidates"])
+
     @unittest.skipUnless(
         os.getenv("CATALOG_DB") and os.getenv("IPL_RUN"), "needs historical archive"
     )

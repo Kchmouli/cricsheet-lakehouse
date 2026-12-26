@@ -4,6 +4,12 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-26 | International multi-day profiles and coverage
+
+Nine of ten event and profile combinations yielded candidates. Verified
+Cooper's 173* off 317 and the Shield recovery exclusion from deliveries.
+Mapped all 23,660 fixtures. Next, assess international ODM.
+
 ## 2026-12-26 | Domestic multi-day profiles
 
 All 40 combinations produced candidates. Excluded 14 forfeited innings.
@@ -27,9 +33,3 @@ Next, assess domestic one-day coverage.
 Verified 850 starting scores from deliveries and checked runs and legal
 balls against catalog stands. Generated six local drafts. Ruff and 12
 targeted tests passed. Next, define Test bowling endurance.
-
-## 2026-12-26 | Fourth-innings Test stories
-
-Verified 5,530 batting records and 685 reconstructed targets against raw
-deliveries. Twelve targeted tests passed. Rendered six local drafts.
-Next, investigate Test partnerships after early wickets.

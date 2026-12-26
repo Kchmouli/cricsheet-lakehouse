@@ -45,13 +45,18 @@ def context(
     odi=None,
     domestic_one_day=None,
     domestic_multi_day=None,
+    international_multi_day=None,
     fourth_innings=None,
     test_recovery=False,
     test_bowling=None,
     archives=None,
     result=None,
 ):
-    if domestic_multi_day:
+    if domestic_multi_day and international_multi_day:
+        raise ValueError("Choose one multi-day level")
+    multi_day = domestic_multi_day or international_multi_day
+    if multi_day:
+        selected_level = "club" if domestic_multi_day else "international"
         if (
             not competition
             or fourth_innings
@@ -62,20 +67,20 @@ def context(
             or metric
             or highlights
             or format not in (None, "MDM")
-            or level not in (None, "club")
+            or level not in (None, selected_level)
         ):
             raise ValueError(
-                "Select one named domestic multi-day competition without other story modes"
+                "Select one named multi-day competition without other story modes"
             )
-        format, level = "MDM", "club"
-        if domestic_multi_day in ("fourth-runs", "fourth-balls"):
-            fourth_innings = domestic_multi_day.removeprefix("fourth-")
-        elif domestic_multi_day == "recovery":
+        format, level = "MDM", selected_level
+        if multi_day in ("fourth-runs", "fourth-balls"):
+            fourth_innings = multi_day.removeprefix("fourth-")
+        elif multi_day == "recovery":
             test_recovery = True
-        elif domestic_multi_day in ("workload", "pressure"):
-            test_bowling = domestic_multi_day
+        elif multi_day in ("workload", "pressure"):
+            test_bowling = multi_day
         else:
-            raise ValueError("Unknown domestic multi-day profile")
+            raise ValueError("Unknown multi-day profile")
     if result and not fourth_innings:
         raise ValueError("Use --result with a fourth-innings profile")
     needs_deliveries = test_recovery or test_bowling
@@ -85,7 +90,7 @@ def context(
         )
     if sum(map(bool, (test_recovery, test_bowling, fourth_innings))) > 1:
         raise ValueError("Choose one Test story mode")
-    if not domestic_multi_day and (fourth_innings or needs_deliveries):
+    if not multi_day and (fourth_innings or needs_deliveries):
         if (
             odi
             or domestic_one_day
@@ -380,11 +385,12 @@ def main():
         choices=("workload", "pressure"),
         help="Rank Test bowling innings of at least 120 legal balls",
     )
-    parser.add_argument(
-        "--domestic-multi-day",
-        choices=("fourth-runs", "fourth-balls", "recovery", "workload", "pressure"),
-        help="Choose a profile for one domestic multi-day competition",
-    )
+    for category in ("domestic", "international"):
+        parser.add_argument(
+            f"--{category}-multi-day",
+            choices=("fourth-runs", "fourth-balls", "recovery", "workload", "pressure"),
+            help=f"Choose one {category} MDM competition and profile",
+        )
     parser.add_argument("--archive", dest="archives", action="append", type=Path)
     parser.add_argument("--fourth-innings", choices=("runs", "balls"))
     parser.add_argument("--result", choices=("win", "loss", "draw", "tie"))

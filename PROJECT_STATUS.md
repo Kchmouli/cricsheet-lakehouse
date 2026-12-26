@@ -29,6 +29,7 @@ covers 685 innings. [Test recovery](COVERAGE.md#test-recovery) covers 850
 stands. [Test bowling](COVERAGE.md#test-bowling) covers 6,203 qualifying
 bowling innings. [Domestic one-day profiles](COVERAGE.md#domestic-one-day-profiles)
 cover seven of nine competitions. [Domestic multi-day profiles](COVERAGE.md#domestic-multi-day-profiles)
-cover eight men's competition labels. Next, assess non-Test international MDM. Upcoming schedules and live squad data are still missing.
+cover eight men's competition labels. The [format inventory](COVERAGE.md#content-coverage-by-format)
+includes 17 international MDM fixtures. Next, assess 506 international ODM fixtures. Upcoming schedules and live squad data are still missing.
 
 [Working agreement](AGENTS.md) | [Roadmap](ROADMAP.md) | [Recent work](SESSION_LOG.md)
