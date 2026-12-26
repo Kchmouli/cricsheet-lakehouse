@@ -59,3 +59,19 @@ or over-budget drafts do not count. The text check is conservative and
 cannot replace the platform composer. Review source coverage, account
 access and actual fixtures separately. No publication is authorized
 by reaching the seven-day and three-backup targets.
+
+## Player archive cards
+
+Use the local catalog and a matching ZIP. Supply one exact Cricsheet
+player name per distinct match ID in order. Choose a new output directory.
+
+    python -m cricsheet_lakehouse.turning_point 656475 885959 --players "bat:BRM Taylor" "dots:CJ Chibhabha" --archive path/to/source.zip --out data/social/example-moments
+
+Requires Playwright and Edge. Batting compares the first and last 20
+balls faced in ODIs or 10 in T20s, excluding wides and counting only
+runs off the bat. Overlapping windows are rejected. Bowling takes the
+earliest longest sequence of that bowler's deliveries with zero team
+runs, including across spells. Extras break the sequence. Super overs
+are excluded. Evidence positions are one-based over and delivery
+indices including extras. Review the gallery and obtain separate
+platform approvals before posting.

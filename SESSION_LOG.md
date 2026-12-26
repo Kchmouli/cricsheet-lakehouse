@@ -4,6 +4,11 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-26 | Player moments
+
+Rendered three batting comparisons and two bowling sequences separately
+from the launch calendar. All pending review. Recheck fixtures before use.
+
 ## 2026-12-26 | Launch coverage
 
 Prepared seven local draft slots and five backup candidates. Added
@@ -28,9 +33,3 @@ Added the missing advanced replay fixture to Docker. Smoke run
 51901960890 and offline tests passed. Added local per-platform decisions,
 revision checks and Dot boundaries. No social publishing integration.
 Next, display decision status in calendar views.
-
-## 2026-12-26 | Automatic social format selection
-
-Verified a single IPL request generated five posts and slides. A temporary
-review record triggered single-post fallback. Inspected the team-share
-ring. Ruff and 13 tests passed. Next, connect editorial decisions.

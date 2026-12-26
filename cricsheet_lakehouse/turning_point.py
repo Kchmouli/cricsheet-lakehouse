@@ -117,6 +117,11 @@ def main():
     from playwright.sync_api import sync_playwright
 
     p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument(
+        "--players",
+        nargs="+",
+        help="One bat:name or dots:name per match, in order. Place after match IDs.",
+    )
     p.add_argument("matches", nargs="+")
     p.add_argument("--db", type=Path, default=Path("data/analytics.sqlite"))
     p.add_argument("--archive", type=Path, action="append", required=True)
@@ -139,8 +144,20 @@ def main():
             )
         if set(needed) != set(args.matches):
             raise ValueError("Unknown match ID")
+        render = graphic
+        if args.players:
+            from .moments import card, moment
+
+            render = card
+            if len(args.players) != len(args.matches) or len(needed) != len(
+                args.matches
+            ):
+                raise ValueError("Supply one player per distinct match")
+            picks = dict(zip(args.matches, args.players, strict=True))
         drafts = {
-            mid: draft(mid, needed[mid], doc)
+            mid: moment(mid, needed[mid], doc, picks[mid])
+            if args.players
+            else draft(mid, needed[mid], doc)
             for mid, doc in sources(needed, args.archive)
         }
         args.out.mkdir(parents=True)
@@ -152,7 +169,7 @@ def main():
                 data = drafts[mid]
                 folder = args.out / mid
                 folder.mkdir()
-                page.set_content(graphic(data, args.brand))
+                page.set_content(render(data, args.brand))
                 page.evaluate(
                     """() => {for(const el of document.querySelectorAll('.row b,h1')){let n=parseFloat(getComputedStyle(el).fontSize);while((el.scrollWidth>el.clientWidth||el.clientHeight>(el.tagName=='H1'?420:110))&&n>28)el.style.fontSize=(--n)+'px'}if(document.body.scrollHeight>1350||document.body.scrollWidth>1080)throw Error('overflow')}"""
                 )

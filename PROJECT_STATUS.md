@@ -42,6 +42,6 @@ The [editorial calendar](COVERAGE.md#daily-editorial-calendar) ranks local draft
 [Launch checklist](LAUNCH.md) and reserve drafts are ready for review.
 [Visual review](COVERAGE.md#visual-review) shows platform decisions locally.
 [Launch coverage](LAUNCH.md#track-the-seven-day-buffer) tracks seven days and three backups.
-Next, recheck fixtures and improve draft variety. Squad data remains missing.
+Five alternate player cards rendered locally. Next, recheck fixtures and review drafts. Squad data remains missing.
 
 [Working agreement](AGENTS.md) | [Roadmap](ROADMAP.md) | [Recent work](SESSION_LOG.md)
