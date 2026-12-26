@@ -242,3 +242,29 @@ These samples select regulation winners and batters who lasted into the
 measured phases. Results describe scoring and bowling in those situations.
 They do not adjust for opposition, venue or era, establish match impact,
 or represent complete career totals.
+
+## Test fourth innings
+
+Select individual scores or balls faced. Combine these modes with team,
+opponent, player, event, date or match filters. The same performance
+shares a review key across both rankings. Use `--json` for the evidence.
+
+```sh
+python -m cricsheet_lakehouse.context --gender female --fourth-innings runs
+python -m cricsheet_lakehouse.context --gender male --fourth-innings balls --result draw
+uv run --no-project --with playwright python -m cricsheet_lakehouse.context --match-id 474625 --fourth-innings runs --out data/social/test-example
+```
+
+Results are from the batting team's perspective. The default includes
+draws. Use `--result win`, `loss`, `draw` or `tie` to narrow the list.
+Coverage counts are before player and result filters. A team filter
+selects that side batting fourth. Rank only positive values of the
+selected measure. Balls faced include no-balls and exclude wides.
+An asterisk denotes no recorded dismissal. Dates are match start dates.
+
+Calculate the target as one plus the opposition's runs minus the batting
+side's runs through three innings, including follow-ons. Omit uncertain
+targets. The version 1 snapshot had 666 men's and 19 women's fourth
+innings. All targets were reconstructed from scores. The catalog is a
+partial historical sample. Balls faced alone cannot establish whether
+a batter saved a match or how long they batted.

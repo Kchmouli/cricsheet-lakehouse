@@ -4,6 +4,12 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-26 | Fourth-innings Test stories
+
+Verified 5,530 batting records and 685 reconstructed targets against raw
+deliveries. Twelve targeted tests passed. Rendered six local drafts.
+Next, investigate Test partnerships after early wickets.
+
 ## 2026-12-25 | ODI profiles
 
 Validated 524 women's and 2,181 men's standard chases. Recounted leading
@@ -30,10 +36,3 @@ weakening sample thresholds.
 Verified all 23,660 catalog hashes and generated stories across 18 groups.
 Checked local coverage controls, WPL, Hundred and India-Australia Test
 drafts. Next, extend IPL-specific measures to other six-ball competitions.
-
-## 2026-12-25 | v0.6.0 published
-
-Verified tag 34fd6b3 and both GitHub asset hashes. All 122 acceptance tests
-passed without skips. Both browser suites passed. The isolated wheel
-returned eight topics and replaced a reviewed pick using temporary history.
-Next, build attributed local graphics and captions for v0.7.0.

@@ -42,7 +42,21 @@ def context(
     match_id=None,
     highlights=False,
     odi=None,
+    fourth_innings=None,
+    result=None,
 ):
+    if result and not fourth_innings:
+        raise ValueError("Use --result with --fourth-innings")
+    if fourth_innings:
+        if (
+            odi
+            or highlights
+            or metric
+            or format not in (None, "Test")
+            or level not in (None, "international")
+        ):
+            raise ValueError("Select international Tests without other story modes")
+        format, level = "Test", "international"
     if odi:
         if (
             metric
@@ -71,7 +85,7 @@ def context(
             ).fetchone()
             if event:
                 competition = event[0]
-        highlights = True
+        highlights = not fourth_innings
     if highlights and metric:
         raise ValueError("Use --metric for aggregate stories only")
     where = ["1=1"]
@@ -127,6 +141,22 @@ def context(
     if team:
         selection += " AND f.team=? COLLATE NOCASE"
         values.append(team)
+    if fourth_innings:
+        from .fourth import build as fourth_report
+
+        return fourth_report(
+            db,
+            scope,
+            selection,
+            values,
+            fixtures,
+            player,
+            fourth_innings,
+            result,
+            competition,
+            team,
+            opponent,
+        )
     columns = ",".join("f." + k for k in METRICS)
     if highlights:
         columns += ",f.balls,f.conceded,f.legal_balls"
@@ -263,6 +293,8 @@ def main():
         parser.add_argument("--" + field.replace("_", "-"))
     for field in ("year", "last-seasons", "balls-per-over"):
         parser.add_argument("--" + field, type=int)
+    parser.add_argument("--fourth-innings", choices=("runs", "balls"))
+    parser.add_argument("--result", choices=("win", "loss", "draw", "tie"))
     parser.add_argument("--odi", choices=("control", "acceleration", "chase"))
     parser.add_argument("--metric", choices=METRICS)
     parser.add_argument(
