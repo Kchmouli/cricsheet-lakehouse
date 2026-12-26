@@ -661,3 +661,19 @@ The confirmation prompt is a local safeguard. Anyone with terminal or
 database access could impersonate the owner. Keep the decision database
 and social account permissions outside assistant access for enforceable
 separation. See [Dot instructions](DOT_INSTRUCTIONS.md).
+
+## Reserve posts
+
+Use a verified match ID where the chasing team was ahead after 15 overs
+but lost after 20. Both innings must contain 20 six-ball overs without a
+result adjustment or penalty adjustment. The run swing compares the two
+teams' runs in overs 16-20. It does not estimate win probability.
+
+```sh
+python -m cricsheet_lakehouse.turning_point 1348641 --archive source.zip --out data/social/pune-example
+```
+
+Supply multiple IDs for a batch. Use the existing Playwright and Edge
+setup. Each folder contains an image, X and Instagram text, a source hash
+and the scores needed for review. Use the owner review log separately for
+each platform. See [Launch checklist](LAUNCH.md).

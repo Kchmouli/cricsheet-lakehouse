@@ -4,6 +4,12 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-26 | Launch rehearsal
+
+Matched 54 preview requests over 30 days with one empty date. Generated
+a Pune historical draft and seven local reserve drafts. Ruff and 11 tests
+passed. Account registration and owner approvals remain pending.
+
 ## 2026-12-26 | Container repair and owner review
 
 Added the missing advanced replay fixture to Docker. Smoke run
@@ -28,9 +34,3 @@ Ruff and 12 targeted tests passed. Next, connect editorial decisions.
 Planned 13 distinct player stories from the seven-day schedule, with five
 topics and three women's internationals. Ruff and 17 targeted tests passed.
 Next, connect calendar selections to review decisions.
-
-## 2026-12-26 | Local fixture discovery
-
-Read eight SportiCals calendars. All 13 matching requests for 26 December
-through 1 January generated historical candidates. Fourteen tests passed.
-Next, diversify daily selections and avoid repetitive matchups.
