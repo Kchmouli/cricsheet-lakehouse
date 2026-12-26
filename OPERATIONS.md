@@ -52,6 +52,32 @@ scheduled window after dot-sourcing setup-spark.ps1.
 A full run checks all available revisions. Missing IDs are not deletions.
 A schema transition or same-revision conflict requires manual review.
 
+## Editorial freshness
+
+After a refresh and before a time-sensitive claim, run from the project root.
+
+    python -m cricsheet_lakehouse.freshness --probe added-2
+    python -m cricsheet_lakehouse.freshness --fixtures data/expected-completed.json
+
+The optional probe downloads a temporary ZIP and compares revisions and
+hashes with Silver. It never applies changes. Use the normal refresh for
+new or revised matches. Investigate older revisions or digest conflicts.
+If the refresh missed the feed window, reconcile with a wider feed or full run.
+
+Provide a JSON list of completed fixtures in preview request format with
+team and opponent. Compare starting dates and exact source names. Only days
+before today in IST are checked. Review unmatched entries for delays,
+rescheduling or cancellations. International comparisons span events.
+Without this list, only general freshness is tested. A match date alone
+cannot establish complete coverage or a live score.
+
+PASS exits 0. HOLD exits 1 if the refresh started at least 24 hours ago,
+the newest match date falls outside today or yesterday, a probe differs,
+or the supplied fixture list has gaps or no prior dates. Errors exit 2.
+These conservative editorial thresholds can flag quiet days. Hold current
+claims until investigated. Historical analysis can retain an explicit cutoff.
+This command is a manual check independent of approvals and publishing.
+
 ## Windows schedule
 
 After a successful manual run, register once under the intended account.

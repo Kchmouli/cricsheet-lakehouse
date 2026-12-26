@@ -23,7 +23,8 @@
   Only prepare earlier when the owner explicitly identifies an absence.
   Pass --away-date YYYY-MM-DD once per unavailable posting date.
   Intervening dates stay deferred. No standing reserve quota applies.
-- Before generation refresh the local catalog and archives, check the
+- Before generation refresh the local catalog and archives, run the
+  [freshness check](OPERATIONS.md#editorial-freshness), check the
   latest available match date, and confirm official fixtures and squads.
   The historical cutoff excludes the generation day. Label the data
   cutoff and avoid live claims. Recheck changing details before posting.

@@ -1,0 +1,80 @@
+import sqlite3
+import unittest
+from datetime import UTC, date, datetime
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+from cricsheet_lakehouse.freshness import assess, changes, coverage
+
+
+class Freshness(unittest.TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.db = sqlite3.connect(self.root / "analytics.sqlite")
+        self.addCleanup(self.db.close)
+        self.db.executescript("""CREATE TABLE checkpoint(version);
+        INSERT INTO checkpoint VALUES(1);
+        CREATE TABLE matches(date,team1,team2,format,level,gender,competition);
+        INSERT INTO matches VALUES('2026-12-25','A','B','T20','club','female','Cup');""")
+        self.row = {
+            "date": "2026-12-25",
+            "team": "B",
+            "opponent": "A",
+            "gender": "female",
+            "level": "club",
+            "format": "T20",
+            "competition": "Cup",
+        }
+
+    def test_fixture_scope(self):
+        today = date(2026, 12, 26)
+        self.assertEqual(coverage(self.db, today, [self.row])["issues"], [])
+        for field, value in [
+            ("gender", "male"),
+            ("competition", "Other"),
+            ("format", "ODI"),
+            ("team", "C"),
+        ]:
+            row = {**self.row, field: value}
+            self.assertEqual(coverage(self.db, today, [row])["unmatched"], [row])
+        self.assertTrue(
+            coverage(self.db, today, [{**self.row, "date": "2026-12-26"}])["issues"]
+        )
+        self.assertTrue(coverage(self.db, date(2026, 12, 27), [])["issues"])
+
+    def test_changes(self):
+        old = {"revision": 2, "sha256": "a"}
+        known = dict.fromkeys("12345", old)
+        diff = changes(
+            known,
+            {
+                "1": old,
+                "2": {**old, "revision": 3},
+                "3": {**old, "revision": 1},
+                "4": {**old, "sha256": "b"},
+                "6": old,
+            },
+        )
+        self.assertEqual(
+            diff, {"new": ["6"], "revised": ["2"], "conflict": ["4"], "older": ["3"]}
+        )
+
+    @patch("cricsheet_lakehouse.freshness.operations.health")
+    def test_refresh_age_and_ist(self, health):
+        health.return_value = {
+            "version": 1,
+            "started": "2026-12-25T18:00:00+00:00",
+            "feed": "added-2",
+        }
+        at = datetime(2026, 12, 25, 19, tzinfo=UTC)
+        result = assess(self.root, at, [self.row])
+        self.assertEqual(result["today_ist"], "2026-12-26")
+        self.assertEqual(result["status"], "PASS")
+        health.return_value["started"] = "2026-12-24T19:00:00+00:00"
+        self.assertEqual(assess(self.root, at, [])["status"], "HOLD")
+        health.return_value["version"] = 2
+        with self.assertRaisesRegex(ValueError, "version"):
+            assess(self.root, at, [])

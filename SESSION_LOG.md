@@ -4,6 +4,12 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-26 | Editorial freshness
+
+Catalog through Dec 21. Two-day added probe found 23 unchanged matches.
+Hold current claims. Next, establish an independent completed fixture list
+and assess same-day data availability. No new drafts.
+
 ## 2026-12-26 | Daily generation
 
 Replaced the weekly draft quota with same-day or previous-day generation
@@ -26,8 +32,3 @@ each platform before publication.
 Checked three launch matchups and Australia vs India women's T20s.
 90 of 100 catalog matches eligible. Keep coverage visible in review.
 No approval changes. Next, review candidates against upcoming fixtures.
-
-## 2026-12-26 | Player moments
-
-Rendered three batting comparisons and two bowling sequences separately
-from the launch calendar. All pending review. Recheck fixtures before use.
