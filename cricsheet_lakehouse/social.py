@@ -190,6 +190,24 @@ svg{{position:absolute;top:13%;right:-65px}}
 <p>{detail}</p><footer><span>Data from Cricsheet.org</span><span>Open Data Commons Attribution 1.0</span></footer></main>"""
 
 
+def matchup_caption(c, scope):
+    """Short shared text for a scheduled team matchup."""
+    from .context import LABELS
+
+    gender = "Women's" if scope["gender"] == "female" else "Men's"
+    event = scope["competition"] or "International"
+    unit = {"runs": "runs", "wickets": "wickets"}.get(c["topic"], LABELS[c["topic"]])
+    line = (
+        f"{gender} {scope['format']} | {event} | {scope['team']} vs {scope['opponent']}"
+    )
+    period = f"{scope['first']} to {scope['last']}"
+    text = f"{line}\n{period}\n\n{c['player']} recorded {c['total']:,} {unit} for {scope['team']}. Best in one innings: {c['best']}."
+    return (
+        text
+        + "\n\nCricsheet https://cricsheet.org/ | ODC-By https://opendatacommons.org/licenses/by/1-0/"
+    )
+
+
 def render(report, period, out, channel):
     from playwright.sync_api import sync_playwright
 
@@ -223,6 +241,14 @@ def render(report, period, out, channel):
             caption = (
                 parts[-1] + f"\n\n{label} snapshot {dates}.\n{CREDIT}\n\n#CricketStats"
             )
+            if (
+                scope
+                and scope.get("schedule")
+                and scope.get("opponent")
+                and "total" in c
+                and not scope["schedule"].get("profile")
+            ):
+                caption = matchup_caption(c, scope)
             (out / f"{stem}.txt").write_text(caption, encoding="utf-8")
             evidence = {
                 "period": period,

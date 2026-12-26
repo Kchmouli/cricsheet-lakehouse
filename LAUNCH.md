@@ -36,3 +36,26 @@ a fixed historical cutoff. Fixtures can change. These are candidate
 counts, not verified or approved publication plans. The generated
 reserve pack includes seven backup examples of one type. Rotate them
 with other subjects rather than running that template every day.
+
+## Track the seven-day buffer
+
+Create a local `data/social/launch-plan.json` with a start date, a map
+of dates to draft folders, and an ordered reserve list. Paths are relative
+to the review root. This abbreviated example leaves six dates unassigned.
+
+```json
+{
+  "start": "2027-01-03",
+  "days": {"2027-01-03": "launch-week/2027-01-03-1"},
+  "reserves": ["launch-kit/1415755", "launch-kit/1442673", "launch-kit/1473490"]
+}
+```
+
+Run Open Review.cmd after changes. Click any listed draft to inspect
+its captions and images. The launch table always covers the entire plan.
+Only current per-platform approvals count. Repeated story IDs or reserve
+match IDs count once in plan order. Missing, date-mismatched, published
+or over-budget drafts do not count. The text check is conservative and
+cannot replace the platform composer. Review source coverage, account
+access and actual fixtures separately. No publication is authorized
+by reaching the seven-day and three-backup targets.

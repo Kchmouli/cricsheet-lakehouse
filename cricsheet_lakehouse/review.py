@@ -3,8 +3,9 @@
 import argparse
 import json
 import sqlite3
+from collections import Counter
 from contextlib import closing, nullcontext
-from datetime import datetime
+from datetime import date, datetime, timedelta
 from html import escape
 from pathlib import Path
 from urllib.parse import quote
@@ -21,6 +22,7 @@ LABELS = {
     "revoke": "Revoked",
     "published": "Published",
     "missing": "Incomplete export",
+    "over": "Over text budget",
 }
 MARKER = "<!doctype html><!-- lakehouse review -->"
 
@@ -39,12 +41,17 @@ def folders(root):
     return sorted(found.items(), key=lambda pair: (not pair[1], pair[1], str(pair[0])))
 
 
-def tile(root, folder, day, db):
+def tile(root, folder, day, db, inventory):
     label = folder.relative_to(root).as_posix()
     url = quote(label)
     group = escape(label.partition("/")[0])
     try:
         version, names = snapshot(folder, "x")
+        data = json.loads(
+            next(p for p in folder.iterdir() if p.suffix.lower() == ".json").read_text(
+                encoding="utf-8"
+            )
+        )
         images = sorted(folder.glob("*.png"))
         captions = {
             p: "\n\n".join((folder / n).read_text(encoding="utf-8") for n in files)
@@ -64,8 +71,32 @@ def tile(root, folder, day, db):
         states = dict.fromkeys(("x", "instagram"), "missing")
         images = []
         captions = {}
+    if version:
+        if "match_id" in data:
+            keys = {"match:" + data["match_id"]}
+        elif "story" in data:
+            keys = {data["story"]["id"]}
+        else:
+            keys = {e["story"]["id"] for e in data.get("evidence", [])}
+        eligible = states.copy()
+        for platform, caption in captions.items():
+            limit = 280 if platform == "x" else 2200
+            texts = (
+                [(folder / n).read_text(encoding="utf-8") for n in names]
+                if platform == "x"
+                else [caption]
+            )
+            if any(
+                sum(2 if platform == "x" and ord(ch) > 127 else 1 for ch in t) > limit
+                for t in texts
+            ):
+                eligible[platform] = "over"
+        assigned = data.get("coverage", {}).get("schedule", {}).get("date", day)
+        if "evidence" in data and not day:
+            assigned = data.get("date", "")
+        inventory[label] = (keys, eligible, assigned)
     parts = [
-        f'<article data-group="{group}" data-x="{states["x"]}" data-instagram="{states["instagram"]}"><small>{escape(day or "Standalone")} &middot; {escape(label)}</small>'
+        f'<article data-folder="{escape(label)}" data-group="{group}" data-x="{states["x"]}" data-instagram="{states["instagram"]}"><small>{escape(day or "Standalone")} &middot; {escape(label)}</small>'
     ]
     if images:
         parts.append('<div class="images">')
@@ -91,6 +122,56 @@ def tile(root, folder, day, db):
     return "".join(parts)
 
 
+def readiness(plan, inventory):
+    start = date.fromisoformat(plan["start"])
+    used = set()
+    counts = Counter()
+    lines = []
+    for i in range(7 + len(plan["reserves"])):
+        reserve = i >= 7
+        day = (start + timedelta(days=i)).isoformat()
+        label = plan["reserves"][i - 7] if reserve else plan["days"].get(day, "")
+        keys, states, scheduled = inventory.get(label, (set(), {}, None))
+        problem = None
+        if not keys:
+            problem = "Missing"
+        elif scheduled and (reserve or day != scheduled):
+            problem = "Wrong date"
+        elif keys & used:
+            problem = "Duplicate"
+        else:
+            used.update(keys)
+        cells = []
+        for platform in ("x", "instagram"):
+            state = states.get(platform, "missing")
+            if not problem and state == "approve":
+                counts[(platform, reserve)] += 1
+            cells.append(
+                f'<td class="{state if not problem else "missing"}">{problem or LABELS[state]}</td>'
+            )
+        name = "Backup" if reserve else day
+        link = (
+            f'<button data-target="{escape(label)}">{escape(label)}</button>'
+            if label in inventory
+            else escape(label or "Unassigned")
+        )
+        lines.append(f"<tr><th>{name}</th><td>{link}</td>{''.join(cells)}</tr>")
+    summary = []
+    for platform, title in (("x", "X"), ("instagram", "Instagram")):
+        n = counts[platform, False]
+        backups = counts[platform, True]
+        summary.append(
+            f"{title} &middot; {n}/7 days approved &middot; {backups}/3 backups approved"
+        )
+    return (
+        '<section class="launch"><h2>Launch coverage</h2>'
+        + "<br>".join(summary)
+        + "<details open><summary>Full plan &middot; independent of draft filters</summary><table><tr><th>Date</th><th>Draft</th><th>X</th><th>Instagram</th></tr>"
+        + "".join(lines)
+        + "</table></details></section>"
+    )
+
+
 def build(root, ledger=Path("data/owner-decisions.sqlite")):
     out = root / "review.html"
     if out.is_symlink() or (
@@ -104,14 +185,25 @@ def build(root, ledger=Path("data/owner-decisions.sqlite")):
     ):
         if db:
             db.execute("BEGIN")
-        cards = [tile(root, folder, day, db) for folder, day in folders(root)]
-    options = "".join(f'<option value="{k}">{v}</option>' for k, v in LABELS.items())
+        inventory = {}
+        cards = [
+            tile(root, folder, day, db, inventory) for folder, day in folders(root)
+        ]
+    options = "".join(
+        f'<option value="{k}">{v}</option>' for k, v in LABELS.items() if k != "over"
+    )
     stamp = datetime.now().astimezone().strftime("%d %b %Y, %H:%M %z")
+    plan = root / "launch-plan.json"
+    panel = (
+        readiness(json.loads(plan.read_text(encoding="utf-8")), inventory)
+        if plan.exists()
+        else ""
+    )
     page = (
         MARKER
         + """<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Editorial review</title><style>
-body{margin:0;background:#f1f4ed;color:#123c3d;font:16px/1.5 system-ui}header{background:#092e34;color:white;padding:26px 5%}h1{margin:0;font-size:32px}
+.launch{margin:20px 5%;padding:16px;background:white;border-radius:12px;overflow:auto}table{width:100%;text-align:left}td,th{padding:6px;font-size:14px}body{margin:0;background:#f1f4ed;color:#123c3d;font:16px/1.5 system-ui}header{background:#092e34;color:white;padding:26px 5%}h1{margin:0;font-size:32px}
 nav{display:flex;flex-wrap:wrap;gap:16px;align-items:center;margin:22px 5%}select{max-width:70vw}select,button{padding:10px;border:1px solid #829c95;border-radius:8px;background:white;color:inherit;font:inherit}
 main{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:20px;padding:0 5% 40px}
 article{padding:18px;background:white;min-width:0;border-radius:14px;overflow-wrap:anywhere}small,footer{color:#436563}
@@ -121,7 +213,9 @@ span{float:right;background:#fff0cb;padding:3px 9px;border-radius:6px;font-size:
 p{white-space:pre-wrap}a{color:#046561}footer{font-size:14px;margin-top:12px}
 </style><header><h1>Editorial review</h1>Read-only snapshot &middot; """
         + stamp
-        + """<br>Rebuild after edits or decisions. Nothing is sent from this page.</header>
+        + """<br>Rebuild after edits or decisions. Nothing is sent from this page.</header>"""
+        + panel
+        + """
 <nav><label>Collection <select id="collection"><option value="">All</option></select></label><label>Platform <select id="platform"><option value="">Both</option><option value="x">X</option><option value="instagram">Instagram</option></select></label>
 <label>Status <select id="state"><option value="">All</option>"""
         + options
@@ -145,6 +239,12 @@ function filter(){
 }
 collection.onchange=platform.onchange=state.onchange=filter;
 document.querySelector('#reset').onclick=()=>{collection.value=platform.value=state.value='';filter()};
+for(const jump of document.querySelectorAll('[data-target]'))jump.onclick=()=>{
+ document.querySelector('#reset').click();
+ const card=Array.from(document.querySelectorAll('article')).find(el=>el.dataset.folder===jump.dataset.target);
+ card.querySelectorAll('details').forEach(el=>el.open=true);
+ card.scrollIntoView({block:'start'});
+};
 filter()</script></html>"""
     )
     out.write_text(page, encoding="utf-8")

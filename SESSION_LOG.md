@@ -4,6 +4,12 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-26 | Launch coverage
+
+Prepared seven local draft slots and five backup candidates. Added
+independent platform readiness checks, duplicate detection and shorter
+matchup captions. All launch drafts still need owner review.
+
 ## 2026-12-26 | Visual review
 
 Added read-only platform status, collection filters and caption previews.
@@ -28,9 +34,3 @@ Next, display decision status in calendar views.
 Verified a single IPL request generated five posts and slides. A temporary
 review record triggered single-post fallback. Inspected the team-share
 ring. Ruff and 13 tests passed. Next, connect editorial decisions.
-
-## 2026-12-26 | X and Instagram player stories
-
-Rendered the five-part historical Kohli example with a season chart
-and share graphics. Verified single-post output and inspected the carousel.
-Ruff and 12 targeted tests passed. Next, connect editorial decisions.

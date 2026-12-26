@@ -5,7 +5,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 from cricsheet_lakehouse.approval import ledger, snapshot
-from cricsheet_lakehouse.review import build
+from cricsheet_lakehouse.review import build, readiness
 
 
 class Review(unittest.TestCase):
@@ -54,3 +54,24 @@ class Review(unittest.TestCase):
         (self.root / "review.html").write_text("user page")
         with self.assertRaises(ValueError):
             self.page()
+
+    def test_readiness(self):
+        approved = {"x": "approve", "instagram": "changed"}
+        rows = {
+            "day": ({"s"}, approved, "2027-01-03"),
+            "copy": ({"s"}, approved, ""),
+            "backup": ({"b"}, approved, ""),
+            "wrong": ({"w"}, approved, "2027-01-07"),
+        }
+        plan = {
+            "start": "2027-01-03",
+            "days": {"2027-01-03": "day", "2027-01-04": "wrong"},
+            "reserves": ["copy", "backup", "backup"],
+        }
+        html = readiness(plan, rows)
+        self.assertIn("1/7 days approved", html)
+        self.assertIn("1/3 backups approved", html)
+        self.assertIn("0/7 days approved", html)
+        self.assertIn("Wrong date", html)
+        self.assertIn("Duplicate", html)
+        self.assertIn("Edited since decision", html)

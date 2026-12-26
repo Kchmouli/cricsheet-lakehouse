@@ -41,6 +41,7 @@ The [editorial calendar](COVERAGE.md#daily-editorial-calendar) ranks local draft
 [Owner review log](COVERAGE.md#owner-review-log) tracks X and Instagram separately.
 [Launch checklist](LAUNCH.md) and reserve drafts are ready for review.
 [Visual review](COVERAGE.md#visual-review) shows platform decisions locally.
-Next, check launch coverage against approved drafts. Squad data remains missing.
+[Launch coverage](LAUNCH.md#track-the-seven-day-buffer) tracks seven days and three backups.
+Next, recheck fixtures and improve draft variety. Squad data remains missing.
 
 [Working agreement](AGENTS.md) | [Roadmap](ROADMAP.md) | [Recent work](SESSION_LOG.md)
