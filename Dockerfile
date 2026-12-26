@@ -15,6 +15,7 @@ COPY pyproject.toml LICENSE ./
 COPY cricsheet_lakehouse/ ./cricsheet_lakehouse/
 RUN pip install --no-cache-dir '.[spark]' && pip check
 WORKDIR /work
+COPY examples/advanced-replay.json ./examples/
 COPY tests/ ./tests/
 USER lakehouse
 ENTRYPOINT ["/usr/bin/tini","--"]

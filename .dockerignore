@@ -5,6 +5,8 @@
 !cricsheet_lakehouse/
 !cricsheet_lakehouse/*.py
 !cricsheet_lakehouse/*.html
+!examples/
+!examples/advanced-replay.json
 !tests/
 !tests/*.py
 !tests/*.csv
