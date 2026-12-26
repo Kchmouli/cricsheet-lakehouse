@@ -5,6 +5,16 @@ from html import escape
 from .social import CREDIT
 
 
+def longest_dots(totals):
+    start = left = best = 0
+    for i, runs in enumerate(totals):
+        if runs:
+            left = i + 1
+        elif i - left + 1 > best:
+            start, best = left, i - left + 1
+    return start, best
+
+
 def moment(mid, digest, doc, pick):
     mode, _, name = pick.partition(":")
     info = doc["info"]
@@ -56,12 +66,7 @@ def moment(mid, digest, doc, pick):
         detail = f"{total} runs off {len(balls)} balls"
         note = "Runs off the bat per ball faced. Wides excluded."
     else:
-        start = left = best = 0
-        for i, (_, _, d) in enumerate(balls):
-            if d["runs"]["total"]:
-                left = i + 1
-            elif i - left + 1 > best:
-                start, best = left, i - left + 1
+        start, best = longest_dots(d["runs"]["total"] for _, _, d in balls)
         if not best:
             raise ValueError("No scoreless deliveries")
         for offset in range(0, best, 10):

@@ -75,3 +75,24 @@ runs, including across spells. Extras break the sequence. Super overs
 are excluded. Evidence positions are one-based over and delivery
 indices including extras. Review the gallery and obtain separate
 platform approvals before posting.
+
+## Rank matchup performances
+
+    python -m cricsheet_lakehouse.scout India Zimbabwe --format ODI --gender male --archive path/to/source.zip
+
+Repeat --archive as needed. Use --player "BRM Taylor" to filter by exact
+source name after calculating the full comparison pool. Use --limit
+to change the default five results. Pass a result's match_id and pick
+to the player archive card command above.
+
+The read-only report counts catalog matches and the subset with batter
+pressure records. It checks archive hashes and skips super overs.
+For each batting innings with two complete windows, value is last-window
+runs minus first-window runs. Each bowler contributes their longest
+scoreless sequence per innings, including zero. Within each metric,
+equal_or_higher divided by eligible_innings measures how often a result
+at least that large occurred. Only positive values at or below a 10%
+frequency qualify. Rarest first, then match ID, mode and name, with
+one result per match. Small pools may return nothing. This is an
+editorial filter within the available sample, not an all-time record
+or a prediction. Check coverage and repeat topics before drafting.

@@ -4,6 +4,12 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-26 | Matchup scouting
+
+Checked three launch matchups and Australia vs India women's T20s.
+90 of 100 catalog matches eligible. Keep coverage visible in review.
+No approval changes. Next, review candidates against upcoming fixtures.
+
 ## 2026-12-26 | Player moments
 
 Rendered three batting comparisons and two bowling sequences separately
@@ -26,10 +32,3 @@ and the launch kit. Next, assess approved coverage for launch.
 Matched 54 preview requests over 30 days with one empty date. Generated
 a Pune historical draft and seven local reserve drafts. Ruff and 11 tests
 passed. Account registration and owner approvals remain pending.
-
-## 2026-12-26 | Container repair and owner review
-
-Added the missing advanced replay fixture to Docker. Smoke run
-51901960890 and offline tests passed. Added local per-platform decisions,
-revision checks and Dot boundaries. No social publishing integration.
-Next, display decision status in calendar views.
