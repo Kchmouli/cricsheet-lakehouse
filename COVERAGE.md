@@ -632,3 +632,32 @@ identities remain errors. No eligible story means no export.
 The review page explains the choice. The selection object in story.json
 records sample counts and unavailable requests. The team-share ring shows
 the player's contribution in green against the rest of the team's runs.
+
+## Owner review log
+
+Use the local terminal yourself. Select one rendered calendar slot or an
+entire series folder. Inspect the actual text and images before confirming.
+The following commands only inspect status and history.
+
+```sh
+python -m cricsheet_lakehouse.approval data/social/kohli-smart x
+python -m cricsheet_lakehouse.approval data/social/kohli-smart instagram history
+```
+
+Append one action after the platform to record a decision interactively.
+Options are `approve`, `changes`, `reject`, `defer` and `revoke`. Add
+`--note "reason"` for context. After manually publishing an approved
+version, use `published --note "post URL or ID"` to log its reference.
+This records a receipt only. No command sends or schedules a post.
+
+Decisions are keyed by the local directory and platform. A digest covers
+the ordered filenames and bytes of all exported PNG, TXT and JSON files.
+Changing even one of these files makes the current export differ from
+the reviewed version on both platforms. Use new folders for revisions.
+The log is stored in data/owner-decisions.sqlite and is separate from
+shortlist review history. The calendar does not yet filter on this log.
+
+The confirmation prompt is a local safeguard. Anyone with terminal or
+database access could impersonate the owner. Keep the decision database
+and social account permissions outside assistant access for enforceable
+separation. See [Dot instructions](DOT_INSTRUCTIONS.md).

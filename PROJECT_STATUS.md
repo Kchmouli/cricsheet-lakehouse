@@ -38,6 +38,7 @@ format gaps. The [preview queue](COVERAGE.md#fixture-preview-queue) reads local 
 The [editorial calendar](COVERAGE.md#daily-editorial-calendar) ranks local drafts.
 [X threads and Instagram carousels](COVERAGE.md#x-and-instagram-drafts) support
 [automatic format selection](COVERAGE.md#automatic-format-selection).
-Next, connect calendar selections to review decisions. Squad data remains missing.
+[Owner review log](COVERAGE.md#owner-review-log) tracks X and Instagram separately.
+Next, show decisions in the local calendar. Squad data remains missing.
 
 [Working agreement](AGENTS.md) | [Roadmap](ROADMAP.md) | [Recent work](SESSION_LOG.md)

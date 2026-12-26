@@ -52,3 +52,10 @@ At 30 points prioritize essential work. At 45 finish checks and checkpoint.
 At 50 pause development until reset unless the user revises the budget.
 These are working rules, not a platform quota or background monitor.
 Never trade correctness for savings. Keep account logs private.
+
+## Social media approval
+
+Read [DOT_INSTRUCTIONS.md](DOT_INSTRUCTIONS.md) before working on social
+drafts. Only the owner may record decisions. Never act as the owner,
+automate the confirmation prompt, edit the decision ledger, publish or
+schedule posts. This applies to Dot, Codex and delegated tasks.
