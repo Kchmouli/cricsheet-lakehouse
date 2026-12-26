@@ -43,6 +43,7 @@ def context(
     match_id=None,
     highlights=False,
     odi=None,
+    domestic_one_day=None,
     fourth_innings=None,
     test_recovery=False,
     test_bowling=None,
@@ -59,6 +60,7 @@ def context(
     if fourth_innings or raw_test:
         if (
             odi
+            or domestic_one_day
             or highlights
             or metric
             or format not in (None, "Test")
@@ -66,6 +68,21 @@ def context(
         ):
             raise ValueError("Select international Tests without other story modes")
         format, level = "Test", "international"
+    if domestic_one_day:
+        if (
+            odi
+            or not competition
+            or metric
+            or highlights
+            or match_id is not None
+            or format not in (None, "ODM")
+            or level not in (None, "club")
+            or balls_per_over not in (None, 6)
+        ):
+            raise ValueError(
+                "Select one named six-ball domestic one-day competition without other story modes"
+            )
+        format, level, balls_per_over = "ODM", "club", 6
     if odi:
         if (
             metric
@@ -259,10 +276,10 @@ def context(
         if k not in {"fixtures", "first", "last", "ambiguous_player_ids"}
     }
     tag = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()[:16]
-    if odi:
+    if odi or domestic_one_day:
         from .odi import build
 
-        return build(db, scope, selection, values, people, odi, tag)
+        return build(db, scope, selection, values, people, odi or domestic_one_day, tag)
     if highlights:
         from .highlights import build
 
@@ -338,6 +355,9 @@ def main():
     parser.add_argument("--archive", dest="archives", action="append", type=Path)
     parser.add_argument("--fourth-innings", choices=("runs", "balls"))
     parser.add_argument("--result", choices=("win", "loss", "draw", "tie"))
+    parser.add_argument(
+        "--domestic-one-day", choices=("control", "acceleration", "chase")
+    )
     parser.add_argument("--odi", choices=("control", "acceleration", "chase"))
     parser.add_argument("--metric", choices=METRICS)
     parser.add_argument(
@@ -389,7 +409,7 @@ def main():
             if not report["candidates"]:
                 print("No eligible stories for this selection")
             for c in report["candidates"]:
-                if c["topic"].startswith("odi-"):
+                if c["topic"].startswith(("odi-", "odm-")):
                     print(
                         f"{c['player']} | {c['value']} {c['measure']} | {c['detail']} | {c['matches']} matches | leave-one-out {c['leave_one_out']} | {c['review_key']}"
                     )

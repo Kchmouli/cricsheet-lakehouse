@@ -4,6 +4,12 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-26 | Domestic one-day profiles
+
+Checked 27 competition and metric combinations. Verified S Glenn's 3.30
+economy from deliveries. Two competitions lack target overs. Ruff and 11
+targeted tests passed. Next, assess domestic multi-day cricket.
+
 ## 2026-12-26 | Test bowling workload and pressure
 
 Matched 6,069 men's and 134 women's bowling innings to catalog workloads.
@@ -28,10 +34,3 @@ Validated 524 women's and 2,181 men's standard chases. Recounted leading
 profiles from raw deliveries for all three modes and both genders. Nine
 targeted tests passed. Generated nine local drafts. Next, examine Test
 fourth innings.
-
-## 2026-12-25 | Short tournaments and match highlights
-
-Checked all nine previously sparse domestic labels. Raw data confirmed
-Bates' 32 and 2/16 and the 47-run Wyatt-Raj stand. Rendered match and
-tournament drafts. Five targeted tests passed. Next, evaluate ODI and
-Test-specific insights.

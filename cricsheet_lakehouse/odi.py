@@ -1,4 +1,4 @@
-"""ODI scoring and bowling profiles from catalog phase and chase records."""
+"""One-day scoring and bowling profiles from catalog phase and chase records."""
 
 from collections import Counter, defaultdict
 
@@ -59,7 +59,7 @@ def build(db, scope, selection, values, people, mode, tag):
         LEFT JOIN phases p ON p.match_id=i.match_id AND p.number=i.number AND p.player_id=f.player_id AND p.phase=2
         LEFT JOIN phases l ON l.match_id=i.match_id AND l.number=i.number AND l.player_id=f.player_id AND l.phase=3
         LEFT JOIN (SELECT match_id,player_id,sum(runs) runs,sum(balls) balls,sum(dismissals) outs
-                   FROM batter_pressure WHERE band>=8 GROUP BY match_id,player_id) b
+                   FROM batter_pressure WHERE ? AND band>=8 GROUP BY match_id,player_id) b
           ON b.match_id=m.match_id AND b.player_id=f.player_id AND i.number=2
         WHERE {selection} AND EXISTS (SELECT 1 FROM batter_pressure bp WHERE bp.match_id=m.match_id)
         ORDER BY m.date,m.match_id,i.number"""
@@ -83,7 +83,7 @@ def build(db, scope, selection, values, people, mode, tag):
         runs,
         balls,
         outs,
-    ) in db.execute(sql, values):
+    ) in db.execute(sql, [mode == "chase", *values]):
         games.add(mid)
         if pid not in people:
             continue
@@ -113,17 +113,22 @@ def build(db, scope, selection, values, people, mode, tag):
             }
         )
     scope["eligible_matches"] = len(games)
-    scope["sample_note"] = "Standard 50-over ODIs only."
+    topic = scope["format"].lower() + "-" + mode
+    scope["sample_note"] = (
+        "Standard 50-over ODIs only."
+        if scope["format"] == "ODI"
+        else "Domestic 50-over matches with validated chases only."
+    )
     candidates = []
     for pid, records in grouped.items():
         summary = summarize(mode, records)
         if summary:
             candidates.append(
                 {
-                    "topic": "odi-" + mode,
+                    "topic": topic,
                     "player_id": pid,
                     "player": records[-1]["player"],
-                    "id": f"odi-{mode}-{tag}-{pid}",
+                    "id": f"{topic}-{tag}-{pid}",
                     "evidence": records,
                     **summary,
                 }
@@ -138,7 +143,7 @@ def build(db, scope, selection, values, people, mode, tag):
     return {
         "catalog_version": db.execute("SELECT version FROM checkpoint").fetchone()[0],
         "scope": scope,
-        "topics": {"odi-" + mode: scope},
+        "topics": {topic: scope},
         "candidates": candidates,
         "source": "Cricsheet https://cricsheet.org/",
     }

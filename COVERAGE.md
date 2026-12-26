@@ -309,3 +309,32 @@ Wides, no-balls and any runs including byes break the streak. Scoreless
 wickets count. Other bowlers' deliveries are ignored. Sequences may span
 spells and days within the innings. These measures describe workload and
 scoring patterns. They cannot establish fatigue or psychological pressure.
+
+## Domestic one-day profiles
+
+```sh
+python -m cricsheet_lakehouse.context --competition "Rachael Heyhoe Flint Trophy" --domestic-one-day control
+python -m cricsheet_lakehouse.context --competition "Royal London One-Day Cup" --domestic-one-day acceleration
+python -m cricsheet_lakehouse.context --competition "Royal London One-Day Cup" --domestic-one-day chase
+```
+
+Choose one competition. Profiles use club ODM fixtures with six-ball overs
+and the same validated 50-over chase and sample rules as [ODI profiles](#odi-profiles).
+The working snapshot has 963 eligible matches among 1,591 fixtures.
+Counts below are qualifying player profiles within each competition.
+
+| Competition | Eligible / fixtures | Control | Acceleration | Chase |
+|---|---:|---:|---:|---:|
+| CG United Women's Super50 | 0 / 8 | 0 | 0 | 0 |
+| Cricket Ireland Inter-Provincial Limited Over Cup | 61 / 90 | 23 | 0 | 0 |
+| ECB Women's One-Day Cup | 0 / 130 | 0 | 0 | 0 |
+| Major Clubs Limited Over Tournament | 100 / 160 | 16 | 0 | 0 |
+| One-Day Cup | 124 / 301 | 24 | 0 | 0 |
+| One-Day Cup (Australia) | 43 / 58 | 7 | 0 | 0 |
+| Rachael Heyhoe Flint Trophy | 150 / 189 | 56 | 4 | 0 |
+| Royal London One-Day Cup | 428 / 586 | 170 | 23 | 2 |
+| The Marsh Cup | 57 / 69 | 15 | 0 | 0 |
+
+Both competitions with zero eligible matches lack recorded target overs
+throughout. Use scorecard highlights there. Zero profiles in an eligible
+competition means no player passed all filters for that metric.

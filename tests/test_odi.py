@@ -21,6 +21,39 @@ class ODI(unittest.TestCase):
             with self.assertRaises(ValueError):
                 context(None, odi="control", **option)
 
+    def test_domestic_scope(self):
+        for option in (
+            {"competition": None},
+            {"level": "international"},
+            {"format": "ODI"},
+            {"odi": "chase"},
+            {"test_bowling": "pressure", "archives": ["a"]},
+        ):
+            args = {"competition": "One-Day Cup", **option}
+            with self.assertRaises(ValueError):
+                context(None, domestic_one_day="control", **args)
+
+    @unittest.skipUnless(os.getenv("CATALOG_DB"), "requires historical snapshot")
+    def test_domestic_history(self):
+        uri = Path(os.environ["CATALOG_DB"]).resolve().as_uri() + "?mode=ro"
+        with closing(sqlite3.connect(uri, uri=True)) as db:
+            report = context(
+                db,
+                competition="Rachael Heyhoe Flint Trophy",
+                domestic_one_day="control",
+                player="S Glenn",
+            )
+            c = report["candidates"][0]
+            self.assertEqual(
+                (c["topic"], c["value"], c["matches"]), ("odm-control", "3.30", 11)
+            )
+            self.assertIn("Domestic", scoped_story(c, report["scope"])[-1])
+            empty = context(
+                db, competition="ECB Women's One-Day Cup", domestic_one_day="control"
+            )
+            self.assertEqual(empty["scope"]["eligible_matches"], 0)
+            self.assertFalse(empty["candidates"])
+
     def test_samples(self):
         rows = [
             {"stats": {"legal": 30, "conceded": 20, "wickets": 1}} for _ in range(10)

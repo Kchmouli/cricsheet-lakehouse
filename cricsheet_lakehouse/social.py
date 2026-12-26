@@ -96,7 +96,7 @@ def scoped_story(c, scope):
     from .context import LABELS
 
     gender = {"male": "Men", "female": "Women"}[scope["gender"]]
-    if c["topic"].startswith("odi-"):
+    if c["topic"].startswith(("odi-", "odm-")):
         event = scope["competition"] or "ODI"
         filters = "".join(" / " + scope[k] for k in ("team", "opponent") if scope[k])
         title = event + filters
