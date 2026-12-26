@@ -96,3 +96,21 @@ frequency qualify. Rarest first, then match ID, mode and name, with
 one result per match. Small pools may return nothing. This is an
 editorial filter within the available sample, not an all-time record
 or a prediction. Check coverage and repeat topics before drafting.
+
+## Weekly recommendations
+
+    python -m cricsheet_lakehouse.story_week data/launch-week-requests.json data/social/launch-plan.json --archive path/to/source.zip
+
+Repeat --archive for additional ZIPs. The JSON report uses seven days
+from the plan start and only earlier matches. It reads local fixture
+requests for six-ball ODI and T20 matchups, separating gender, level
+and club competition. International fixtures use all head-to-head events.
+Check fixture dates independently before using a recommendation.
+
+Each day's suggestion favors fresh results within a matchup, rotating
+batting and bowling when possible, then rarity. Exact player names and
+match IDs cannot recur among suggestions. Numeric match folders in the
+plan, reserves or any owner decision on either platform are excluded.
+Other folder names cannot identify a historical match. The ledger_present
+flag indicates whether the local history file exists. Existing drafts are
+shown as fallbacks without checking approval. No scheduling or publishing.

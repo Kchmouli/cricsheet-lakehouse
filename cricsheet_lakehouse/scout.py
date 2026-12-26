@@ -51,16 +51,42 @@ def rank(entries, player=None):
     return sorted(ranked)
 
 
-def scout(db, archives, teams, fmt, gender, limit=5, player=None):
+def scout(
+    db,
+    archives,
+    teams,
+    fmt,
+    gender,
+    limit=5,
+    player=None,
+    *,
+    before=None,
+    level=None,
+    competition=None,
+):
     a, b = teams
-    if a == b or limit < 1:
+    if a == b or (limit is not None and limit < 1):
         raise ValueError("Choose distinct teams and a positive limit")
     rows = db.execute(
         """SELECT match_id,sha256,EXISTS(
     SELECT 1 FROM batter_pressure bp WHERE bp.match_id=m.match_id)
     FROM matches m WHERE format=? AND gender=? AND
-    ((team1=? AND team2=?) OR (team1=? AND team2=?))""",
-        (fmt, gender, a, b, b, a),
+    (? IS NULL OR m.date < ?) AND (? IS NULL OR level=?) AND
+    (? IS NULL OR competition=?) AND ((team1=? AND team2=?) OR (team1=? AND team2=?))""",
+        (
+            fmt,
+            gender,
+            before,
+            before,
+            level,
+            level,
+            competition,
+            competition,
+            a,
+            b,
+            b,
+            a,
+        ),
     ).fetchall()
     needed = {mid: digest for mid, digest, ok in rows if ok}
     entries = []
@@ -77,7 +103,7 @@ def scout(db, archives, teams, fmt, gender, limit=5, player=None):
             "equal_or_higher": count,
             "eligible_innings": total,
         }
-        if len(picks) == limit:
+        if limit is not None and len(picks) == limit:
             break
     for mid, doc in sources({m: needed[m] for m in picks}, archives if picks else []):
         story = moment(mid, needed[mid], doc, picks[mid]["pick"])
