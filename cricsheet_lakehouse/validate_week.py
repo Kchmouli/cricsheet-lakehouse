@@ -57,7 +57,7 @@ def comparison_pool(db, archives, key, start):
     return result
 
 
-def portrait(png):
+def portrait(png, height=1350):
     require(png.startswith(bytes.fromhex("89504e470d0a1a0a")), "Invalid PNG signature")
     pos = 8
     data = bytearray()
@@ -76,10 +76,10 @@ def portrait(png):
             require(
                 pos == 8
                 and size == 13
-                and chunk[:9] == bytes.fromhex("000004380000054608")
+                and chunk[:9] == struct.pack(">IIB", 1080, height, 8)
                 and chunk[9] in (2, 6)
                 and chunk[10:] == bytes(3),
-                "Expected 1080 by 1350 RGB or RGBA",
+                f"Expected 1080 by {height} RGB or RGBA",
             )
             channels = 3 if chunk[9] == 2 else 4
         elif kind == b"IDAT":
@@ -91,13 +91,13 @@ def portrait(png):
             stride = 1080 * channels + 1
             decoder = zlib.decompressobj()
             try:
-                raw = decoder.decompress(data, stride * 1350 + 1)
+                raw = decoder.decompress(data, stride * height + 1)
             except zlib.error as exc:
                 raise ValueError("Invalid PNG compression") from exc
             require(
                 decoder.eof
                 and not decoder.unused_data
-                and len(raw) == stride * 1350
+                and len(raw) == stride * height
                 and max(raw[::stride]) <= 4,
                 "Invalid PNG scanlines",
             )

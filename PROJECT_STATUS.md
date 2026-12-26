@@ -42,6 +42,7 @@ The [editorial calendar](COVERAGE.md#daily-editorial-calendar) ranks local draft
 [Launch checklist](LAUNCH.md) and reserve drafts are ready for review.
 [Visual review](COVERAGE.md#visual-review) shows platform decisions locally.
 [Editorial freshness](OPERATIONS.md#editorial-freshness) checks source changes, refresh age and expected fixtures. [Scorecard checks](OPERATIONS.md#compare-scorecards) compare winners, innings and selected player figures.
+[Historical approvals](LAUNCH.md#historical-evidence-before-approval) allow dated Cricsheet evidence during source delays. Current claims remain on hold when data is missing.
 [Daily workflow](LAUNCH.md#proposed-launch-gate) uses today or tomorrow in IST. Advance generation requires explicit owner absence dates.
 [Matchup scouting](LAUNCH.md#rank-matchup-performances) tested across 90 eligible matches. [Weekly recommendations](LAUNCH.md#weekly-recommendations) connect fixture requests to archive cards. [Weekly validation](LAUNCH.md#validate-weekly-cards) found six passes and one copy warning. Regenerate rehearsal examples only when due. Squad data remains missing.
 

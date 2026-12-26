@@ -2,6 +2,7 @@ import sqlite3
 import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from cricsheet_lakehouse.approval import ledger, record, snapshot, status
 
@@ -17,6 +18,17 @@ class Approval(unittest.TestCase):
         self.addCleanup(self.db.close)
         ledger(self.db)
         self.version = snapshot(self.folder, "x")[0]
+        gate = patch("cricsheet_lakehouse.approval.preflight")
+        self.gate = gate.start()
+        self.addCleanup(gate.stop)
+
+    def test_failed_replay(self):
+        self.gate.side_effect = ValueError("Stale evidence")
+        with self.assertRaisesRegex(ValueError, "Stale evidence"):
+            self.decide("approve")
+        self.assertEqual(self.state(), "pending")
+        self.decide("defer")
+        self.assertEqual(self.state(), "defer")
 
     def state(self, platform="x"):
         return status(

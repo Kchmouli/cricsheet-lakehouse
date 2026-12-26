@@ -208,6 +208,19 @@ def matchup_caption(c, scope):
     )
 
 
+def export_caption(parts, label, dates, c, scope):
+    caption = parts[-1] + f"\n\n{label} snapshot {dates}.\n{CREDIT}\n\n#CricketStats"
+    if (
+        scope
+        and scope.get("schedule")
+        and scope.get("opponent")
+        and "total" in c
+        and not scope["schedule"].get("profile")
+    ):
+        caption = matchup_caption(c, scope)
+    return caption
+
+
 def render(report, period, out, channel):
     from playwright.sync_api import sync_playwright
 
@@ -238,17 +251,7 @@ def render(report, period, out, channel):
                     event = report["competition"]
                     dates = event["first"] + " to " + event["last"]
             stem = f"{index:02d}-{c['topic']}"
-            caption = (
-                parts[-1] + f"\n\n{label} snapshot {dates}.\n{CREDIT}\n\n#CricketStats"
-            )
-            if (
-                scope
-                and scope.get("schedule")
-                and scope.get("opponent")
-                and "total" in c
-                and not scope["schedule"].get("profile")
-            ):
-                caption = matchup_caption(c, scope)
+            caption = export_caption(parts, label, dates, c, scope)
             (out / f"{stem}.txt").write_text(caption, encoding="utf-8")
             evidence = {
                 "period": period,

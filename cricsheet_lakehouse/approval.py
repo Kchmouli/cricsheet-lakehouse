@@ -8,6 +8,7 @@ import sys
 from contextlib import closing
 from datetime import UTC, datetime
 from pathlib import Path
+from zipfile import BadZipFile
 
 ACTIONS = ("approve", "reject", "defer", "changes", "revoke", "published")
 
@@ -69,9 +70,20 @@ def status(db, folder, platform, version):
     return last[1] if last[0] == version else "changed"
 
 
+def preflight(folder, platform, version):
+    from .preflight import verify
+
+    result = verify(folder, platform)
+    if version != snapshot(folder, platform)[0]:
+        raise ValueError("Draft changed during validation")
+    return result
+
+
 def record(db, folder, platform, version, action, note=""):
     if action not in ACTIONS or platform not in ("x", "instagram"):
         raise ValueError("Invalid decision or platform")
+    if action in ("approve", "published"):
+        preflight(folder, platform, version)
     with db:
         db.execute("BEGIN IMMEDIATE")
         if version != snapshot(folder, platform)[0]:
@@ -103,11 +115,19 @@ def main():
     parser.add_argument("folder", type=Path)
     parser.add_argument("platform", choices=("x", "instagram"))
     parser.add_argument(
-        "action", nargs="?", choices=("status", "history", *ACTIONS), default="status"
+        "action",
+        nargs="?",
+        choices=("status", "history", "check", *ACTIONS),
+        default="status",
     )
     parser.add_argument("--note", default="")
     args = parser.parse_args()
     try:
+        if args.action in ("check", "approve", "published"):
+            checked = snapshot(args.folder, args.platform)[0]
+            print(json.dumps(preflight(args.folder, args.platform, checked), indent=2))
+            if args.action == "check":
+                return
         path = Path("data/owner-decisions.sqlite")
         path.parent.mkdir(exist_ok=True)
         with closing(sqlite3.connect(path)) as db:
@@ -120,6 +140,8 @@ def main():
                     print(*row)
                 return
             version, captions = snapshot(args.folder, args.platform)
+            if args.action in ("approve", "published") and version != checked:
+                raise ValueError("Draft changed after validation")
             print(
                 args.platform, status(db, args.folder, args.platform, version), version
             )
@@ -135,7 +157,17 @@ def main():
                 raise ValueError("No decision recorded")
             record(db, args.folder, args.platform, version, args.action, args.note)
             print("Recorded locally. Nothing was sent.")
-    except (OSError, ValueError, KeyError, TypeError, sqlite3.Error, EOFError) as exc:
+    except (
+        OSError,
+        ValueError,
+        KeyError,
+        TypeError,
+        sqlite3.Error,
+        EOFError,
+        BadZipFile,
+        IndexError,
+        AttributeError,
+    ) as exc:
         parser.error(str(exc))
 
 

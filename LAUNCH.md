@@ -13,6 +13,26 @@
 > Cricket stories from ball-by-ball data. Men's and women's cricket, from
 > international matches to domestic leagues. Independent analysis.
 
+## Historical evidence before approval
+
+Run the read-only check on an existing local export for each platform.
+
+    python -m cricsheet_lakehouse.approval data/social/kohli-carousel x check
+
+Use instagram for the other caption. Cricsheet remains the delivery
+source. If publication lags, use only a dated historical snapshot that
+passes replay. The latest catalog date is informational. A global HOLD
+still applies to current claims. A fixture preview needs a separate
+fixture and lineup check. Never imply a dated sample includes delayed games.
+
+The owner workflow replays archived match cards or scheduled preview
+evidence before approval and when logging publication. It checks captions,
+image structure and the evidence date against local archives and the catalog.
+Unsupported exports, missing sources, changed statistics and undated claims
+stop the check. Review wording warnings, chart contents and any external
+scorecard discrepancies manually. Repeat the check before posting.
+Only the owner can decide on each platform. No command posts anything.
+
 ## Proposed launch gate
 
 - Target 3 January 2027, conditional on a successful rehearsal. Do not
@@ -140,6 +160,6 @@ Each passing or warning result identifies the checked version. Rerun after edits
 The exit code is the highest severity. PASS (0) means ready for review.
 WARNING (1) flags specific wording patterns for manual review. FAIL (2)
 means hold the affected card. Invalid command inputs also exit 2. A fully skipped plan exits 1.
-This standalone report cannot grant or enforce approval. Confirm fixtures,
+The weekly report is informational. The owner workflow checks each export separately. Confirm fixtures,
 external scorecards, wording, image content and layout manually before
 separate owner decisions for X and Instagram.

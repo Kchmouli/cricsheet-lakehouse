@@ -4,11 +4,14 @@ import sqlite3
 import struct
 import unittest
 import zlib
+from datetime import date
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 from zipfile import ZipFile
 
 from cricsheet_lakehouse.moments import moment
+from cricsheet_lakehouse.preflight import verify
 from cricsheet_lakehouse.validate_week import validate
 
 
@@ -134,3 +137,26 @@ class Validation(unittest.TestCase):
         self.assertEqual(self.report()[0]["status"], "FAIL")
         with self.assertRaises(ValueError):
             validate(self.db, [], self.root, self.days[:3])
+
+    def test_dated_evidence_survives_lag(self):
+        self.export("bat:Y")
+        target = self.root / "landing" / "baseline"
+        target.mkdir(parents=True)
+        (target / "source.zip").write_bytes(self.archives[0].read_bytes())
+        self.db.commit()
+        with sqlite3.connect(self.root / "analytics.sqlite") as db:
+            self.db.backup(db)
+        db.close()
+        with patch(
+            "cricsheet_lakehouse.preflight.india_today", return_value=date(2027, 1, 1)
+        ):
+            self.assertEqual(verify(self.folder, "x", self.root)["scope"], "historical")
+            (self.folder / "x-01.txt").write_text("Current record")
+            with self.assertRaisesRegex(ValueError, "x-01"):
+                verify(self.folder, "x", self.root)
+            self.export("bat:Y")
+            with sqlite3.connect(self.root / "analytics.sqlite") as db:
+                db.execute("UPDATE matches SET sha256='revised'")
+            db.close()
+            with self.assertRaisesRegex(ValueError, "revised"):
+                verify(self.folder, "instagram", self.root)
