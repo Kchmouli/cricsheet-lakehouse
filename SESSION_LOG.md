@@ -4,6 +4,11 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-26 | Weekly validation
+
+Validated five player cards and two reversals. Six passed and Jan 8 needs
+clearer team labels and wording. 19 targeted tests passed. No draft edits.
+
 ## 2026-12-26 | Weekly recommendations
 
 Five suggestions and two existing archive fallbacks for the local launch week.
@@ -26,9 +31,3 @@ from the launch calendar. All pending review. Recheck fixtures before use.
 Prepared seven local draft slots and five backup candidates. Added
 independent platform readiness checks, duplicate detection and shorter
 matchup captions. All launch drafts still need owner review.
-
-## 2026-12-26 | Visual review
-
-Added read-only platform status, collection filters and caption previews.
-Nine tests passed. Checked mobile and desktop layouts, a rendered calendar
-and the launch kit. Next, assess approved coverage for launch.

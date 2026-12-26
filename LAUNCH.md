@@ -114,3 +114,24 @@ plan, reserves or any owner decision on either platform are excluded.
 Other folder names cannot identify a historical match. The ledger_present
 flag indicates whether the local history file exists. Existing drafts are
 shown as fallbacks without checking approval. No scheduling or publishing.
+
+## Validate weekly cards
+
+    python -m cricsheet_lakehouse.validate_week data/social/weekly-suggestions.json --archive path/to/source.zip
+
+Repeat --archive for all relevant sources. Render player picks under
+weekly-alternates/<match_id> beside the JSON or supply --alternates.
+Fallbacks must be single-card T20 reversals in their numeric match folders.
+
+The read-only command checks seven consecutive dates, replays evidence
+against catalog hashes, independently counts player windows, scoreless
+sequences, rarity ties and T20 score changes, and checks exported captions
+and portrait PNG integrity. Exact template changes require new exports.
+Each passing or warning result identifies the checked version. Rerun after edits.
+
+The exit code is the highest severity. PASS (0) means ready for review.
+WARNING (1) flags specific wording patterns for manual review. FAIL (2)
+means hold the affected card. Invalid command inputs also exit 2.
+This standalone report cannot grant or enforce approval. Confirm fixtures,
+external scorecards, wording, image content and layout manually before
+separate owner decisions for X and Instagram.
