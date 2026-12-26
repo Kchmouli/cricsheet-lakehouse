@@ -4,6 +4,12 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-26 | Daily editorial calendar
+
+Planned 13 distinct player stories from the seven-day schedule, with five
+topics and three women's internationals. Ruff and 17 targeted tests passed.
+Next, connect calendar selections to review decisions.
+
 ## 2026-12-26 | Local fixture discovery
 
 Read eight SportiCals calendars. All 13 matching requests for 26 December
@@ -27,9 +33,3 @@ Next, add advanced profiles to scheduled previews.
 Audited 895 fixtures. Checked four Hundred performances and Garth's
 48 off 31 from deliveries. Reviewed local cards. Ruff and 28 targeted
 tests passed. Next, plan fixture-driven drafts with explicit dates.
-
-## 2026-12-26 | International multi-day profiles and coverage
-
-Nine of ten event and profile combinations yielded candidates. Verified
-Cooper's 173* off 317 and the Shield recovery exclusion from deliveries.
-Mapped all 23,660 fixtures. Next, assess international ODM.

@@ -550,3 +550,33 @@ python -m cricsheet_lakehouse.preview data/week.json --limit 1
 - Outputs are local editorial inputs. No redistribution rights for the
   source calendars have been established. Keep raw feeds out of Git.
   Use named competition rows for advanced profiles.
+
+## Daily editorial calendar
+
+Combine the [fixture importer](#fixture-discovery) output or a manually
+curated preview schedule with the existing story review history.
+
+```sh
+python -m cricsheet_lakehouse.calendar data/week.json --days 7 --daily 3 --out data/social/week
+```
+
+Open the new directory's `index.html` for the daily plan. The companion
+`calendar.json` includes captions, evidence, the source request, candidate
+rank, review key and skipped requests. Add `--cards` with Playwright to
+generate linked square and portrait graphics. Use a new directory each
+time. Supply matching `--archive` inputs when a profile requires them.
+
+The planner uses the first 30 unreviewed candidates per request. It picks
+at most one story per matchup per day. Within a run it avoids repeating a
+player, partnership member, team subject or matchup and topic combination.
+When slots compete, the planner favors the gender with fewer selections
+so far, explicit profiles or players, at least three contributing matches,
+and evidence within 365 days of the editorial cutoff. It then favors
+less-used topics and the original candidate ranking. These are editorial
+preferences. They do not establish statistical significance or selection
+for an upcoming squad. The calendar flags older evidence as archival.
+
+Default capacity is three drafts per fixture date. The calendar can leave
+slots empty. It never records reviews, schedules jobs or publishes posts.
+The same historical cutoff applies throughout the window. Confirm local
+fixture dates, times, team names and availability before using a draft.

@@ -35,6 +35,7 @@ and [Hundred](COVERAGE.md#hundred-profiles) profiles now cover the last two
 format gaps. The [preview queue](COVERAGE.md#fixture-preview-queue) reads local schedules.
 [Advanced previews](COVERAGE.md#advanced-scheduled-previews) support format-specific profiles.
 [Fixture discovery](COVERAGE.md#fixture-discovery) supports eight calendars.
-Next, rank and diversify daily drafts. Squad data remains missing.
+The [editorial calendar](COVERAGE.md#daily-editorial-calendar) ranks local drafts.
+Next, connect calendar selections to review decisions. Squad data remains missing.
 
 [Working agreement](AGENTS.md) | [Roadmap](ROADMAP.md) | [Recent work](SESSION_LOG.md)
