@@ -17,8 +17,8 @@ class Freshness(unittest.TestCase):
         self.addCleanup(self.db.close)
         self.db.executescript("""CREATE TABLE checkpoint(version);
         INSERT INTO checkpoint VALUES(1);
-        CREATE TABLE matches(date,team1,team2,format,level,gender,competition,winner);
-        INSERT INTO matches VALUES('2026-12-25','A','B','T20','club','female','Cup','A');""")
+        CREATE TABLE matches(date,team1,team2,format,level,gender,competition,winner,match_id);
+        INSERT INTO matches VALUES('2026-12-25','A','B','T20','club','female','Cup','A','1');""")
         self.row = {
             "date": "2026-12-25",
             "team": "B",
@@ -105,3 +105,41 @@ class Freshness(unittest.TestCase):
         ]:
             with self.assertRaises(ValueError):
                 compare({**row, **change})
+
+    def test_scorecard(self):
+        self.db.executescript("""CREATE TABLE innings(match_id,number,team,runs,wickets,legal_balls,forfeited);
+        INSERT INTO innings VALUES('1',1,'A',152,5,120,0),('1',2,'B',149,7,120,0);
+        CREATE TABLE figures(match_id,number,team,player,batted,runs,balls,legal_balls,conceded,wickets);
+        INSERT INTO figures VALUES('1',1,'A','P',1,70,44,0,0,0),('1',1,'B','Q',0,0,0,24,28,2);""")
+        row = {
+            **self.row,
+            "expected_winner": "A",
+            "result_url": "https://example.org/report",
+            "scorecard": [
+                {
+                    "team": "A",
+                    "runs": 152,
+                    "wickets": 5,
+                    "legal_balls": 120,
+                    "batting": {"P": {"runs": 70, "balls": 44}},
+                    "bowling": {"Q": {"legal_balls": 24, "conceded": 28, "wickets": 2}},
+                },
+                {"team": "B", "runs": 149, "wickets": 7, "legal_balls": 120},
+            ],
+        }
+
+        def check():
+            return coverage(self.db, date(2026, 12, 25), [row])["result_checks"][0]
+
+        self.assertEqual(check()["comparison"], "matched")
+        first = row["scorecard"][0]
+        first["batting"]["P"]["balls"] = 43
+        first["bowling"]["Q"]["conceded"] = 30
+        first["runs"] = 151
+        self.assertEqual(check()["comparison"], "conflict")
+        self.assertEqual(len(check()["differences"]), 3)
+        first["batting"] = {"Unknown": {"runs": 0, "balls": 0}}
+        self.assertIn("Unknown", str(check()["differences"]))
+        first["legal_balls"] = 19.5
+        with self.assertRaises(ValueError):
+            check()

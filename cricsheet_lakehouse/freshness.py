@@ -11,6 +11,7 @@ from urllib.parse import urlsplit
 from zipfile import BadZipFile
 
 from . import incremental, landing, operations
+from .scorecard import compare_card, validate_card
 from .timing import IST
 
 
@@ -46,6 +47,10 @@ def coverage(db, today, fixtures):
     for row in fixtures:
         day = date.fromisoformat(row["date"])
         has_result = "expected_winner" in row
+        if "scorecard" in row:
+            if not has_result:
+                raise ValueError("Scorecard requires a sourced winner")
+            validate_card(row)
         if has_result != ("result_url" in row):
             raise ValueError("Supply both expected_winner and result_url")
         if has_result:
@@ -70,7 +75,7 @@ def coverage(db, today, fixtures):
             raise ValueError("Expected two different teams")
         checked += 1
         found = db.execute(
-            """SELECT winner FROM matches WHERE date=? AND gender=? AND level=? AND format=?
+            """SELECT winner,match_id FROM matches WHERE date=? AND gender=? AND level=? AND format=?
         AND (level='international' OR competition=?) AND
         ((team1=? AND team2=?) OR (team1=? AND team2=?))""",
             (
@@ -94,6 +99,11 @@ def coverage(db, today, fixtures):
                 state = "matched"
             else:
                 state = "conflict"
+            differences = []
+            if "scorecard" in row and len(found) == 1:
+                differences = compare_card(db, found[0][1], row["scorecard"])
+                if differences:
+                    state = "conflict"
             results.append(
                 {
                     "date": row["date"],
@@ -101,8 +111,10 @@ def coverage(db, today, fixtures):
                     "opponent": b,
                     "expected_winner": row["expected_winner"],
                     "result_url": row["result_url"],
-                    "catalog_winners": [w for (w,) in found],
+                    "catalog_winners": [w for w, _ in found],
                     "comparison": state,
+                    "scorecard_checked": "scorecard" in row and len(found) == 1,
+                    "differences": differences,
                 }
             )
         if not found:

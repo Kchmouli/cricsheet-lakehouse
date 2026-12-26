@@ -92,6 +92,32 @@ different winner triggers HOLD. Recheck after the next incremental update.
 Matching winners do not validate score totals or individual deliveries.
 Keep supporting reports local and out of public exports.
 
+### Compare scorecards
+
+Add an optional "scorecard" array to a winner row. Supply both ODI or
+T20 regulation innings in batting order. This synthetic example shows
+one selected batter and one opposing bowler from the first innings.
+
+```json
+[
+  {"team":"A","runs":152,"wickets":5,"legal_balls":120,
+   "batting":{"P":{"runs":70,"balls":44}},
+   "bowling":{"Q":{"legal_balls":24,"conceded":28,"wickets":2}}},
+  {"team":"B","runs":149,"wickets":7,"legal_balls":120}
+]
+```
+
+Use exact catalog player names and integer counts. For six-ball overs
+33.5 means 203 legal balls. Use the recorded team total even for an
+adjusted chase. Conceded runs are charged to the bowler. Do not include
+super overs. Use only completed two-innings games with a declared winner.
+
+Run the same freshness command after each refresh. Inspect result_checks,
+scorecard_checked and differences. Any discrepancy or unresolved player
+holds the report. An absent or ambiguous match cannot verify figures.
+Only supplied fields are compared. The tool relies on manually checked
+references and does not establish that a source is licensed for publication.
+
 ## Windows schedule
 
 After a successful manual run, register once under the intended account.

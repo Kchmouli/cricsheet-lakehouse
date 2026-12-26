@@ -4,6 +4,12 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-26 | External scorecards
+
+Two ODI scorecards matched four innings and six selected player lines.
+Dec 23 remains unavailable. Recheck data/official-scorecards-2026-12-26.json
+after refresh. No provider content added to the repository.
+
 ## 2026-12-26 | Official results
 
 Seven completed fixtures from Dec 22 to 24 remain absent. Recheck local
@@ -26,9 +32,3 @@ rehearsals. Refresh sources and fixtures before producing actual drafts.
 
 Validated five player cards and two reversals. Six passed and Jan 8 needs
 clearer team labels and wording. 19 targeted tests passed. No draft edits.
-
-## 2026-12-26 | Weekly recommendations
-
-Five suggestions and two existing archive fallbacks for the local launch week.
-Tested review exclusions with a temporary ledger. Recheck fixtures and review
-each platform before publication.
