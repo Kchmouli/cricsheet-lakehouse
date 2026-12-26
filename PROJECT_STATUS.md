@@ -34,6 +34,7 @@ includes 17 international MDM fixtures. [International ODM](COVERAGE.md#internat
 and [Hundred](COVERAGE.md#hundred-profiles) profiles now cover the last two
 format gaps. The [preview queue](COVERAGE.md#fixture-preview-queue) reads local schedules.
 [Advanced previews](COVERAGE.md#advanced-scheduled-previews) support format-specific profiles.
-Next, assess fixture discovery. Live fixtures and squad data remain missing.
+[Fixture discovery](COVERAGE.md#fixture-discovery) supports eight calendars.
+Next, rank and diversify daily drafts. Squad data remains missing.
 
 [Working agreement](AGENTS.md) | [Roadmap](ROADMAP.md) | [Recent work](SESSION_LOG.md)

@@ -134,6 +134,18 @@ def schedule(rows, today, days):
 
 def preview(db, row, today, archives, limit, history, fresh=False):
     filters = {k: v for k, v in row.items() if k not in ("date", "profile")}
+    if row["competition"] == "International head-to-head":
+        if (
+            row["level"] != "international"
+            or not row.get("opponent")
+            or not row.get("team")
+            or "profile" in row
+            or "last_seasons" in row
+        ):
+            raise ValueError(
+                "International head-to-head requires both teams and basic metrics across events"
+            )
+        filters.pop("competition")
     cutoff = today - timedelta(days=1)
     options = profile_options(row)
     if "t20" in options:

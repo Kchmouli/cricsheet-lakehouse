@@ -113,8 +113,8 @@ uv run --no-project --with playwright python -m cricsheet_lakehouse.social --arc
   selected profile yields no candidates.
 - Source archives contain historical observations. Upcoming fixtures,
   squad availability and news relevance require separate inputs. The
-  [preview queue](#fixture-preview-queue) reads local schedules. Live
-  schedule retrieval, scoring and external posting remain unavailable.
+  [preview queue](#fixture-preview-queue) reads local schedules. The [fixture importer](#fixture-discovery) can populate it.
+  Live scoring and external posting remain unavailable.
 - See the [source schema](https://cricsheet.org/format/json/) for available
   fields. Shot locations, drops, speed and ball movement require extra data.
 
@@ -516,3 +516,37 @@ team-share and collapse. Use a player name fragment or ID for all except
 collapse. Opponent filters are unsupported for these eight profiles.
 All six-ball profiles except team-share require matching ZIPs. Hundred,
 Test and MDM previews also require archives. Repeat `--archive` as needed.
+
+## Fixture discovery
+
+The optional importer reads [SportiCals cricket calendars](https://sporticals.com/sports/cricket).
+Run both commands on the same editorial date. Choose a fresh output filename.
+
+```sh
+python -m cricsheet_lakehouse.fixtures --feed bbl --feed internationals --feed womens-internationals --out data/week.json
+python -m cricsheet_lakehouse.preview data/week.json --limit 1
+```
+
+- Repeat `--feed` for ipl, wpl, bbl, wbbl, the-hundred, the-hundred-women,
+  internationals or womens-internationals. No API key is required.
+  Only these calendars are supported. Coverage depends on the provider.
+- The default window is seven calendar days including today. Use
+  `--today YYYY-MM-DD` and `--days N` on both commands for consistent
+  boundaries. Import defaults to India time. Override with a fixed
+  `--offset-minutes` from UTC. All-day entries retain their listed dates.
+  Preview defaults to the computer's local day. Check same-day start
+  times manually. The importer does not determine whether play has begun.
+- Local calendars are cached for six hours. Refresh before publication
+  and confirm fixtures with the organizer. No background job is installed.
+  This reader handles the provider's UTC and date-only event subset.
+  Cancelled and tentative events are excluded. Repeated pairings on
+  the same day collapse to one request.
+- Domestic previews require prior meetings in the named competition.
+  International head-to-head requests match both teams across series
+  within one gender and format. The importer recognizes T20I, ODI and
+  Test descriptions. A women's team suffix is removed for catalog lookup.
+  Unknown pairings and ambiguous formats are skipped. The first listed
+  side is the focus. No playing XI or player availability is inferred.
+- Outputs are local editorial inputs. No redistribution rights for the
+  source calendars have been established. Keep raw feeds out of Git.
+  Use named competition rows for advanced profiles.

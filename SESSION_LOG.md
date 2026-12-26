@@ -4,6 +4,12 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-26 | Local fixture discovery
+
+Read eight SportiCals calendars. All 13 matching requests for 26 December
+through 1 January generated historical candidates. Fourteen tests passed.
+Next, diversify daily selections and avoid repetitive matchups.
+
 ## 2026-12-26 | Advanced scheduled previews
 
 Replayed all eight IPL topics and examples across the other formats.
@@ -27,9 +33,3 @@ tests passed. Next, plan fixture-driven drafts with explicit dates.
 Nine of ten event and profile combinations yielded candidates. Verified
 Cooper's 173* off 317 and the Shield recovery exclusion from deliveries.
 Mapped all 23,660 fixtures. Next, assess international ODM.
-
-## 2026-12-26 | Domestic multi-day profiles
-
-All 40 combinations produced candidates. Excluded 14 forfeited innings.
-Verified Kimber and Briggs from deliveries. Ruff and 17 targeted tests
-passed. Next, assess 17 international MDM fixtures.
