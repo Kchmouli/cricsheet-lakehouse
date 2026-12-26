@@ -1,0 +1,24 @@
+[
+  {
+    "date": "2025-03-22",
+    "competition": "Indian Premier League",
+    "gender": "male",
+    "level": "club",
+    "format": "T20",
+    "balls_per_over": 6,
+    "last_seasons": 5,
+    "metric": "runs",
+    "player": "Kohli"
+  },
+  {
+    "date": "2025-03-23",
+    "competition": "Indian Premier League",
+    "gender": "male",
+    "level": "club",
+    "format": "T20",
+    "balls_per_over": 6,
+    "team": "Mumbai Indians",
+    "opponent": "Chennai Super Kings",
+    "metric": "wickets"
+  }
+]

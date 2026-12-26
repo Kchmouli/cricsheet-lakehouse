@@ -112,8 +112,9 @@ uv run --no-project --with playwright python -m cricsheet_lakehouse.social --arc
   small player samples limit one-day coverage. Use highlights when the
   selected profile yields no candidates.
 - Source archives contain historical observations. Upcoming fixtures,
-  squad availability and news relevance require separate inputs. No
-  automatic schedule matching, live scoring or external posting is enabled.
+  squad availability and news relevance require separate inputs. The
+  [preview queue](#fixture-preview-queue) reads local schedules. Live
+  schedule retrieval, scoring and external posting remain unavailable.
 - See the [source schema](https://cricsheet.org/format/json/) for available
   fields. Shot locations, drops, speed and ball movement require extra data.
 
@@ -455,3 +456,34 @@ are excluded from bowler runs. Ties use a stable ID.
 Use team, opponent, season or date filters to narrow the story.
 Add `--limit 2 --out data/social/my-preview` with a new directory for
 local review. No schedule lookup or automatic posting is performed.
+
+## Fixture preview queue
+
+Replay two historical editorial requests with the included schedule.
+
+```sh
+python -m cricsheet_lakehouse.preview examples/ipl-replay.json --today 2025-03-22 --limit 1
+```
+
+Copy the [example](examples/ipl-replay.json) for your own schedule. Each
+JSON row requires a date, competition, gender, level, format and balls
+per over. Use source labels. The default window covers the local calendar
+day and the next six days. Override with `--today` and `--days`. Exact
+duplicates are removed and rows run in date order. Check fixtures and
+postponements before use. The tool does not fetch schedules or confirm lineups.
+
+- Omit teams for a tournament preview. Add `team` and `opponent` for
+  head-to-head history from one side. Reverse them for the other side.
+- Set `player` to a unique name fragment or ID and `last_seasons` to a
+  positive count of recorded seasons. Otherwise use all matching history.
+- Optional metrics are runs, wickets, catches, stumpings and run_outs.
+  Omit the metric to rotate through them. The limit applies per row.
+  Use `--fresh` to skip reviewed stories.
+- All rows share a cutoff before the selected day, even for later fixtures.
+  The catalog uses start dates. Repeat `--archive` for matching source
+  ZIPs to verify contributing matches ended before the cutoff. This is
+  required for Test and MDM. An overlapping contribution skips the row.
+  Replays use current data revisions and cannot reproduce earlier releases.
+- Add `--out data/social/preview-week` with a fresh directory and the
+  existing Playwright setup to render local cards, captions and evidence.
+  Historical players may be retired. No drafts are published.

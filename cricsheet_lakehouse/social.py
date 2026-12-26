@@ -128,6 +128,12 @@ def scoped_story(c, scope):
     day = date.fromisoformat(c["best_date"]).strftime("%d %b %Y")
     detail = f"Best in one innings: {c['best']} vs {c['best_opponent']} ({day})."
     text = f"{name} recorded {c['total']:,} {measure} across {c['contributing_matches']} contributing matches in {line} ({gender}, {scope['level']}, {scope['format']}, {scope['balls_per_over']}-ball overs). {detail}"
+    if "preview" in scope:
+        unit = {"runs": "runs", "wickets": "wickets"}.get(c["topic"], measure)
+        text = (
+            f"{scope['preview']} From {scope['first']} to {scope['last']}, "
+            f"{name} recorded {c['total']:,} {unit} in the selected {gender.lower()}'s matches. {detail}"
+        )
     return (line, name, f"{c['total']:,}", measure, detail, text)
 
 
