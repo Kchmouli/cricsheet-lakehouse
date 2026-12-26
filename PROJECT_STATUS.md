@@ -26,6 +26,7 @@ now accepts named six-ball T20 and IT20 events. Of 38 domestic labels,
 [ODI profiles](COVERAGE.md#odi-profiles) cover middle-over economy,
 paired acceleration and high required rates in chases. [Test fourth innings](COVERAGE.md#test-fourth-innings) now
 covers 685 innings. [Test recovery](COVERAGE.md#test-recovery) covers 850
-stands. Next, investigate Test bowling endurance. Upcoming schedules and live squad data are still missing.
+stands. [Test bowling](COVERAGE.md#test-bowling) covers 6,203 qualifying
+bowling innings. Next, assess domestic one-day coverage. Upcoming schedules and live squad data are still missing.
 
 [Working agreement](AGENTS.md) | [Roadmap](ROADMAP.md) | [Recent work](SESSION_LOG.md)

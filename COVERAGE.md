@@ -292,3 +292,20 @@ The working snapshot contains 818 such stands in 909 men's Tests and
 32 in 25 women's Tests. Of these, 197 and 9 respectively added at least
 50. These are observations in the archive. The small women's sample and
 different periods limit comparisons. No match outcome is implied.
+
+## Test bowling
+
+```sh
+python -m cricsheet_lakehouse.context --test-bowling pressure --gender male --player Herath --archive source.zip
+python -m cricsheet_lakehouse.context --test-bowling workload --gender female --archive source.zip
+```
+
+Repeat `--archive` for matching revisions. Team selects the bowling side.
+Both modes require 120 legal balls per bowler in one innings, a workload
+cutoff chosen for this analysis. Workload ranks legal deliveries and
+reports total dots. Pressure ranks the longest consecutive run of legal
+deliveries with zero team runs by that bowler, breaking ties by workload.
+Wides, no-balls and any runs including byes break the streak. Scoreless
+wickets count. Other bowlers' deliveries are ignored. Sequences may span
+spells and days within the innings. These measures describe workload and
+scoring patterns. They cannot establish fatigue or psychological pressure.

@@ -103,13 +103,12 @@ def scoped_story(c, scope):
         caption = f"{title} ({gender}). {c['player']} | {c['value']} {c['measure']}. {c['detail']} Sample of {c['matches']} matches. {scope['sample_note']}"
         return title, c["player"], c["value"], c["measure"], c["detail"], caption
     if "headline" in c:
-        event = (
-            "Test / Fourth innings"
-            if c["topic"] == "fourth"
-            else "Test / Early wickets"
-            if c["topic"] == "rebuild"
-            else scope["competition"] or scope["level"].title()
-        )
+        event = {
+            "fourth": "Test / Fourth innings",
+            "rebuild": "Test / Early wickets",
+            "pressure": "Test / Bowling pressure",
+            "workload": "Test / Bowling workload",
+        }.get(c["topic"], scope["competition"] or scope["level"].title())
         label = f"{gender}, {scope['format']}, {scope['balls_per_over']}-ball overs"
         caption = f"{event} ({label}). {c['player']} | {c['headline']}. {c['detail']} {scope['sample_note']}"
         return (event, c["player"], c["value"], c["measure"], c["detail"], caption)

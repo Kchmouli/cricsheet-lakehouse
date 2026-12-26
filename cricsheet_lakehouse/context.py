@@ -45,16 +45,18 @@ def context(
     odi=None,
     fourth_innings=None,
     test_recovery=False,
+    test_bowling=None,
     archives=None,
     result=None,
 ):
     if result and not fourth_innings:
         raise ValueError("Use --result with --fourth-innings")
-    if bool(archives) != bool(test_recovery):
-        raise ValueError("Use --test-recovery and --archive together")
-    if test_recovery and fourth_innings:
+    raw_test = test_recovery or test_bowling
+    if bool(archives) != bool(raw_test):
+        raise ValueError("Use --archive with --test-recovery or --test-bowling")
+    if sum(map(bool, (test_recovery, test_bowling, fourth_innings))) > 1:
         raise ValueError("Choose one Test story mode")
-    if fourth_innings or test_recovery:
+    if fourth_innings or raw_test:
         if (
             odi
             or highlights
@@ -92,7 +94,7 @@ def context(
             ).fetchone()
             if event:
                 competition = event[0]
-        highlights = not (fourth_innings or test_recovery)
+        highlights = not (fourth_innings or raw_test)
     if highlights and metric:
         raise ValueError("Use --metric for aggregate stories only")
     where = ["1=1"]
@@ -145,7 +147,7 @@ def context(
     ).fetchone()
     if not fixtures[0]:
         raise ValueError("No fixtures for these teams or dates")
-    if test_recovery:
+    if raw_test:
         needed = dict(
             db.execute(
                 f"SELECT m.match_id,m.sha256 FROM matches m WHERE {selection}", values
@@ -234,6 +236,17 @@ def context(
         first=fixtures[1],
         last=fixtures[2],
     )
+    if test_bowling:
+        from .pressure import build
+
+        return build(
+            db,
+            scope,
+            needed,
+            archives,
+            next(iter(people)) if player else None,
+            test_bowling,
+        )
     if test_recovery:
         from .rebuild import build
 
@@ -316,6 +329,11 @@ def main():
         "--test-recovery",
         action="store_true",
         help="Rank the next stand after 3 wickets for 50 or fewer",
+    )
+    parser.add_argument(
+        "--test-bowling",
+        choices=("workload", "pressure"),
+        help="Rank Test bowling innings of at least 120 legal balls",
     )
     parser.add_argument("--archive", dest="archives", action="append", type=Path)
     parser.add_argument("--fourth-innings", choices=("runs", "balls"))
