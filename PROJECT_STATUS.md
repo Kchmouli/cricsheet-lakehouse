@@ -28,6 +28,7 @@ paired acceleration and high required rates in chases. [Test fourth innings](COV
 covers 685 innings. [Test recovery](COVERAGE.md#test-recovery) covers 850
 stands. [Test bowling](COVERAGE.md#test-bowling) covers 6,203 qualifying
 bowling innings. [Domestic one-day profiles](COVERAGE.md#domestic-one-day-profiles)
-cover seven of nine competitions. Next, assess domestic multi-day cricket. Upcoming schedules and live squad data are still missing.
+cover seven of nine competitions. [Domestic multi-day profiles](COVERAGE.md#domestic-multi-day-profiles)
+cover eight men's competition labels. Next, assess non-Test international MDM. Upcoming schedules and live squad data are still missing.
 
 [Working agreement](AGENTS.md) | [Roadmap](ROADMAP.md) | [Recent work](SESSION_LOG.md)

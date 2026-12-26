@@ -44,20 +44,48 @@ def context(
     highlights=False,
     odi=None,
     domestic_one_day=None,
+    domestic_multi_day=None,
     fourth_innings=None,
     test_recovery=False,
     test_bowling=None,
     archives=None,
     result=None,
 ):
+    if domestic_multi_day:
+        if (
+            not competition
+            or fourth_innings
+            or test_recovery
+            or test_bowling
+            or domestic_one_day
+            or odi
+            or metric
+            or highlights
+            or format not in (None, "MDM")
+            or level not in (None, "club")
+        ):
+            raise ValueError(
+                "Select one named domestic multi-day competition without other story modes"
+            )
+        format, level = "MDM", "club"
+        if domestic_multi_day in ("fourth-runs", "fourth-balls"):
+            fourth_innings = domestic_multi_day.removeprefix("fourth-")
+        elif domestic_multi_day == "recovery":
+            test_recovery = True
+        elif domestic_multi_day in ("workload", "pressure"):
+            test_bowling = domestic_multi_day
+        else:
+            raise ValueError("Unknown domestic multi-day profile")
     if result and not fourth_innings:
-        raise ValueError("Use --result with --fourth-innings")
-    raw_test = test_recovery or test_bowling
-    if bool(archives) != bool(raw_test):
-        raise ValueError("Use --archive with --test-recovery or --test-bowling")
+        raise ValueError("Use --result with a fourth-innings profile")
+    needs_deliveries = test_recovery or test_bowling
+    if bool(archives) != bool(needs_deliveries):
+        raise ValueError(
+            "Supply --archive only for recovery, workload or pressure profiles"
+        )
     if sum(map(bool, (test_recovery, test_bowling, fourth_innings))) > 1:
         raise ValueError("Choose one Test story mode")
-    if fourth_innings or raw_test:
+    if not domestic_multi_day and (fourth_innings or needs_deliveries):
         if (
             odi
             or domestic_one_day
@@ -111,7 +139,7 @@ def context(
             ).fetchone()
             if event:
                 competition = event[0]
-        highlights = not (fourth_innings or raw_test)
+        highlights = not (fourth_innings or needs_deliveries)
     if highlights and metric:
         raise ValueError("Use --metric for aggregate stories only")
     where = ["1=1"]
@@ -164,7 +192,7 @@ def context(
     ).fetchone()
     if not fixtures[0]:
         raise ValueError("No fixtures for these teams or dates")
-    if raw_test:
+    if needs_deliveries:
         needed = dict(
             db.execute(
                 f"SELECT m.match_id,m.sha256 FROM matches m WHERE {selection}", values
@@ -351,6 +379,11 @@ def main():
         "--test-bowling",
         choices=("workload", "pressure"),
         help="Rank Test bowling innings of at least 120 legal balls",
+    )
+    parser.add_argument(
+        "--domestic-multi-day",
+        choices=("fourth-runs", "fourth-balls", "recovery", "workload", "pressure"),
+        help="Choose a profile for one domestic multi-day competition",
     )
     parser.add_argument("--archive", dest="archives", action="append", type=Path)
     parser.add_argument("--fourth-innings", choices=("runs", "balls"))

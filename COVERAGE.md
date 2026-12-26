@@ -338,3 +338,34 @@ Counts below are qualifying player profiles within each competition.
 Both competitions with zero eligible matches lack recorded target overs
 throughout. Use scorecard highlights there. Zero profiles in an eligible
 competition means no player passed all filters for that metric.
+
+## Domestic multi-day profiles
+
+```sh
+python -m cricsheet_lakehouse.context --competition "County Championship" --domestic-multi-day fourth-runs
+python -m cricsheet_lakehouse.context --competition "Plunket Shield" --domestic-multi-day fourth-balls --result draw
+python -m cricsheet_lakehouse.context --competition "Sheffield Shield" --domestic-multi-day recovery --archive source.zip
+python -m cricsheet_lakehouse.context --competition "Bob Willis Trophy" --domestic-multi-day pressure --archive source.zip
+```
+
+Choose a single club MDM competition. Sponsor-era labels remain separate.
+The two fourth-innings modes use the catalog. Recovery, pressure and
+workload require matching deliveries (repeat `--archive` as needed).
+The same [recovery](#test-recovery) and [bowling](#test-bowling) rules apply.
+Forfeited innings are excluded. Bowling counts are individual bowler
+innings of at least 120 legal balls. A streak can span spells.
+
+| Source label | Fixtures | Fourth innings | Recovery stands | Bowling innings |
+|---|---:|---:|---:|---:|
+| Bob Willis Trophy | 47 | 32 | 62 | 196 |
+| County Championship | 750 | 423 | 704 | 3,672 |
+| LV= County Championship | 262 | 167 | 237 | 1,350 |
+| Major League Tournament | 134 | 61 | 128 | 435 |
+| Marsh Sheffield Shield | 19 | 16 | 16 | 127 |
+| Plunket Shield | 355 | 260 | 328 | 1,738 |
+| Sheffield Shield | 208 | 155 | 232 | 1,159 |
+| Specsavers County Championship | 471 | 284 | 473 | 2,342 |
+| Total | 2,246 | 1,398 | 2,180 | 11,019 |
+
+The snapshot contains only men's domestic multi-day matches. The 17
+international MDM fixtures are outside this selection.

@@ -48,9 +48,13 @@ def build(db, scope, needed, archives, player):
         for num, inn in enumerate(doc["innings"], 1):
             side = inn["team"]
             other = next(t for t in info["teams"] if t != side)
-            if inn.get("super_over") or any(
-                scope[k] and scope[k].casefold() != name.casefold()
-                for k, name in (("team", side), ("opponent", other))
+            if (
+                inn.get("forfeited")
+                or inn.get("super_over")
+                or any(
+                    scope[k] and scope[k].casefold() != name.casefold()
+                    for k, name in (("team", side), ("opponent", other))
+                )
             ):
                 continue
             r = recovery(inn)

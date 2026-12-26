@@ -32,9 +32,13 @@ def build(db, scope, needed, archives, player, mode):
         for num, inn in enumerate(doc["innings"], 1):
             other = inn["team"]
             side = next(t for t in info["teams"] if t != other)
-            if inn.get("super_over") or any(
-                scope[k] and scope[k].casefold() != name.casefold()
-                for k, name in (("team", side), ("opponent", other))
+            if (
+                inn.get("forfeited")
+                or inn.get("super_over")
+                or any(
+                    scope[k] and scope[k].casefold() != name.casefold()
+                    for k, name in (("team", side), ("opponent", other))
+                )
             ):
                 continue
             for name, r in sequences(inn).items():

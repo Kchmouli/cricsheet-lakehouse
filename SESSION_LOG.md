@@ -4,6 +4,12 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-26 | Domestic multi-day profiles
+
+All 40 combinations produced candidates. Excluded 14 forfeited innings.
+Verified Kimber and Briggs from deliveries. Ruff and 17 targeted tests
+passed. Next, assess 17 international MDM fixtures.
+
 ## 2026-12-26 | Domestic one-day profiles
 
 Checked 27 competition and metric combinations. Verified S Glenn's 3.30
@@ -27,10 +33,3 @@ targeted tests passed. Next, define Test bowling endurance.
 Verified 5,530 batting records and 685 reconstructed targets against raw
 deliveries. Twelve targeted tests passed. Rendered six local drafts.
 Next, investigate Test partnerships after early wickets.
-
-## 2026-12-25 | ODI profiles
-
-Validated 524 women's and 2,181 men's standard chases. Recounted leading
-profiles from raw deliveries for all three modes and both genders. Nine
-targeted tests passed. Generated nine local drafts. Next, examine Test
-fourth innings.
