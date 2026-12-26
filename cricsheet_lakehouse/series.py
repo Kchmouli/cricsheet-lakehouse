@@ -3,6 +3,7 @@
 import argparse
 import json
 import sqlite3
+import sys
 from collections import Counter
 from contextlib import closing
 from datetime import date
@@ -14,14 +15,39 @@ from .preview import preview, schedule
 from .social import CREDIT, scoped_story
 
 
-def compose(db, rows, today, archives, history, thread):
+def support(entry):
+    return len({r["match_id"] for r in entry["story"]["evidence"]})
+
+
+def choose(entries):
+    """Prefer the largest match sample per topic, keeping input order on ties."""
+    best = {}
+    for entry in entries:
+        topic = entry["story"]["topic"]
+        if topic not in best or support(entry) > support(best[topic]):
+            best[topic] = entry
+    strong = [e for e in best.values() if support(e) >= 3]
+    if len(strong) >= 2:
+        return strong, "Distinct topics each draw on at least three matches."
+    return [
+        max(best.values(), key=support)
+    ], "Fewer than two distinct topics have three supporting matches each."
+
+
+def compose(db, rows, today, archives, history, thread, *, auto=False):
     selected = schedule(rows, today, 7)
-    if not (2 <= len(selected) <= 6 if thread else len(selected) == 1):
+    enrich = False
+    if auto:
+        if thread or not 1 <= len(selected) <= 6:
+            raise ValueError("Use --auto alone with one to six requests")
+        if len(selected) == 1 and selected[0][1].get("profile") == "dependency":
+            enrich = True
+    elif not (2 <= len(selected) <= 6 if thread else len(selected) == 1):
         raise ValueError(
             "Select one request or use --thread with 2 to 6 distinct requests in the next seven days"
         )
-    facts = []
     evidence = []
+    unavailable = []
     topics = set()
     identity = None
     for day, row in selected:
@@ -29,6 +55,9 @@ def compose(db, rows, today, archives, history, thread):
             raise ValueError("Specify a player and one metric or profile per request")
         report = preview(db, row, today, archives, 1, history, fresh=True)
         if not report["candidates"]:
+            if auto:
+                unavailable.append(row)
+                continue
             raise ValueError("No eligible unreviewed story for " + str(row))
         c = report["candidates"][0]
         scope = report["scope"]
@@ -41,18 +70,68 @@ def compose(db, rows, today, archives, history, thread):
             row["balls_per_over"],
             c.get("player_id"),
         )
-        if not key[-1] or (identity and identity != key) or c["topic"] in topics:
+        if (
+            not key[-1]
+            or (identity and identity != key)
+            or (not auto and c["topic"] in topics)
+        ):
             raise ValueError(
                 "Use distinct topics for the same player, fixture date and competition scope"
             )
         identity = key
         topics.add(c["topic"])
-        name = c["player"]
-        event = row["competition"]
-        period = scope["first"] + " to " + scope["last"]
         evidence.append(
             {"scope": scope, "story": c, "catalog_version": report["catalog_version"]}
         )
+    if enrich and evidence:
+        # Use the resolved ID so a namesake cannot supply the second topic.
+        player_id = evidence[0]["story"]["player_id"]
+        extra = {**selected[0][1], "profile": "team-share", "last_seasons": 1}
+        extra.pop("player")
+        report = preview(db, extra, today, archives, sys.maxsize, history, fresh=True)
+        candidate = next(
+            (c for c in report["candidates"] if c["player_id"] == player_id), None
+        )
+        if candidate:
+            report["scope"]["schedule"] = {**extra, "player": player_id}
+            evidence.append(
+                {
+                    "scope": report["scope"],
+                    "story": candidate,
+                    "catalog_version": report["catalog_version"],
+                }
+            )
+        else:
+            unavailable.append({**extra, "player": player_id})
+    if not evidence:
+        raise ValueError("No eligible unreviewed stories")
+    reason = "Format selected manually."
+    counts = [{"topic": e["story"]["topic"], "matches": support(e)} for e in evidence]
+    if auto:
+        evidence, reason = choose(evidence)
+        thread = len(evidence) > 1
+    data = assemble(db, evidence, thread)
+    data["selection"] = {
+        "automatic": auto,
+        "format": "thread" if thread else "single",
+        "reason": reason,
+        "samples": counts,
+        "unavailable": unavailable,
+    }
+    return data
+
+
+def assemble(db, evidence, thread):
+    facts = []
+    topics = {e["story"]["topic"] for e in evidence}
+    for entry in evidence:
+        scope = entry["scope"]
+        c = entry["story"]
+        row = scope["schedule"]
+        day = row["date"]
+        name = c["player"]
+        event = row["competition"]
+        period = scope["first"] + " to " + scope["last"]
         title, _, value, unit, detail, caption = scoped_story(c, scope)
         if c["topic"] == "dependency":
             totals = Counter()
@@ -169,7 +248,11 @@ def slide(data, f, index):
         if "period" in f or bars
         else ""
     )
-    if f["title"] in ("Boundary share", "Team share") and f["value"].endswith("%"):
+    visual = ""
+    if f["title"] == "Team share" and f["value"].endswith("%"):
+        pct = float(f["value"][:-1])
+        visual = f'<div class="ring" style="background:conic-gradient(#cafa70 {pct}%,#44656a 0)"><span>Team runs</span></div>'
+    elif f["title"] == "Boundary share" and f["value"].endswith("%"):
         detail += (
             f'<aside><i style="width:{float(f["value"].rstrip("%"))}%"></i></aside>'
         )
@@ -181,12 +264,14 @@ def slide(data, f, index):
     header,footer{{font-size:25px;font-weight:bold;letter-spacing:1px}}
     header b{{color:#cafa70}}h1{{font-size:52px;margin:20px 0}}strong{{font-size:150px;line-height:1.06;color:#cafa70;letter-spacing:-5px}}
     h2{{font-size:51px;margin:18px 0}}section{{border-left:9px solid #ff896e;padding-left:30px}}
+    .ring{{width:285px;height:285px;border-radius:50%;display:grid;place-items:center;margin:28px auto 0}}
+    .ring span{{background:#092f36;border-radius:50%;width:211px;line-height:211px;text-align:center;font-size:32px}}
     .row{{display:grid;grid-template-columns:170px 1fr 100px;gap:16px;padding:10px 0;font-size:34px}}
     aside{{margin-top:44px;background:#44656a}}aside i{{display:block}}i{{background:#cafa70;height:22px;border-radius:3px}}footer{{border-top:2px solid #598784;padding-top:26px}}
     </style><main><header><b>CRICSHEET LAKEHOUSE</b>{number}</header>
     <div>{heading}<h1>{escape(f["title"])}</h1>
     <strong>{escape(f["value"])}</strong><h2>{escape(f["unit"])}</h2></div>
-    <section>{detail}</section><small>{escape(f.get("period", ""))}</small>
+    {visual}<section>{detail}</section><small>{escape(f.get("period", ""))}</small>
     <footer>Cricsheet.org <span>Open Data Commons Attribution 1.0</span></footer></main>"""
 
 
@@ -218,6 +303,7 @@ def export(data, out, channel):
         """<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Story review</title>
     <style>body{font:18px/1.5 Arial;margin:4vw;background:#edf2eb;color:#092a30}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:20px}article{background:white;padding:16px}img{width:100%}p{white-space:pre-wrap;overflow-wrap:anywhere}</style>
     <h1>Local story review</h1><a href="instagram.txt">Instagram caption</a> / <a href="story.json">Evidence</a><main>"""
+        + f'<p style="grid-column:1/-1"><b>{escape(data["selection"]["format"].title())}</b> &middot; {escape(data["selection"]["reason"])}</p>'
         + "".join(links)
         + "</main>",
         encoding="utf-8",
@@ -228,7 +314,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("schedule", type=Path)
     parser.add_argument("--today", type=date.fromisoformat, default=date.today())
-    parser.add_argument("--thread", action="store_true")
+    formats = parser.add_mutually_exclusive_group()
+    formats.add_argument("--thread", action="store_true")
+    formats.add_argument(
+        "--auto",
+        action="store_true",
+        help="Choose a single or a thread from unreviewed evidence",
+    )
     parser.add_argument("--archive", type=Path, action="append")
     parser.add_argument("--db", type=Path, default=Path("data/analytics.sqlite"))
     parser.add_argument(
@@ -244,8 +336,15 @@ def main():
         ) as db:
             db.execute("BEGIN")
             data = compose(
-                db, rows, args.today, args.archive, args.history, args.thread
+                db,
+                rows,
+                args.today,
+                args.archive,
+                args.history,
+                args.thread,
+                auto=args.auto,
             )
+        print(data["selection"]["format"], data["selection"]["reason"])
         export(data, args.out, args.channel)
         print(len(data["posts"]), "drafts", args.out / "index.html")
     except (ValueError, OSError, sqlite3.Error, ImportError, BadZipFile) as exc:

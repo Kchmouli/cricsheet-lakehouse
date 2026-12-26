@@ -36,7 +36,8 @@ format gaps. The [preview queue](COVERAGE.md#fixture-preview-queue) reads local 
 [Advanced previews](COVERAGE.md#advanced-scheduled-previews) support format-specific profiles.
 [Fixture discovery](COVERAGE.md#fixture-discovery) supports eight calendars.
 The [editorial calendar](COVERAGE.md#daily-editorial-calendar) ranks local drafts.
-[X threads and Instagram carousels](COVERAGE.md#x-and-instagram-drafts) are opt-in.
+[X threads and Instagram carousels](COVERAGE.md#x-and-instagram-drafts) support
+[automatic format selection](COVERAGE.md#automatic-format-selection).
 Next, connect calendar selections to review decisions. Squad data remains missing.
 
 [Working agreement](AGENTS.md) | [Roadmap](ROADMAP.md) | [Recent work](SESSION_LOG.md)

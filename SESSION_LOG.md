@@ -4,6 +4,12 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-26 | Automatic social format selection
+
+Verified a single IPL request generated five posts and slides. A temporary
+review record triggered single-post fallback. Inspected the team-share
+ring. Ruff and 13 tests passed. Next, connect editorial decisions.
+
 ## 2026-12-26 | X and Instagram player stories
 
 Rendered the five-part historical Kohli example with a season chart
@@ -27,9 +33,3 @@ Next, diversify daily selections and avoid repetitive matchups.
 Replayed all eight IPL topics and examples across the other formats.
 Verified Kohli's boundary and team shares from deliveries. Ruff and 14
 targeted tests passed. Next, assess fixture discovery.
-
-## 2026-12-26 | Fixture preview queue
-
-Verified the IPL replay from deliveries (Kohli 2,592 runs and Malinga
-31 wickets). Checked rendered drafts. Ruff and eight tests passed.
-Next, add advanced profiles to scheduled previews.

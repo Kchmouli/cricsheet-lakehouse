@@ -1,0 +1,13 @@
+[
+  {
+    "date": "2025-03-22",
+    "competition": "Indian Premier League",
+    "gender": "male",
+    "level": "club",
+    "format": "T20",
+    "balls_per_over": 6,
+    "last_seasons": 5,
+    "player": "Kohli",
+    "profile": "dependency"
+  }
+]

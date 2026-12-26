@@ -606,3 +606,29 @@ ordered Instagram images, caption and story.json evidence. The local text
 budgets are conservative checks, not platform validation. Check lengths
 and wording before posting. This command does not upload, schedule or
 mark drafts reviewed. Video generation remains future work.
+
+### Automatic format selection
+
+Use `--auto` instead of `--thread` to let the editor choose. Replay the
+[single-request example](examples/auto-player.json) with matching archives.
+
+```sh
+python -m cricsheet_lakehouse.series examples/auto-player.json --today 2025-03-22 --archive source.zip --auto --out data/social/kohli-smart
+```
+
+The default remains one post. Automatic mode accepts one to six in-window
+requests. A lone six-ball T20 boundary-share request also checks the latest
+recorded season's team-share leaders for the same player ID. For other
+profiles provide the related requests explicitly.
+
+Reviewed and ineligible candidates are excluded. Within each topic keep
+the largest distinct-match sample, breaking ties in input order. Use a
+thread and carousel when at least two topics each have three or more
+supporting matches. Use only those qualifying topics. Otherwise choose
+the single topic with the most matches. This is an editorial heuristic.
+Evidence can overlap between topics. Missing archives and incompatible
+identities remain errors. No eligible story means no export.
+
+The review page explains the choice. The selection object in story.json
+records sample counts and unavailable requests. The team-share ring shows
+the player's contribution in green against the rest of the team's runs.
