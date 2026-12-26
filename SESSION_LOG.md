@@ -4,6 +4,12 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-26 | X and Instagram player stories
+
+Rendered the five-part historical Kohli example with a season chart
+and share graphics. Verified single-post output and inspected the carousel.
+Ruff and 12 targeted tests passed. Next, connect editorial decisions.
+
 ## 2026-12-26 | Daily editorial calendar
 
 Planned 13 distinct player stories from the seven-day schedule, with five
@@ -27,9 +33,3 @@ targeted tests passed. Next, assess fixture discovery.
 Verified the IPL replay from deliveries (Kohli 2,592 runs and Malinga
 31 wickets). Checked rendered drafts. Ruff and eight tests passed.
 Next, add advanced profiles to scheduled previews.
-
-## 2026-12-26 | International ODM and Hundred profiles
-
-Audited 895 fixtures. Checked four Hundred performances and Garth's
-48 off 31 from deliveries. Reviewed local cards. Ruff and 28 targeted
-tests passed. Next, plan fixture-driven drafts with explicit dates.

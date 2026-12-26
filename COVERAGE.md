@@ -580,3 +580,29 @@ Default capacity is three drafts per fixture date. The calendar can leave
 slots empty. It never records reviews, schedules jobs or publishes posts.
 The same historical cutoff applies throughout the window. Confirm local
 fixture dates, times, team names and availability before using a draft.
+
+## X and Instagram drafts
+
+Use a separate preview schedule for one player story. Give each row a
+player and an explicit metric or profile. The default requires one eligible
+request and generates one post and one image. For a thread, select two to
+six distinct topics about the same player ID, competition, date, gender,
+level, format and balls per over. Rows must be inside the seven-day window.
+Each contributes its highest-ranked unreviewed candidate. The tool stops
+on missing evidence, mixed identities or incompatible requests.
+
+Replay the [Kohli example](examples/advanced-replay.json) with the existing
+Playwright setup and matching ZIPs.
+
+```sh
+python -m cricsheet_lakehouse.series examples/advanced-replay.json --today 2025-03-22 --archive source.zip --thread --out data/social/kohli-carousel
+```
+
+The first and last posts open and close the discussion. A boundary-share
+profile with two to five represented seasons adds a chart of the runs in
+the selected evidence. Source season labels are preserved. Each graphic
+is 1080 by 1350 pixels. Open index.html to review the numbered X texts,
+ordered Instagram images, caption and story.json evidence. The local text
+budgets are conservative checks, not platform validation. Check lengths
+and wording before posting. This command does not upload, schedule or
+mark drafts reviewed. Video generation remains future work.

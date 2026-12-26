@@ -1,0 +1,256 @@
+"""Prepare one player story for X and Instagram without publishing."""
+
+import argparse
+import json
+import sqlite3
+from collections import Counter
+from contextlib import closing
+from datetime import date
+from html import escape
+from pathlib import Path
+from zipfile import BadZipFile
+
+from .preview import preview, schedule
+from .social import CREDIT, scoped_story
+
+
+def compose(db, rows, today, archives, history, thread):
+    selected = schedule(rows, today, 7)
+    if not (2 <= len(selected) <= 6 if thread else len(selected) == 1):
+        raise ValueError(
+            "Select one request or use --thread with 2 to 6 distinct requests in the next seven days"
+        )
+    facts = []
+    evidence = []
+    topics = set()
+    identity = None
+    for day, row in selected:
+        if not row.get("player") or not (row.get("profile") or row.get("metric")):
+            raise ValueError("Specify a player and one metric or profile per request")
+        report = preview(db, row, today, archives, 1, history, fresh=True)
+        if not report["candidates"]:
+            raise ValueError("No eligible unreviewed story for " + str(row))
+        c = report["candidates"][0]
+        scope = report["scope"]
+        key = (
+            day,
+            row["competition"],
+            row["gender"],
+            row["level"],
+            row["format"],
+            row["balls_per_over"],
+            c.get("player_id"),
+        )
+        if not key[-1] or (identity and identity != key) or c["topic"] in topics:
+            raise ValueError(
+                "Use distinct topics for the same player, fixture date and competition scope"
+            )
+        identity = key
+        topics.add(c["topic"])
+        name = c["player"]
+        event = row["competition"]
+        period = scope["first"] + " to " + scope["last"]
+        evidence.append(
+            {"scope": scope, "story": c, "catalog_version": report["catalog_version"]}
+        )
+        title, _, value, unit, detail, caption = scoped_story(c, scope)
+        if c["topic"] == "dependency":
+            totals = Counter()
+            for item in c["evidence"]:
+                season = db.execute(
+                    "SELECT season FROM matches WHERE match_id=? AND sha256=?",
+                    (item["match_id"], item["sha256"]),
+                ).fetchone()
+                if not season:
+                    raise ValueError("Missing season evidence")
+                totals[season[0]] += item["counts"]["runs"]
+            if sum(totals.values()) != c["denominator"]:
+                raise ValueError("Season totals disagree with player runs")
+            if thread and 2 <= len(totals) <= 5:
+                bars = [
+                    (s, totals[s]) for s in reversed(scope["seasons"]) if s in totals
+                ]
+                breakdown = "\n".join(f"{s}   {n:,}" for s, n in bars)
+                facts.append(
+                    {
+                        "title": "Runs by season",
+                        "value": f"{c['denominator']:,}",
+                        "unit": "runs",
+                        "detail": breakdown,
+                        "bars": bars,
+                        "text": f"{name} scored {c['denominator']:,} runs in the {event} over these seasons.\n\n{breakdown}",
+                    }
+                )
+            title = "Boundary share"
+        if c["topic"] == "team-share":
+            title = "Team share"
+        if "profile" in row:
+            caption = caption.removeprefix(
+                f"{scope['preview']} History from {scope['first']} to {scope['last']}. "
+            )
+            if c["topic"] != "team-share":
+                caption = period + ". " + caption
+        else:
+            caption = f"{title} ({period}). {name} recorded {value} {unit}. {detail}"
+        facts.append(
+            {
+                "title": title,
+                "value": value,
+                "unit": unit,
+                "detail": detail,
+                "text": caption,
+                "period": period,
+            }
+        )
+    if thread:
+        hook = f"What do the numbers tell us about {name}?"
+        question = "Which of these numbers surprised you most?"
+        if topics == {"dependency", "team-share"}:
+            hook = f"How much did {name} rely on boundaries? And how much did the team rely on {name}?"
+            question = "Which tells you more about a batter's role, boundary share or share of team runs?"
+        facts.insert(
+            0,
+            {
+                "title": event,
+                "value": name,
+                "unit": "In numbers",
+                "detail": hook,
+                "text": f"{event} | {hook}",
+            },
+        )
+        facts.append(
+            {
+                "title": event,
+                "value": name,
+                "unit": "Your take",
+                "detail": question,
+                "text": question,
+            }
+        )
+    posts = []
+    for i, f in enumerate(facts, 1):
+        text = f["text"]
+        if i == len(facts):
+            text += "\n\nCricsheet https://cricsheet.org/ | ODC-By https://opendatacommons.org/licenses/by/1-0/"
+        if thread:
+            text += f"\n\n{i}/{len(facts)}"
+        if sum(1 if ord(ch) < 128 else 2 for ch in text) > 280:
+            raise ValueError(
+                f"Post {i} exceeds the conservative X text budget. Shorten the selection or wording."
+            )
+        posts.append(text)
+    caption = (
+        "\n\n".join(f["text"] for f in facts) + "\n\n" + CREDIT + "\n#CricketStats"
+    )
+    if len(caption) > 2200:
+        raise ValueError("Instagram caption exceeds the local text budget")
+    return {
+        "name": name,
+        "competition": event,
+        "date": str(day),
+        "slides": facts,
+        "posts": posts,
+        "instagram": caption,
+        "evidence": evidence,
+    }
+
+
+def slide(data, f, index):
+    bars = f.get("bars", [])
+    detail = escape(f["detail"])
+    if bars:
+        peak = max(n for _, n in bars)
+        detail = "".join(
+            f'<div class="row">{escape(s)}<i style="width:{max(1, round(n * 100 / peak))}%"></i><b>{n:,}</b></div>'
+            for s, n in bars
+        )
+    heading = (
+        escape(data["competition"]) + " &middot; " + escape(data["name"])
+        if "period" in f or bars
+        else ""
+    )
+    if f["title"] in ("Boundary share", "Team share") and f["value"].endswith("%"):
+        detail += (
+            f'<aside><i style="width:{float(f["value"].rstrip("%"))}%"></i></aside>'
+        )
+    number = f"{index:02} / {len(data['slides']):02}"
+    return f"""<!doctype html><meta charset="utf-8"><style>
+    *{{box-sizing:border-box}}body{{margin:0;font:38px/1.25 Arial;background:radial-gradient(circle at 94% 0%,#17635c,#082f36 55%);color:#f5f8ef}}
+    main{{height:1350px;padding:78px;display:flex;flex-direction:column;justify-content:space-between;overflow-wrap:anywhere}}
+    header,footer,.row{{display:flex;align-items:center;justify-content:space-between}}
+    header,footer{{font-size:25px;font-weight:bold;letter-spacing:1px}}
+    header b{{color:#cafa70}}h1{{font-size:52px;margin:20px 0}}strong{{font-size:150px;line-height:1.06;color:#cafa70;letter-spacing:-5px}}
+    h2{{font-size:51px;margin:18px 0}}section{{border-left:9px solid #ff896e;padding-left:30px}}
+    .row{{display:grid;grid-template-columns:170px 1fr 100px;gap:16px;padding:10px 0;font-size:34px}}
+    aside{{margin-top:44px;background:#44656a}}aside i{{display:block}}i{{background:#cafa70;height:22px;border-radius:3px}}footer{{border-top:2px solid #598784;padding-top:26px}}
+    </style><main><header><b>CRICSHEET LAKEHOUSE</b>{number}</header>
+    <div>{heading}<h1>{escape(f["title"])}</h1>
+    <strong>{escape(f["value"])}</strong><h2>{escape(f["unit"])}</h2></div>
+    <section>{detail}</section><small>{escape(f.get("period", ""))}</small>
+    <footer>Cricsheet.org <span>Open Data Commons Attribution 1.0</span></footer></main>"""
+
+
+def export(data, out, channel):
+    from playwright.sync_api import sync_playwright
+
+    out.mkdir(parents=True, exist_ok=False)
+    links = []
+    with sync_playwright() as driver:
+        browser = driver.chromium.launch(channel=channel)
+        page = browser.new_page(viewport={"width": 1080, "height": 1350})
+        for i, (fact, post) in enumerate(
+            zip(data["slides"], data["posts"], strict=True), 1
+        ):
+            page.set_content(slide(data, fact, i))
+            if page.evaluate(
+                "document.body.scrollHeight>1350 || document.body.scrollWidth>1080"
+            ):
+                raise ValueError(f"Slide {i} overflows")
+            page.screenshot(path=out / f"{i:02}.png")
+            (out / f"x-{i:02}.txt").write_text(post, encoding="utf-8")
+            links.append(
+                f'<article><img alt="{escape(fact["title"])}" src="{i:02}.png"><p>{escape(post)}</p></article>'
+            )
+        browser.close()
+    (out / "instagram.txt").write_text(data["instagram"], encoding="utf-8")
+    (out / "story.json").write_text(json.dumps(data, indent=2), encoding="utf-8")
+    (out / "index.html").write_text(
+        """<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Story review</title>
+    <style>body{font:18px/1.5 Arial;margin:4vw;background:#edf2eb;color:#092a30}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:20px}article{background:white;padding:16px}img{width:100%}p{white-space:pre-wrap;overflow-wrap:anywhere}</style>
+    <h1>Local story review</h1><a href="instagram.txt">Instagram caption</a> / <a href="story.json">Evidence</a><main>"""
+        + "".join(links)
+        + "</main>",
+        encoding="utf-8",
+    )
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("schedule", type=Path)
+    parser.add_argument("--today", type=date.fromisoformat, default=date.today())
+    parser.add_argument("--thread", action="store_true")
+    parser.add_argument("--archive", type=Path, action="append")
+    parser.add_argument("--db", type=Path, default=Path("data/analytics.sqlite"))
+    parser.add_argument(
+        "--history", type=Path, default=Path("data/story-reviews.sqlite")
+    )
+    parser.add_argument("--channel", default="msedge")
+    parser.add_argument("--out", type=Path, required=True)
+    args = parser.parse_args()
+    try:
+        rows = json.loads(args.schedule.read_text(encoding="utf-8-sig"))
+        with closing(
+            sqlite3.connect(args.db.resolve().as_uri() + "?mode=ro", uri=True)
+        ) as db:
+            db.execute("BEGIN")
+            data = compose(
+                db, rows, args.today, args.archive, args.history, args.thread
+            )
+        export(data, args.out, args.channel)
+        print(len(data["posts"]), "drafts", args.out / "index.html")
+    except (ValueError, OSError, sqlite3.Error, ImportError, BadZipFile) as exc:
+        parser.error(str(exc))
+
+
+if __name__ == "__main__":
+    main()
