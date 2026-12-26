@@ -104,6 +104,9 @@ def scoped_story(c, scope):
         return title, c["player"], c["value"], c["measure"], c["detail"], caption
     if "headline" in c:
         topic = {
+            "late-runs": "Overs 41-50",
+            "hundred-finish": "Balls 81-100",
+            "hundred-control": "Balls 81-100",
             "fourth": "Fourth innings",
             "rebuild": "Early wickets",
             "pressure": "Bowling pressure",
@@ -113,6 +116,8 @@ def scoped_story(c, scope):
         if topic:
             event = ("Test" if scope["format"] == "Test" else event) + " / " + topic
         label = f"{gender}, {scope['format']}, {scope['balls_per_over']}-ball overs"
+        if c["topic"].startswith("hundred-"):
+            label = f"{gender}, five-ball sets"
         caption = f"{event} ({label}). {c['player']} | {c['headline']}. {c['detail']} {scope['sample_note']}"
         return (event, c["player"], c["value"], c["measure"], c["detail"], caption)
     measure = LABELS[c["topic"]]
@@ -184,6 +189,8 @@ def render(report, period, out, channel):
                 parts = scoped_story(c, scope)
                 gender = "Women" if scope["gender"] == "female" else "Men"
                 label = f"{gender} / {scope['format']} / {scope['balls_per_over']}b"
+                if c["topic"].startswith("hundred-"):
+                    label = f"{gender} / 100 balls"
                 dates = scope["first"] + " to " + scope["last"]
                 if "headline" in c:
                     dates = c["evidence"][0]["date"]

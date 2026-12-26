@@ -44,6 +44,8 @@ def context(
     highlights=False,
     odi=None,
     domestic_one_day=None,
+    international_one_day=None,
+    hundred=None,
     domestic_multi_day=None,
     international_multi_day=None,
     fourth_innings=None,
@@ -52,6 +54,29 @@ def context(
     archives=None,
     result=None,
 ):
+    if domestic_one_day and international_one_day:
+        raise ValueError("Choose either domestic or international one-day cricket")
+    one_day = domestic_one_day or international_one_day
+    if hundred:
+        if (
+            not competition
+            or one_day
+            or odi
+            or domestic_multi_day
+            or international_multi_day
+            or fourth_innings
+            or test_bowling
+            or test_recovery
+            or metric
+            or highlights
+            or format not in (None, "T20")
+            or level not in (None, "club")
+            or balls_per_over not in (None, 5)
+        ):
+            raise ValueError(
+                "Select one five-ball Hundred competition without other story modes"
+            )
+        format, level, balls_per_over = "T20", "club", 5
     if domestic_multi_day and international_multi_day:
         raise ValueError("Choose one multi-day level")
     multi_day = domestic_multi_day or international_multi_day
@@ -62,7 +87,7 @@ def context(
             or fourth_innings
             or test_recovery
             or test_bowling
-            or domestic_one_day
+            or one_day
             or odi
             or metric
             or highlights
@@ -84,16 +109,16 @@ def context(
     if result and not fourth_innings:
         raise ValueError("Use --result with a fourth-innings profile")
     needs_deliveries = test_recovery or test_bowling
-    if bool(archives) != bool(needs_deliveries):
+    if bool(archives) != bool(needs_deliveries or hundred):
         raise ValueError(
-            "Supply --archive only for recovery, workload or pressure profiles"
+            "Supply --archive only for recovery, workload, pressure or Hundred profiles"
         )
     if sum(map(bool, (test_recovery, test_bowling, fourth_innings))) > 1:
         raise ValueError("Choose one Test story mode")
     if not multi_day and (fourth_innings or needs_deliveries):
         if (
             odi
-            or domestic_one_day
+            or one_day
             or highlights
             or metric
             or format not in (None, "Test")
@@ -101,7 +126,8 @@ def context(
         ):
             raise ValueError("Select international Tests without other story modes")
         format, level = "Test", "international"
-    if domestic_one_day:
+    if one_day:
+        selected_level = "club" if domestic_one_day else "international"
         if (
             odi
             or not competition
@@ -109,13 +135,13 @@ def context(
             or highlights
             or match_id is not None
             or format not in (None, "ODM")
-            or level not in (None, "club")
+            or level not in (None, selected_level)
             or balls_per_over not in (None, 6)
         ):
             raise ValueError(
-                "Select one named six-ball domestic one-day competition without other story modes"
+                "Select one named six-ball one-day competition without other story modes"
             )
-        format, level, balls_per_over = "ODM", "club", 6
+        format, level, balls_per_over = "ODM", selected_level, 6
     if odi:
         if (
             metric
@@ -144,7 +170,7 @@ def context(
             ).fetchone()
             if event:
                 competition = event[0]
-        highlights = not (fourth_innings or needs_deliveries)
+        highlights = not (fourth_innings or needs_deliveries or hundred)
     if highlights and metric:
         raise ValueError("Use --metric for aggregate stories only")
     where = ["1=1"]
@@ -197,7 +223,7 @@ def context(
     ).fetchone()
     if not fixtures[0]:
         raise ValueError("No fixtures for these teams or dates")
-    if needs_deliveries:
+    if needs_deliveries or hundred:
         needed = dict(
             db.execute(
                 f"SELECT m.match_id,m.sha256 FROM matches m WHERE {selection}", values
@@ -227,7 +253,7 @@ def context(
         columns += ",f.balls,f.conceded,f.legal_balls"
     rows = db.execute(
         f"""SELECT f.player_id,f.player,m.match_id,m.date,m.sha256,f.team,f.opponent,f.number,{columns}
-        FROM matches m JOIN figures f USING(match_id) WHERE {selection} ORDER BY m.date,m.match_id,f.number,f.team,f.player_id""",
+        FROM matches m CROSS JOIN figures f USING(match_id) WHERE {selection} ORDER BY m.date,m.match_id,f.number,f.team,f.player_id""",
         values,
     )
     people = defaultdict(list)
@@ -309,10 +335,14 @@ def context(
         if k not in {"fixtures", "first", "last", "ambiguous_player_ids"}
     }
     tag = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()[:16]
-    if odi or domestic_one_day:
+    if hundred:
+        from .hundred import build
+
+        return build(db, scope, needed, archives, people, hundred)
+    if odi or one_day:
         from .odi import build
 
-        return build(db, scope, selection, values, people, odi or domestic_one_day, tag)
+        return build(db, scope, selection, values, people, odi or one_day, tag)
     if highlights:
         from .highlights import build
 
@@ -395,8 +425,13 @@ def main():
     parser.add_argument("--fourth-innings", choices=("runs", "balls"))
     parser.add_argument("--result", choices=("win", "loss", "draw", "tie"))
     parser.add_argument(
-        "--domestic-one-day", choices=("control", "acceleration", "chase")
+        "--domestic-one-day", choices=("control", "acceleration", "chase", "finish")
     )
+    parser.add_argument(
+        "--international-one-day",
+        choices=("control", "acceleration", "chase", "finish"),
+    )
+    parser.add_argument("--hundred", choices=("finish", "control"))
     parser.add_argument("--odi", choices=("control", "acceleration", "chase"))
     parser.add_argument("--metric", choices=METRICS)
     parser.add_argument(

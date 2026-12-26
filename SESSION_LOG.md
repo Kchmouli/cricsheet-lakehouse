@@ -4,6 +4,12 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-26 | International ODM and Hundred profiles
+
+Audited 895 fixtures. Checked four Hundred performances and Garth's
+48 off 31 from deliveries. Reviewed local cards. Ruff and 28 targeted
+tests passed. Next, plan fixture-driven drafts with explicit dates.
+
 ## 2026-12-26 | International multi-day profiles and coverage
 
 Nine of ten event and profile combinations yielded candidates. Verified
@@ -27,9 +33,3 @@ targeted tests passed. Next, assess domestic multi-day cricket.
 Matched 6,069 men's and 134 women's bowling innings to catalog workloads.
 Recomputed dot totals and streaks independently. Generated 12 local drafts.
 Next, assess domestic one-day coverage.
-
-## 2026-12-26 | Test recovery
-
-Verified 850 starting scores from deliveries and checked runs and legal
-balls against catalog stands. Generated six local drafts. Ruff and 12
-targeted tests passed. Next, define Test bowling endurance.

@@ -55,7 +55,7 @@ def build(db, scope, selection, values, people, mode, tag):
     sql = f"""SELECT m.match_id,m.date,m.sha256,i.number,f.team,f.opponent,f.player_id,f.player,
         i.team,p.legal_balls,p.conceded,p.wickets,p.runs,p.balls,l.runs,l.balls,
         b.runs,b.balls,b.outs
-        FROM matches m JOIN figures f USING(match_id) JOIN innings i USING(match_id,number)
+        FROM matches m CROSS JOIN figures f USING(match_id) CROSS JOIN innings i USING(match_id,number)
         LEFT JOIN phases p ON p.match_id=i.match_id AND p.number=i.number AND p.player_id=f.player_id AND p.phase=2
         LEFT JOIN phases l ON l.match_id=i.match_id AND l.number=i.number AND l.player_id=f.player_id AND l.phase=3
         LEFT JOIN (SELECT match_id,player_id,sum(runs) runs,sum(balls) balls,sum(dismissals) outs
@@ -89,6 +89,8 @@ def build(db, scope, selection, values, people, mode, tag):
             continue
         if mode == "control" and team != bat and (legal or conceded or wickets):
             stats = {"legal": legal, "conceded": conceded, "wickets": wickets}
+        elif mode == "finish" and team == bat and lr and lb and lb >= 10:
+            stats = {"runs": lr, "balls": lb}
         elif mode == "acceleration" and team == bat and mb and lb:
             stats = {
                 "middle_runs": mr,
@@ -118,7 +120,11 @@ def build(db, scope, selection, values, people, mode, tag):
         "Standard 50-over ODIs only."
         if scope["format"] == "ODI"
         else "Domestic 50-over matches with validated chases only."
+        if scope["level"] == "club"
+        else "International ODM only. Validated 50-over chases."
     )
+    if mode == "finish":
+        return late_runs(db, scope, grouped)
     candidates = []
     for pid, records in grouped.items():
         summary = summarize(mode, records)
@@ -144,6 +150,38 @@ def build(db, scope, selection, values, people, mode, tag):
         "catalog_version": db.execute("SELECT version FROM checkpoint").fetchone()[0],
         "scope": scope,
         "topics": {topic: scope},
+        "candidates": candidates,
+        "source": "Cricsheet https://cricsheet.org/",
+    }
+
+
+def late_runs(db, scope, grouped):
+    """Keep individual innings separate from repeat-performance rankings."""
+    candidates = []
+    scope["sample_note"] += " Single innings. Match start date."
+    for pid, records in grouped.items():
+        for row in records:
+            runs = row["stats"]["runs"]
+            balls = row["stats"]["balls"]
+            measure = f"runs off {balls} balls"
+            candidates.append(
+                {
+                    "topic": "late-runs",
+                    "player_id": pid,
+                    "player": row["player"],
+                    "id": f"late-runs-{row['match_id']}-{row['innings']}-{pid}",
+                    "evidence": [row],
+                    "value": str(runs),
+                    "measure": measure,
+                    "headline": f"{runs} {measure}",
+                    "detail": f"{row['team']} vs {row['opponent']} | Innings {row['innings']} | {row['date']}.",
+                }
+            )
+    candidates.sort(key=lambda c: (-int(c["value"]), c["id"]))
+    return {
+        "catalog_version": db.execute("SELECT version FROM checkpoint").fetchone()[0],
+        "scope": scope,
+        "topics": {"late-runs": scope},
         "candidates": candidates,
         "source": "Cricsheet https://cricsheet.org/",
     }

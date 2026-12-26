@@ -29,11 +29,11 @@ profiles require compatible rules, evidence and sufficient samples.
 | Group | Men | Women | Additional profiles |
 |---|---:|---:|---|
 | Domestic T20, six-ball | 7,134 | 1,280 | [T20 discovery](#advanced-t20-discovery) |
-| Domestic Hundred, five-ball | 201 | 188 | Pending |
+| Domestic Hundred, five-ball | 201 | 188 | [Closing 20 balls](#hundred-profiles) |
 | International T20 | 3,697 | 2,257 | T20 discovery |
 | International IT20 | 240 | 80 | T20 discovery |
 | International ODI | 2,660 | 629 | [Three ODI profiles](#odi-profiles) |
-| International ODM | 476 | 30 | Pending |
+| International ODM | 476 | 30 | [One-day profiles](#international-one-day-profiles) |
 | Domestic ODM | 1,264 | 327 | [One-day profiles](#domestic-one-day-profiles) in seven of nine labels |
 | Tests | 909 | 25 | Fourth innings, recovery, workload and pressure |
 | Domestic MDM | 2,246 | 0 | [Five multi-day profiles](#domestic-multi-day-profiles) |
@@ -108,9 +108,9 @@ uv run --no-project --with playwright python -m cricsheet_lakehouse.social --arc
   Trophy were present under those labels. An absent label does not prove
   a match never occurred. Cross-season comparisons need reviewed mappings
   for renamed teams and competitions such as the T20 Blast.
-- Prioritize international ODM profiles and five-ball Hundred analysis.
-  These 895 matches currently have basic measures and highlights.
-  Missing target data also limits domestic one-day coverage.
+- Full-length profiles exclude shortened games. Missing targets and
+  small player samples limit one-day coverage. Use highlights when the
+  selected profile yields no candidates.
 - Source archives contain historical observations. Upcoming fixtures,
   squad availability and news relevance require separate inputs. No
   automatic schedule matching, live scoring or external posting is enabled.
@@ -408,3 +408,50 @@ international MDM only. Select one event. Tests remain separate.
 Coverage spans 2006 to 2017 and is incomplete. Both Shield matches
 reached three wickets above 50 in every innings. An empty recovery
 selection is expected. Avoid tournament-wide record claims.
+
+## International one-day profiles
+
+```sh
+python -m cricsheet_lakehouse.context --competition "ICC Women's World Cup Qualifier" --international-one-day finish --player "KJ Garth"
+python -m cricsheet_lakehouse.context --competition "CWC Challenge League" --international-one-day control
+```
+
+These profiles select international ODM fixtures separately from ODIs.
+The same validated [50-over criteria](#odi-profiles) apply. Of 506 fixtures
+across 25 labels, 404 passed. Control returned 33 player profiles across
+five labels. Acceleration and chase returned none at the existing
+multi-match thresholds.
+
+Use `finish` for individual innings in either international or domestic
+one-day ODM competitions. Rank positive batter runs in overs 41-50 with
+at least ten balls faced in that window. International ODM produced
+1,074 performances across 23 labels. ICC Cricket World Cup Qualifier had
+no validated matches. ICC Women's World Cup Qualifying Series Europe Region
+had no qualifying positive score. Keep raw event labels separate.
+
+## Hundred profiles
+
+```sh
+python -m cricsheet_lakehouse.context --competition "The Hundred Women's Competition" --hundred finish --player "DJS Dottin" --archive source.zip
+python -m cricsheet_lakehouse.context --competition "The Hundred Men's Competition" --hundred control --last-seasons 1 --archive source.zip
+```
+
+Supply matching archives, repeating `--archive` as needed. Select club T20
+with five-ball sets. Require two regulation innings, 20 scheduled sets
+and a 20-set chase target. Exclude no-results, method-adjusted matches
+and innings exceeding 100 legal balls. Ignore super overs.
+
+Rank single innings in scheduled balls 81-100. Wides and no-balls do
+not advance the window. Finish ranks batter runs descending with at least
+five balls faced, excluding wides from balls faced. Control ranks runs
+charged ascending with at least ten legal deliveries. Byes and leg byes
+are excluded from bowler runs. Ties use a stable ID.
+
+| Competition | Eligible / fixtures | Batting performances | Bowling performances |
+|---|---:|---:|---:|
+| Women | 179 / 188 | 562 | 137 |
+| Men | 189 / 201 | 614 | 244 |
+
+Use team, opponent, season or date filters to narrow the story.
+Add `--limit 2 --out data/social/my-preview` with a new directory for
+local review. No schedule lookup or automatic posting is performed.
