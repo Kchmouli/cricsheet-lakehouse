@@ -41,7 +41,7 @@ class Validation(unittest.TestCase):
                 mid = str(i)
                 balls = [
                     {"bowler": "X", "batter": "Y", "runs": {"total": n, "batter": n}}
-                    for n in ([0] * 10 + [1] * 10 if i == 1 else [1] * 20)
+                    for n in ([0] * 10 + [1] * 10 if i == 1 else [0, 1] * 10)
                 ]
                 doc = {
                     "info": {
@@ -113,7 +113,7 @@ class Validation(unittest.TestCase):
         return validate(self.db, self.archives, self.root, self.days)
 
     def test_replay(self):
-        for pick in ["bat:Y", "dots:X"]:
+        for pick in ["bat:Y", "dots:X", "running:Y"]:
             self.export(pick)
             self.assertEqual(
                 [r["status"] for r in self.report()], ["PASS"] + ["FAIL"] * 6

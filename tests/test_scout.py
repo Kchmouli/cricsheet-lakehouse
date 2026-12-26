@@ -27,6 +27,11 @@ class ScoutTest(unittest.TestCase):
             "info": {"match_type": "T20"},
             "innings": [inn, {**inn, "super_over": True}],
         }
-        self.assertEqual(list(performances(doc)), [("bat", "A", 40), ("dots", "B", 10)])
+        self.assertEqual(
+            list(performances(doc)),
+            [("bat", "A", 40), ("running", "A", 0), ("dots", "B", 10)],
+        )
         doc["info"]["match_type"] = "ODI"
-        self.assertEqual(list(performances(doc)), [("dots", "B", 10)])
+        self.assertEqual(
+            list(performances(doc)), [("running", "A", 0), ("dots", "B", 10)]
+        )

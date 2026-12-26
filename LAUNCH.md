@@ -102,6 +102,21 @@ are excluded. Evidence positions are one-based over and delivery
 indices including extras. Review the gallery and obtain separate
 platform approvals before posting.
 
+### Ten balls without a four or six
+
+Use the running:name selector with an exact source name for ODIs or T20s.
+The value is the highest total in ten consecutive balls faced by one
+batter with only 0, 1, 2 or 3 runs off the bat on each ball. A batter
+score of four or more breaks the sequence, even if it was all run.
+Wides are omitted. No-balls count as balls faced and extras add nothing.
+The ten balls can span overs and changes of strike. Ties use the earliest
+stretch. The graphic highlights twos and threes.
+
+Each qualifying innings contributes one maximum to the comparison pool,
+including zero. Innings without a qualifying stretch are excluded.
+Longer innings offer more chances to find a stretch. This measure describes
+scoring patterns and cannot establish running speed or who called a run.
+
 ## Rank matchup performances
 
     python -m cricsheet_lakehouse.scout India Zimbabwe --format ODI --gender male --archive path/to/source.zip
@@ -136,7 +151,7 @@ and club competition. International fixtures use all head-to-head events.
 Check fixture dates independently before using a recommendation.
 
 Each day's suggestion favors fresh results within a matchup, rotating
-batting and bowling when possible, then rarity. Exact player names and
+the three metrics when possible, then rarity. Exact player names and
 match IDs cannot recur among suggestions. Numeric match folders in the
 plan, reserves or any owner decision on either platform are excluded.
 Other folder names cannot identify a historical match. The ledger_present

@@ -1,6 +1,6 @@
 import unittest
 
-from cricsheet_lakehouse.moments import moment
+from cricsheet_lakehouse.moments import moment, running_window
 
 
 def ball(n, bowler="B", **extras):
@@ -27,6 +27,21 @@ def build(balls, pick="bat:A"):
 
 
 class MomentsTest(unittest.TestCase):
+    def test_running(self):
+        self.assertIsNone(running_window([1] * 9 + [4] + [2] * 9))
+        self.assertEqual(running_window([0] + [2] * 11), (1, 20))
+        self.assertEqual(running_window([1] * 10 + [5] + [3] * 10), (11, 30))
+        data = build(
+            [ball(6), ball(1, noballs=1), ball(0, wides=1), ball(0, byes=4)]
+            + [ball(2)] * 8,
+            "running:A",
+        )
+        self.assertEqual(data["rows"][0]["runs"], [1, 0] + [2] * 8)
+        self.assertIn("17 off 10", data["posts"][0])
+        self.assertEqual(data["rows"][0]["positions"][:2], [[1, 2], [1, 4]])
+        with self.assertRaises(ValueError):
+            build([ball(0)] * 10, "running:A")
+
     def test_windows(self):
         data = build(
             [ball(0, wides=1), ball(2, noballs=1)]

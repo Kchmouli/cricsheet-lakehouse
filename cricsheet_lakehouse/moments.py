@@ -1,4 +1,4 @@
-"""Individual innings comparisons and consecutive scoreless deliveries."""
+"""Batting acceleration, ten-ball scoring stretches and scoreless deliveries."""
 
 from html import escape
 
@@ -15,13 +15,30 @@ def longest_dots(totals):
     return start, best
 
 
+def running_window(runs):
+    """Earliest highest-scoring ten balls faced with no batter score above three."""
+    best = None
+    total = length = 0
+    for i, value in enumerate(runs):
+        if value > 3:
+            total = length = 0
+            continue
+        total += value
+        length += 1
+        if length > 10:
+            total -= runs[i - 10]
+        if length >= 10 and (best is None or total > best[1]):
+            best = (i - 9, total)
+    return best
+
+
 def moment(mid, digest, doc, pick):
     mode, _, name = pick.partition(":")
     info = doc["info"]
     fmt = info["match_type"]
-    if fmt not in ("T20", "ODI") or mode not in ("bat", "dots") or not name:
-        raise ValueError("Use bat:name or dots:name for an ODI or T20")
-    batting = mode == "bat"
+    if fmt not in ("T20", "ODI") or mode not in ("bat", "dots", "running") or not name:
+        raise ValueError("Use bat:name, running:name or dots:name for an ODI or T20")
+    batting = mode != "dots"
     role = "batter" if batting else "bowler"
     groups = []
     for inn in doc["innings"]:
@@ -54,7 +71,18 @@ def moment(mid, digest, doc, pick):
             }
         )
 
-    if batting:
+    if mode == "running":
+        runs = [d["runs"]["batter"] for _, _, d in balls]
+        best = running_window(runs)
+        if best is None or not best[1]:
+            raise ValueError("No scoring ten-ball window using only 0 to 3 runs")
+        start, total = best
+        row(f"Balls faced {start + 1} to {start + 10}", start, start + 10)
+        part = runs[start : start + 10]
+        title = f"{name} scored {total} off 10 consecutive balls faced without a four or six."
+        detail = f"1s: {part.count(1)} | 2s: {part.count(2)} | 3s: {part.count(3)} | Dots: {part.count(0)}"
+        note = "Best 10-ball stretch with 0 to 3 runs off the bat per ball. Wides excluded."
+    elif batting:
         n = 20 if fmt == "ODI" else 10
         if len(balls) < 2 * n:
             raise ValueError("Batting windows overlap")
@@ -108,10 +136,12 @@ def moment(mid, digest, doc, pick):
 
 
 def card(data, brand):
+    highlight = 2 if data["mode"] == "running" else 4
     rows = ""
     for r in data["rows"]:
         cells = "".join(
-            f'<span class="{"big" if x >= 4 else ""}">{x}</span>' for x in r["runs"]
+            f'<span class="{"big" if x >= highlight else ""}">{x}</span>'
+            for x in r["runs"]
         )
         rows += f'<div class="row"><b>{escape(r["label"])}</b><strong>{sum(r["runs"])} runs</strong></div><section>{cells}</section>'
     return f"""<!doctype html><meta charset=utf-8><style>

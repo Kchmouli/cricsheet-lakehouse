@@ -11,7 +11,7 @@ from pathlib import Path
 from zipfile import BadZipFile
 
 from .discover import sources
-from .moments import longest_dots, moment
+from .moments import longest_dots, moment, running_window
 
 
 def performances(doc):
@@ -29,6 +29,9 @@ def performances(doc):
         for name, runs in bat.items():
             if len(runs) >= 2 * n:
                 yield "bat", name, sum(runs[-n:]) - sum(runs[:n])
+            best = running_window(runs)
+            if best is not None:
+                yield "running", name, best[1]
         for name, runs in bowl.items():
             yield "dots", name, longest_dots(runs)[1]
 

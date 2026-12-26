@@ -34,7 +34,7 @@ def comparison_pool(db, archives, key, start):
     ).fetchall()
     needed = {m: h for m, h, ok in rows if ok}
 
-    result = {"counts": (len(rows), len(needed)), "bat": {}, "dots": {}}
+    result = {"counts": (len(rows), len(needed)), "bat": {}, "dots": {}, "running": {}}
     for m, d in sources(needed, archives):
         for inn in d["innings"]:
             if inn.get("super_over"):
@@ -52,6 +52,10 @@ def comparison_pool(db, archives, key, start):
                     for x in balls
                     if x["batter"] == p and not x.get("extras", {}).get("wides")
                 ]
+                windows = [runs[i : i + 10] for i in range(len(runs) - 9)]
+                best = max((sum(w) for w in windows if max(w) <= 3), default=None)
+                if best is not None:
+                    result["running"][m, p] = best
                 if len(runs) >= 2 * n:
                     result["bat"][m, p] = (sum(runs[:n]), sum(runs[-n:]))
     return result
@@ -203,6 +207,12 @@ def check(db, archives, root, alternates, start, row, pools, seen):
             v == tuple(sum(r["runs"]) for r in s["rows"]), "Incorrect match statistic"
         )
         pool = {k: y - x for k, (x, y) in pool.items()}
+    elif s["mode"] == "running":
+        part = s["rows"][0]["runs"]
+        require(
+            len(part) == 10 and max(part) <= 3 and sum(part) == v,
+            "Incorrect running window",
+        )
     else:
         require(v == sum(len(r["runs"]) for r in s["rows"]), "Incorrect bowling streak")
     require(pool[mid, s["player"]] == c["value"], "Incorrect match statistic")

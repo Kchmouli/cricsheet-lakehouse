@@ -120,7 +120,7 @@ def main():
     p.add_argument(
         "--players",
         nargs="+",
-        help="One bat:name or dots:name per match, in order. Place after match IDs.",
+        help="One bat:name, running:name or dots:name per match, in order. Place after match IDs.",
     )
     p.add_argument("matches", nargs="+")
     p.add_argument("--db", type=Path, default=Path("data/analytics.sqlite"))
