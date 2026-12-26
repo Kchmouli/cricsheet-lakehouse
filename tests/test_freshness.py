@@ -17,8 +17,8 @@ class Freshness(unittest.TestCase):
         self.addCleanup(self.db.close)
         self.db.executescript("""CREATE TABLE checkpoint(version);
         INSERT INTO checkpoint VALUES(1);
-        CREATE TABLE matches(date,team1,team2,format,level,gender,competition);
-        INSERT INTO matches VALUES('2026-12-25','A','B','T20','club','female','Cup');""")
+        CREATE TABLE matches(date,team1,team2,format,level,gender,competition,winner);
+        INSERT INTO matches VALUES('2026-12-25','A','B','T20','club','female','Cup','A');""")
         self.row = {
             "date": "2026-12-25",
             "team": "B",
@@ -78,3 +78,30 @@ class Freshness(unittest.TestCase):
         health.return_value["version"] = 2
         with self.assertRaisesRegex(ValueError, "version"):
             assess(self.root, at, [])
+
+    def test_completed_today(self):
+        today = date(2026, 12, 25)
+        row = {
+            **self.row,
+            "result_url": "https://example.org/result",
+            "expected_winner": "A",
+        }
+
+        def compare(r):
+            return coverage(self.db, today, [r])["result_checks"][0]["comparison"]
+
+        self.assertEqual(compare(row), "matched")
+        self.assertEqual(compare({**row, "expected_winner": "B"}), "conflict")
+        self.assertTrue(
+            coverage(self.db, today, [{**row, "expected_winner": "B"}])["issues"]
+        )
+        self.assertEqual(compare({**row, "date": "2026-12-24"}), "missing")
+        self.db.execute("INSERT INTO matches SELECT * FROM matches")
+        self.assertEqual(compare(row), "ambiguous")
+        for change in [
+            {"expected_winner": "C"},
+            {"date": "2026-12-26"},
+            {"result_url": "file:///private"},
+        ]:
+            with self.assertRaises(ValueError):
+                compare({**row, **change})

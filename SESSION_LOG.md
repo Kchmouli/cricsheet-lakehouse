@@ -4,6 +4,12 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-26 | Official results
+
+Seven completed fixtures from Dec 22 to 24 remain absent. Recheck local
+official-results-2026-12-22-24.json after refresh. No live API enabled.
+Next, extend external validation beyond winners to innings totals.
+
 ## 2026-12-26 | Editorial freshness
 
 Catalog through Dec 21. Two-day added probe found 23 unchanged matches.
@@ -26,9 +32,3 @@ clearer team labels and wording. 19 targeted tests passed. No draft edits.
 Five suggestions and two existing archive fallbacks for the local launch week.
 Tested review exclusions with a temporary ledger. Recheck fixtures and review
 each platform before publication.
-
-## 2026-12-26 | Matchup scouting
-
-Checked three launch matchups and Australia vs India women's T20s.
-90 of 100 catalog matches eligible. Keep coverage visible in review.
-No approval changes. Next, review candidates against upcoming fixtures.

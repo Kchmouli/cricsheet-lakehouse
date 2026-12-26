@@ -65,8 +65,7 @@ new or revised matches. Investigate older revisions or digest conflicts.
 If the refresh missed the feed window, reconcile with a wider feed or full run.
 
 Provide a JSON list of completed fixtures in preview request format with
-team and opponent. Compare starting dates and exact source names. Only days
-before today in IST are checked. Review unmatched entries for delays,
+team and opponent. Compare starting dates and exact source names. Schedule-only rows are checked for dates before today in IST. Review unmatched entries for delays,
 rescheduling or cancellations. International comparisons span events.
 Without this list, only general freshness is tested. A match date alone
 cannot establish complete coverage or a live score.
@@ -77,6 +76,21 @@ or the supplied fixture list has gaps or no prior dates. Errors exit 2.
 These conservative editorial thresholds can flag quiet days. Hold current
 claims until investigated. Historical analysis can retain an explicit cutoff.
 This command is a manual check independent of approvals and publishing.
+
+### Compare reported winners
+
+For a completed fixture with a winner, add both `expected_winner`
+(exact team name) and `result_url` (public HTTPS match report) to a local
+fixture row after reading the official result. Use a separate file under
+data and pass it to freshness with --fixtures. These rows also work for
+matches completed today in IST. Leave both fields out for ordinary schedule
+checks. Do not infer a winner from a fixture listing.
+
+The command reads the supplied facts offline. It does not fetch or
+authenticate the links. A missing match, multiple catalog matches or a
+different winner triggers HOLD. Recheck after the next incremental update.
+Matching winners do not validate score totals or individual deliveries.
+Keep supporting reports local and out of public exports.
 
 ## Windows schedule
 

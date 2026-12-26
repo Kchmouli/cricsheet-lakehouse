@@ -7,6 +7,7 @@ from contextlib import closing
 from datetime import date, datetime, timedelta
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from urllib.parse import urlsplit
 from zipfile import BadZipFile
 
 from . import incremental, landing, operations
@@ -41,16 +42,35 @@ def coverage(db, today, fixtures):
         issues.append("Check latest catalog match date")
     missing = []
     checked = 0
+    results = []
     for row in fixtures:
         day = date.fromisoformat(row["date"])
-        if day >= today:
+        has_result = "expected_winner" in row
+        if has_result != ("result_url" in row):
+            raise ValueError("Supply both expected_winner and result_url")
+        if has_result:
+            source = urlsplit(row["result_url"])
+            if (
+                source.scheme != "https"
+                or not source.hostname
+                or source.username is not None
+            ):
+                raise ValueError("Provide a public HTTPS result URL")
+            if (
+                row["expected_winner"] not in (row["team"], row["opponent"])
+                or day > today
+            ):
+                raise ValueError(
+                    "Expected a completed match with a participating winner"
+                )
+        elif day >= today:
             continue
         a, b = row["team"], row["opponent"]
         if not a or not b or a == b:
             raise ValueError("Expected two different teams")
         checked += 1
         found = db.execute(
-            """SELECT 1 FROM matches WHERE date=? AND gender=? AND level=? AND format=?
+            """SELECT winner FROM matches WHERE date=? AND gender=? AND level=? AND format=?
         AND (level='international' OR competition=?) AND
         ((team1=? AND team2=?) OR (team1=? AND team2=?))""",
             (
@@ -64,9 +84,31 @@ def coverage(db, today, fixtures):
                 b,
                 a,
             ),
-        ).fetchone()
+        ).fetchall()
+        if has_result:
+            if not found:
+                state = "missing"
+            elif len(found) > 1:
+                state = "ambiguous"
+            elif found[0][0] == row["expected_winner"]:
+                state = "matched"
+            else:
+                state = "conflict"
+            results.append(
+                {
+                    "date": row["date"],
+                    "team": a,
+                    "opponent": b,
+                    "expected_winner": row["expected_winner"],
+                    "result_url": row["result_url"],
+                    "catalog_winners": [w for (w,) in found],
+                    "comparison": state,
+                }
+            )
         if not found:
             missing.append(row)
+    if any(r["comparison"] in ("conflict", "ambiguous") for r in results):
+        issues.append("Check disputed or ambiguous official results")
     if missing:
         issues.append("Confirm missing fixtures, postponements or publication delays")
     if fixtures and not checked:
@@ -76,6 +118,7 @@ def coverage(db, today, fixtures):
         "latest_match": latest,
         "lag_days": lag,
         "fixtures_checked": checked,
+        "result_checks": results,
         "unmatched": missing,
         "issues": issues,
     }
