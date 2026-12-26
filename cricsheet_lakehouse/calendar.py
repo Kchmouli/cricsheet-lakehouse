@@ -186,6 +186,14 @@ def publish_local(calendar, out, cards, channel):
             )
             html.append(f"<p>Skipped {escape(label)} &mdash; {escape(e['reason'])}</p>")
         html.append("</section>")
+    if cards:
+        from .review import build
+
+        build(out)
+        html[0] = html[0].replace(
+            "<main>",
+            '<p><a href="review.html">Review X and Instagram status</a></p><main>',
+        )
     html.append(f"</main><footer>{escape(CREDIT)}</footer>")
     (out / "index.html").write_text("".join(html), encoding="utf-8")
 

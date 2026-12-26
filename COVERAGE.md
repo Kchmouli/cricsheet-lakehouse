@@ -677,3 +677,25 @@ Supply multiple IDs for a batch. Use the existing Playwright and Edge
 setup. Each folder contains an image, X and Instagram text, a source hash
 and the scores needed for review. Use the owner review log separately for
 each platform. See [Launch checklist](LAUNCH.md).
+
+## Visual review
+
+On Windows, double-click **Open Review.cmd** in the repository. It rebuilds
+and opens the local review snapshot. From a terminal, use the following
+command and open the resulting HTML file.
+
+```sh
+python -m cricsheet_lakehouse.review data/social
+```
+
+Filter by collection, platform and status. Selecting Both matches a status
+on either platform. Expand platform names to read captions, scroll the images
+for other sizes or slides, and follow Evidence to check the source. Calendar
+slots without rendered media appear as incomplete. Standalone series and
+reserve exports with story.json are included.
+
+New calendars rendered with --cards also link to their own review.html.
+To rebuild one, pass its output directory instead of data/social. Rebuild
+after edits or decisions. This static page contains local captions and
+status, so keep it private. The launcher never records decisions or posts.
+Use the [owner review log](#owner-review-log) for decisions.

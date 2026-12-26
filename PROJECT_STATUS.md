@@ -40,6 +40,7 @@ The [editorial calendar](COVERAGE.md#daily-editorial-calendar) ranks local draft
 [automatic format selection](COVERAGE.md#automatic-format-selection).
 [Owner review log](COVERAGE.md#owner-review-log) tracks X and Instagram separately.
 [Launch checklist](LAUNCH.md) and reserve drafts are ready for review.
-Next, confirm branding and show approval status in the calendar. Squad data remains missing.
+[Visual review](COVERAGE.md#visual-review) shows platform decisions locally.
+Next, check launch coverage against approved drafts. Squad data remains missing.
 
 [Working agreement](AGENTS.md) | [Roadmap](ROADMAP.md) | [Recent work](SESSION_LOG.md)
