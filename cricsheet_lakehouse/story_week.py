@@ -10,6 +10,7 @@ from pathlib import Path
 from zipfile import BadZipFile
 
 from .scout import scout
+from .timing import away_option, eligible, india_today
 
 
 def reviewed(path):
@@ -44,7 +45,8 @@ def choose(options, used, players, last, previous, seen):
     return min(ordered, key=lambda pair: pair[0])[1] if ordered else None
 
 
-def week(db, archives, requests, plan, history):
+def week(db, archives, requests, plan, history, *, today=None, away=()):
+    today = today or india_today()
     start = date.fromisoformat(plan["start"])
     days = {(start + timedelta(days=i)).isoformat(): [] for i in range(7)}
     cache = {}
@@ -52,6 +54,7 @@ def week(db, archives, requests, plan, history):
         day = r["date"]
         if (
             day not in days
+            or not eligible(date.fromisoformat(day), today, away)
             or r["format"] not in ("ODI", "T20")
             or r["balls_per_over"] != 6
         ):
@@ -68,7 +71,7 @@ def week(db, archives, requests, plan, history):
                 r["format"],
                 r["gender"],
                 limit=None,
-                before=start.isoformat(),
+                before=today.isoformat(),
                 level=level,
                 competition=comp,
             )
@@ -83,6 +86,17 @@ def week(db, archives, requests, plan, history):
     seen = set()
     report = []
     for day, pools in days.items():
+        target = date.fromisoformat(day)
+        if not eligible(target, today, away):
+            report.append(
+                {
+                    "day": day,
+                    "reason": "past" if target < today else "deferred",
+                    "suggestion": None,
+                    "existing_draft": None,
+                }
+            )
+            continue
         options = [
             {
                 **c,
@@ -110,6 +124,8 @@ def week(db, archives, requests, plan, history):
             {
                 "day": day,
                 "reason": reason,
+                "generated_on": today.isoformat(),
+                "advance": (target - today).days > 1,
                 "suggestion": pick,
                 "existing_draft": fallback,
             }
@@ -124,6 +140,7 @@ def main():
     p.add_argument("--archive", type=Path, action="append", required=True)
     p.add_argument("--db", type=Path, default=Path("data/analytics.sqlite"))
     p.add_argument("--ledger", type=Path, default=Path("data/owner-decisions.sqlite"))
+    away_option(p)
     args = p.parse_args()
     try:
         with closing(
@@ -135,6 +152,7 @@ def main():
                 json.loads(args.requests.read_text(encoding="utf-8-sig")),
                 json.loads(args.plan.read_text(encoding="utf-8-sig")),
                 reviewed(args.ledger),
+                away=args.away_date,
             )
         print(
             json.dumps(

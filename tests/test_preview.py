@@ -44,6 +44,14 @@ class Preview(unittest.TestCase):
     def test_window(self):
         rows = [{**ROW, "date": f"2025-01-0{i}"} for i in (9, 8, 2, 1, 2)]
         self.assertEqual([day.day for day, _ in schedule(rows, TODAY, 7)], [2, 8])
+        self.assertEqual([day.day for day, _ in schedule(rows, TODAY, 7, away=())], [2])
+        self.assertEqual(
+            [
+                day.day
+                for day, _ in schedule(rows, TODAY, 7, away=[TODAY.replace(day=8)])
+            ],
+            [2, 8],
+        )
         for bad in (
             {"unknown": 1},
             {"last_seasons": 0},

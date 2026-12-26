@@ -13,6 +13,7 @@ from .context import METRICS, context
 from .discover import add_context, analyze, shortlist, sources
 from .editorial import MINIMUM, rank_topic
 from .social import scoped_story
+from .timing import away_option, eligible, india_today, window
 
 REQUIRED = {"date", "competition", "gender", "level", "format", "balls_per_over"}
 OPTIONAL = {"team", "opponent", "player", "last_seasons", "metric", "profile"}
@@ -101,7 +102,7 @@ def t20_report(db, row, today, archives):
     return report
 
 
-def schedule(rows, today, days):
+def schedule(rows, today, days, *, away=None):
     if not isinstance(rows, list) or days < 1:
         raise ValueError("Use a JSON array and a positive window")
     selected = []
@@ -126,7 +127,11 @@ def schedule(rows, today, days):
         profile_options(row)
         day = date.fromisoformat(row["date"])
         key = json.dumps(row, sort_keys=True)
-        if 0 <= (day - today).days < days and key not in seen:
+        if (
+            0 <= (day - today).days < days
+            and key not in seen
+            and (away is None or eligible(day, today, away))
+        ):
             selected.append((day, row))
             seen.add(key)
     return sorted(selected, key=lambda pair: pair[0])
@@ -183,8 +188,9 @@ def preview(db, row, today, archives, limit, history, fresh=False):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("schedule", type=Path)
-    parser.add_argument("--today", type=date.fromisoformat, default=date.today())
-    parser.add_argument("--days", type=int, default=7)
+    parser.add_argument("--today", type=date.fromisoformat, default=india_today())
+    away_option(parser)
+    parser.add_argument("--days", type=int, default=2)
     parser.add_argument("--limit", type=int, default=2)
     parser.add_argument("--db", type=Path, default=Path("data/analytics.sqlite"))
     parser.add_argument(
@@ -195,6 +201,17 @@ def main():
     parser.add_argument("--out", type=Path)
     parser.add_argument("--channel", default="msedge")
     args = parser.parse_args()
+    if args.days < 1:
+        parser.error("Positive days required")
+    args.days = (
+        max(args.days, window(args.today, args.away_date))
+        if args.away_date
+        else args.days
+    )
+    if args.today > india_today():
+        parser.error(
+            "Future --today is not allowed. Use --away-date for unavailable dates."
+        )
     try:
         if args.limit < 1:
             raise ValueError("Use a positive limit")
@@ -202,6 +219,7 @@ def main():
             json.loads(args.schedule.read_text(encoding="utf-8-sig")),
             args.today,
             args.days,
+            away=args.away_date,
         )
         if not rows:
             print("No scheduled previews in this window")

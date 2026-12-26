@@ -13,6 +13,7 @@ from zipfile import BadZipFile
 
 from .preview import preview, schedule
 from .social import CREDIT, scoped_story
+from .timing import away_option, india_today, window
 
 
 def support(entry):
@@ -34,8 +35,8 @@ def choose(entries):
     ], "Fewer than two distinct topics have three supporting matches each."
 
 
-def compose(db, rows, today, archives, history, thread, *, auto=False):
-    selected = schedule(rows, today, 7)
+def compose(db, rows, today, archives, history, thread, *, auto=False, away=()):
+    selected = schedule(rows, today, window(today, away), away=away)
     enrich = False
     if auto:
         if thread or not 1 <= len(selected) <= 6:
@@ -44,7 +45,7 @@ def compose(db, rows, today, archives, history, thread, *, auto=False):
             enrich = True
     elif not (2 <= len(selected) <= 6 if thread else len(selected) == 1):
         raise ValueError(
-            "Select one request or use --thread with 2 to 6 distinct requests in the next seven days"
+            "Select one request or use --thread with 2 to 6 distinct requests for today, tomorrow or an explicit away date"
         )
     evidence = []
     unavailable = []
@@ -313,7 +314,8 @@ def export(data, out, channel):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("schedule", type=Path)
-    parser.add_argument("--today", type=date.fromisoformat, default=date.today())
+    parser.add_argument("--today", type=date.fromisoformat, default=india_today())
+    away_option(parser)
     formats = parser.add_mutually_exclusive_group()
     formats.add_argument("--thread", action="store_true")
     formats.add_argument(
@@ -329,6 +331,10 @@ def main():
     parser.add_argument("--channel", default="msedge")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
+    if args.today > india_today():
+        parser.error(
+            "Future --today is not allowed. Use --away-date for unavailable dates."
+        )
     try:
         rows = json.loads(args.schedule.read_text(encoding="utf-8-sig"))
         with closing(
@@ -343,6 +349,7 @@ def main():
                 args.history,
                 args.thread,
                 auto=args.auto,
+                away=args.away_date,
             )
         print(data["selection"]["format"], data["selection"]["reason"])
         export(data, args.out, args.channel)

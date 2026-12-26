@@ -69,9 +69,9 @@ class Review(unittest.TestCase):
             "reserves": ["copy", "backup", "backup"],
         }
         html = readiness(plan, rows)
-        self.assertIn("1/7 days approved", html)
-        self.assertIn("1/3 backups approved", html)
-        self.assertIn("0/7 days approved", html)
+        self.assertIn("1 days approved", html)
+        self.assertIn("1 backups approved", html)
+        self.assertIn("0 days approved", html)
         self.assertIn("Wrong date", html)
         self.assertIn("Duplicate", html)
         self.assertIn("Edited since decision", html)

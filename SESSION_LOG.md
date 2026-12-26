@@ -4,6 +4,12 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-26 | Daily generation
+
+Replaced the weekly draft quota with same-day or previous-day generation
+in IST. Advance work only on explicit away dates. Existing exports remain
+rehearsals. Refresh sources and fixtures before producing actual drafts.
+
 ## 2026-12-26 | Weekly validation
 
 Validated five player cards and two reversals. Six passed and Jan 8 needs
@@ -25,9 +31,3 @@ No approval changes. Next, review candidates against upcoming fixtures.
 
 Rendered three batting comparisons and two bowling sequences separately
 from the launch calendar. All pending review. Recheck fixtures before use.
-
-## 2026-12-26 | Launch coverage
-
-Prepared seven local draft slots and five backup candidates. Added
-independent platform readiness checks, duplicate detection and shorter
-matchup captions. All launch drafts still need owner review.

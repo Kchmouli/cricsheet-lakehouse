@@ -43,7 +43,15 @@ class Calendar(unittest.TestCase):
         }
 
     def run_plan(self, rows, limit=3):
-        return plan(self.db, rows, date(2026, 2, 1), 3, limit, self.path / "history")
+        return plan(
+            self.db,
+            rows,
+            date(2026, 2, 1),
+            3,
+            limit,
+            self.path / "history",
+            away=[date(2026, 2, 3)],
+        )
 
     def test_repeat(self):
         calendar = self.run_plan([self.row(i) for i in (1, 2, 3)])

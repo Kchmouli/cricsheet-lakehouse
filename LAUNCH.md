@@ -18,15 +18,20 @@
 - Target 3 January 2027, conditional on a successful rehearsal. Do not
   announce a daily cadence until both accounts and the owner review flow
   have been tested. No automatic posting is configured.
-- Have seven dates of reviewed drafts and at least three approved
-  evergreen alternatives. Mix players, formats and story types.
-- Every morning check the official fixture time and lineup claims.
-  Generate the fixture calendar and confirm it covers the next seven days.
-  If a match moves, replace its draft with a verified reserve.
+- Plan fixture dates and topics ahead. Generate insights, captions and
+  graphics only on the intended posting day or the day before, in IST.
+  Only prepare earlier when the owner explicitly identifies an absence.
+  Pass --away-date YYYY-MM-DD once per unavailable posting date.
+  Intervening dates stay deferred. No standing reserve quota applies.
+- Before generation refresh the local catalog and archives, check the
+  latest available match date, and confirm official fixtures and squads.
+  The historical cutoff excludes the generation day. Label the data
+  cutoff and avoid live claims. Recheck changing details before posting.
+  If the data is stale or the fixture changes, hold or regenerate.
 - Review the final image and platform text. Require separate owner decisions
   for X and Instagram. The owner posts manually and records the reference.
   Never treat a missed approval deadline as approval.
-- Review tomorrow's queue each evening. Refresh the buffer weekly.
+- Treat previous rehearsal exports as examples. Regenerate when due.
 
 ## Rehearsal on 26 December 2026
 
@@ -37,7 +42,7 @@ counts, not verified or approved publication plans. The generated
 reserve pack includes seven backup examples of one type. Rotate them
 with other subjects rather than running that template every day.
 
-## Track the seven-day buffer
+## Optional weekly inventory
 
 Create a local `data/social/launch-plan.json` with a start date, a map
 of dates to draft folders, and an ordered reserve list. Paths are relative
@@ -58,7 +63,7 @@ match IDs count once in plan order. Missing, date-mismatched, published
 or over-budget drafts do not count. The text check is conservative and
 cannot replace the platform composer. Review source coverage, account
 access and actual fixtures separately. No publication is authorized
-by reaching the seven-day and three-backup targets.
+by inventory counts.
 
 ## Player archive cards
 
@@ -102,7 +107,9 @@ or a prediction. Check coverage and repeat topics before drafting.
     python -m cricsheet_lakehouse.story_week data/launch-week-requests.json data/social/launch-plan.json --archive path/to/source.zip
 
 Repeat --archive for additional ZIPs. The JSON report uses seven days
-from the plan start and only earlier matches. It reads local fixture
+from the plan start. Scouting runs only for today, tomorrow and explicit
+away dates within that plan. Later dates are deferred without analysis.
+Historical comparisons include only matches before the generation day. It reads local fixture
 requests for six-ball ODI and T20 matchups, separating gender, level
 and club competition. International fixtures use all head-to-head events.
 Check fixture dates independently before using a recommendation.
@@ -123,7 +130,7 @@ Repeat --archive for all relevant sources. Render player picks under
 weekly-alternates/<match_id> beside the JSON or supply --alternates.
 Fallbacks must be single-card T20 reversals in their numeric match folders.
 
-The read-only command checks seven consecutive dates, replays evidence
+The read-only command skips deferred and past slots, replays evidence
 against catalog hashes, independently counts player windows, scoreless
 sequences, rarity ties and T20 score changes, and checks exported captions
 and portrait PNG integrity. Exact template changes require new exports.
@@ -131,7 +138,7 @@ Each passing or warning result identifies the checked version. Rerun after edits
 
 The exit code is the highest severity. PASS (0) means ready for review.
 WARNING (1) flags specific wording patterns for manual review. FAIL (2)
-means hold the affected card. Invalid command inputs also exit 2.
+means hold the affected card. Invalid command inputs also exit 2. A fully skipped plan exits 1.
 This standalone report cannot grant or enforce approval. Confirm fixtures,
 external scorecards, wording, image content and layout manually before
 separate owner decisions for X and Instagram.

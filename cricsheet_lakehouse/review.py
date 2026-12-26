@@ -134,7 +134,7 @@ def readiness(plan, inventory):
         keys, states, scheduled = inventory.get(label, (set(), {}, None))
         problem = None
         if not keys:
-            problem = "Missing"
+            problem = "Missing" if label else "Unassigned"
         elif scheduled and (reserve or day != scheduled):
             problem = "Wrong date"
         elif keys & used:
@@ -161,10 +161,10 @@ def readiness(plan, inventory):
         n = counts[platform, False]
         backups = counts[platform, True]
         summary.append(
-            f"{title} &middot; {n}/7 days approved &middot; {backups}/3 backups approved"
+            f"{title} &middot; {n} days approved &middot; {backups} backups approved"
         )
     return (
-        '<section class="launch"><h2>Launch coverage</h2>'
+        '<section class="launch"><h2>Draft inventory</h2>'
         + "<br>".join(summary)
         + "<details open><summary>Full plan &middot; independent of draft filters</summary><table><tr><th>Date</th><th>Draft</th><th>X</th><th>Instagram</th></tr>"
         + "".join(lines)

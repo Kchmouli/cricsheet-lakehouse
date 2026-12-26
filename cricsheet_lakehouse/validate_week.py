@@ -189,13 +189,14 @@ def check(db, archives, root, alternates, start, row, pools, seen):
         level,
         comp if level != "international" else None,
     )
-    if key not in pools:
-        pools[key] = comparison_pool(db, archives, key, start)
+    cache_key = (key, start)
+    if cache_key not in pools:
+        pools[cache_key] = comparison_pool(db, archives, key, start)
     require(
-        pools[key]["counts"] == (c["catalog_matches"], c["eligible_matches"]),
+        pools[cache_key]["counts"] == (c["catalog_matches"], c["eligible_matches"]),
         "Incorrect match coverage",
     )
-    pool = pools[key][s["mode"]]
+    pool = pools[cache_key][s["mode"]]
     v = pool[mid, s["player"]]
     if s["mode"] == "bat":
         require(
@@ -228,9 +229,25 @@ def validate(db, archives, root, days, alternates="weekly-alternates"):
     pools = {}
     seen = set()
     for row in days:
+        if (
+            row.get("reason") in ("past", "deferred")
+            and row.get("suggestion") is None
+            and row.get("existing_draft") is None
+        ):
+            results.append(
+                {"day": row["day"], "status": "SKIPPED", "issues": [row["reason"]]}
+            )
+            continue
         try:
+            cutoff = date.fromisoformat(row.get("generated_on", start.isoformat()))
+            gap = (date.fromisoformat(row["day"]) - cutoff).days
+            if "generated_on" in row:
+                require(
+                    gap >= 0 and (gap <= 1 or row.get("advance") is True),
+                    "Invalid generation window",
+                )
             version, s = check(
-                db, archives, root, alternates, start.isoformat(), row, pools, seen
+                db, archives, root, alternates, cutoff.isoformat(), row, pools, seen
             )
             issues = []
             if "s's 15-over" in s["instagram"]:
@@ -279,7 +296,14 @@ def main():
     except (ValueError, KeyError, TypeError, IndexError, OSError, sqlite3.Error) as exc:
         p.error(str(exc))
     print(json.dumps(report, indent=2))
-    return max(["PASS", "WARNING", "FAIL"].index(r["status"]) for r in report)
+    return max(
+        (
+            ["PASS", "WARNING", "FAIL"].index(r["status"])
+            for r in report
+            if r["status"] != "SKIPPED"
+        ),
+        default=1,
+    )
 
 
 if __name__ == "__main__":

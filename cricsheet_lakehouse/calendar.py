@@ -12,6 +12,7 @@ from zipfile import BadZipFile
 
 from .preview import preview, schedule
 from .social import CREDIT, render, scoped_story
+from .timing import away_option, india_today, window
 
 
 def pairing(row):
@@ -33,12 +34,12 @@ def subjects(c):
     return {"team:" + c["team"].casefold()}
 
 
-def plan(db, rows, today, days, capacity, history, archives=None):
+def plan(db, rows, today, days, capacity, history, archives=None, *, away=()):
     if capacity < 1:
         raise ValueError("Use a positive daily limit")
     dates = dict(db.execute("SELECT match_id,date FROM matches"))
     pending = {}
-    for day, row in schedule(rows, today, days):
+    for day, row in schedule(rows, today, days, away=away):
         pending.setdefault(day, []).append(row)
     genders = Counter()
     topics = Counter()
@@ -201,8 +202,9 @@ def publish_local(calendar, out, cards, channel):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("schedule", type=Path)
-    parser.add_argument("--today", type=date.fromisoformat, default=date.today())
-    parser.add_argument("--days", type=int, default=7)
+    parser.add_argument("--today", type=date.fromisoformat, default=india_today())
+    away_option(parser)
+    parser.add_argument("--days", type=int, default=2)
     parser.add_argument("--daily", type=int, default=3)
     parser.add_argument("--db", type=Path, default=Path("data/analytics.sqlite"))
     parser.add_argument(
@@ -213,6 +215,17 @@ def main():
     parser.add_argument("--cards", action="store_true")
     parser.add_argument("--channel", default="msedge")
     args = parser.parse_args()
+    if args.days < 1:
+        parser.error("Positive days required")
+    args.days = (
+        max(args.days, window(args.today, args.away_date))
+        if args.away_date
+        else args.days
+    )
+    if args.today > india_today():
+        parser.error(
+            "Future --today is not allowed. Use --away-date for unavailable dates."
+        )
     try:
         if args.daily < 1 or args.out.exists():
             raise ValueError("Choose a positive daily limit and new directory")
@@ -222,7 +235,14 @@ def main():
         ) as db:
             db.execute("BEGIN")
             calendar = plan(
-                db, rows, args.today, args.days, args.daily, args.history, args.archive
+                db,
+                rows,
+                args.today,
+                args.days,
+                args.daily,
+                args.history,
+                args.archive,
+                away=args.away_date,
             )
         publish_local(calendar, args.out, args.cards, args.channel)
         print(

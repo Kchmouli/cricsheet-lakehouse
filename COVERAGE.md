@@ -467,8 +467,8 @@ python -m cricsheet_lakehouse.preview examples/ipl-replay.json --today 2025-03-2
 
 Copy the [example](examples/ipl-replay.json) for your own schedule. Each
 JSON row requires a date, competition, gender, level, format and balls
-per over. Use source labels. The default window covers the local calendar
-day and the next six days. Override with `--today` and `--days`. Exact
+per over. Use source labels. The default window covers today and
+tomorrow in IST. Use `--away-date` for confirmed absences. Exact
 duplicates are removed and rows run in date order. Check fixtures and
 postponements before use. The tool does not fetch schedules or confirm lineups.
 
@@ -557,7 +557,7 @@ Combine the [fixture importer](#fixture-discovery) output or a manually
 curated preview schedule with the existing story review history.
 
 ```sh
-python -m cricsheet_lakehouse.calendar data/week.json --days 7 --daily 3 --out data/social/week
+python -m cricsheet_lakehouse.calendar data/week.json --daily 3 --out data/social/daily
 ```
 
 Open the new directory's `index.html` for the daily plan. The companion
@@ -576,6 +576,10 @@ less-used topics and the original candidate ranking. These are editorial
 preferences. They do not establish statistical significance or selection
 for an upcoming squad. The calendar flags older evidence as archival.
 
+Preview, calendar and series commands use today and tomorrow in IST.
+Use --away-date YYYY-MM-DD only for a confirmed absence, once per date.
+A longer --days window alone cannot enable early drafts. Reserve --today
+for historical replay. Refresh the catalog and verify fixtures before use.
 Default capacity is three drafts per fixture date. The calendar can leave
 slots empty. It never records reviews, schedules jobs or publishes posts.
 The same historical cutoff applies throughout the window. Confirm local
@@ -587,7 +591,7 @@ Use a separate preview schedule for one player story. Give each row a
 player and an explicit metric or profile. The default requires one eligible
 request and generates one post and one image. For a thread, select two to
 six distinct topics about the same player ID, competition, date, gender,
-level, format and balls per over. Rows must be inside the seven-day window.
+level, format and balls per over. Rows must fall on an eligible posting date.
 Each contributes its highest-ranked unreviewed candidate. The tool stops
 on missing evidence, mixed identities or incompatible requests.
 
