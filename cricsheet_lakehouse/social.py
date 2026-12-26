@@ -93,6 +93,20 @@ def story(c, competition="IPL"):
 
 
 def scoped_story(c, scope):
+    if "t20_profile" in scope:
+        parts = story(c, scope["competition"])
+        parts = (scope["competition"] + " / " + parts[0], *parts[1:])
+    else:
+        parts = _scoped_story(c, scope)
+    if "preview" in scope and "profile" in scope["schedule"]:
+        return (
+            *parts[:-1],
+            f"{scope['preview']} History from {scope['first']} to {scope['last']}. {parts[-1]}",
+        )
+    return parts
+
+
+def _scoped_story(c, scope):
     from .context import LABELS
 
     gender = {"male": "Men", "female": "Women"}[scope["gender"]]

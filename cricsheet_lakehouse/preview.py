@@ -8,12 +8,97 @@ from datetime import date, timedelta
 from pathlib import Path
 from zipfile import BadZipFile
 
+from . import tournament
 from .context import METRICS, context
-from .discover import shortlist, sources
+from .discover import add_context, analyze, shortlist, sources
+from .editorial import MINIMUM, rank_topic
 from .social import scoped_story
 
 REQUIRED = {"date", "competition", "gender", "level", "format", "balls_per_over"}
-OPTIONAL = {"team", "opponent", "player", "last_seasons", "metric"}
+OPTIONAL = {"team", "opponent", "player", "last_seasons", "metric", "profile"}
+MULTI = {"fourth-runs", "fourth-balls", "recovery", "pressure", "workload"}
+ONE = {"control", "chase", "acceleration"}
+
+
+def profile_options(row):
+    mode = row.get("profile")
+    if not mode:
+        return {}
+    if "metric" in row:
+        raise ValueError("Choose a profile or a metric")
+    fmt = row["format"]
+    category = "domestic" if row["level"] == "club" else "international"
+    if row["level"] not in ("club", "international"):
+        raise ValueError("Unknown competition level")
+    if fmt in ("T20", "IT20") and row["balls_per_over"] == 6 and mode in MINIMUM:
+        if (
+            "opponent" in row
+            or ("team" in row and mode not in ("team-share", "collapse"))
+            or ("player" in row and mode == "collapse")
+        ):
+            raise ValueError(
+                "Use team only for team-share or collapse, player except for collapse, and no opponent for T20 profiles"
+            )
+        return {"t20": mode}
+    if fmt == "T20" and row["balls_per_over"] == 5 and mode in ("control", "finish"):
+        return {"hundred": mode}
+    if fmt == "ODM" and mode in ONE | {"finish"}:
+        return {category + "_one_day": mode}
+    if fmt == "ODI" and mode in ONE:
+        return {"odi": mode}
+    if fmt == "MDM" and mode in MULTI:
+        return {category + "_multi_day": mode}
+    if fmt == "Test" and mode in MULTI:
+        if mode.startswith("fourth-"):
+            return {"fourth_innings": mode.split("-")[1]}
+        return {"test_recovery": True} if mode == "recovery" else {"test_bowling": mode}
+    raise ValueError(f"Unsupported profile {mode} for {fmt}")
+
+
+def t20_report(db, row, today, archives):
+    mode = row["profile"]
+    selection = tournament.resolve(
+        db,
+        row["competition"],
+        row["gender"],
+        row["level"],
+        row["format"],
+        row.get("last_seasons"),
+        before=today.isoformat(),
+    )
+    if not archives and mode != "team-share":
+        raise ValueError("Supply --archive for this T20 profile")
+    report = analyze(db, mode, archives, MINIMUM[mode], selection)
+    if mode == "pressure":
+        add_context(report, archives)
+    report["candidates"] = list(rank_topic(mode, report["candidates"]))
+    scope = selection["info"]
+    scope["t20_profile"] = mode
+    if "player" in row:
+        name = row["player"]
+        players = db.execute(
+            f"SELECT DISTINCT player_id,player FROM matches JOIN figures USING(match_id) WHERE {selection['sql']}",
+            selection["params"],
+        ).fetchall()
+        ids = {pid for pid, _ in players if pid == name} or {
+            pid for pid, label in players if name.casefold() in label.casefold()
+        }
+        if len(ids) != 1:
+            raise ValueError(f"Expected one tournament player, found {len(ids)}")
+        report["candidates"] = [
+            c for c in report["candidates"] if c["player_id"] in ids
+        ]
+    if "team" in row:
+        report["candidates"] = [
+            c
+            for c in report["candidates"]
+            if c["team"].casefold() == row["team"].casefold()
+        ]
+    report.update(scope=scope, topics={mode: scope})
+    report.setdefault(
+        "catalog_version", db.execute("SELECT version FROM checkpoint").fetchone()[0]
+    )
+    return report
 
 
 def schedule(rows, today, days):
@@ -38,6 +123,7 @@ def schedule(rows, today, days):
             raise ValueError(f"Unknown metric in row {index}")
         if "opponent" in row and "team" not in row:
             raise ValueError(f"Missing team in row {index}")
+        profile_options(row)
         day = date.fromisoformat(row["date"])
         key = json.dumps(row, sort_keys=True)
         if 0 <= (day - today).days < days and key not in seen:
@@ -47,9 +133,18 @@ def schedule(rows, today, days):
 
 
 def preview(db, row, today, archives, limit, history, fresh=False):
-    filters = {k: v for k, v in row.items() if k != "date"}
+    filters = {k: v for k, v in row.items() if k not in ("date", "profile")}
     cutoff = today - timedelta(days=1)
-    report = context(db, as_of=cutoff.isoformat(), **filters)
+    options = profile_options(row)
+    if "t20" in options:
+        report = t20_report(db, row, today, archives)
+    else:
+        if "hundred" in options or (
+            row["format"] in ("Test", "MDM")
+            and row.get("profile") in {"pressure", "workload", "recovery"}
+        ):
+            filters["archives"] = archives
+        report = context(db, as_of=cutoff.isoformat(), **filters, **options)
     scope = report["scope"]
     if archives or scope["format"] in ("Test", "MDM"):
         if not archives:

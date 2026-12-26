@@ -4,6 +4,12 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-26 | Advanced scheduled previews
+
+Replayed all eight IPL topics and examples across the other formats.
+Verified Kohli's boundary and team shares from deliveries. Ruff and 14
+targeted tests passed. Next, assess fixture discovery.
+
 ## 2026-12-26 | Fixture preview queue
 
 Verified the IPL replay from deliveries (Kohli 2,592 runs and Malinga
@@ -27,9 +33,3 @@ Mapped all 23,660 fixtures. Next, assess international ODM.
 All 40 combinations produced candidates. Excluded 14 forfeited innings.
 Verified Kimber and Briggs from deliveries. Ruff and 17 targeted tests
 passed. Next, assess 17 international MDM fixtures.
-
-## 2026-12-26 | Domestic one-day profiles
-
-Checked 27 competition and metric combinations. Verified S Glenn's 3.30
-economy from deliveries. Two competitions lack target overs. Ruff and 11
-targeted tests passed. Next, assess domestic multi-day cricket.

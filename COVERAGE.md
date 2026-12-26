@@ -487,3 +487,32 @@ postponements before use. The tool does not fetch schedules or confirm lineups.
 - Add `--out data/social/preview-week` with a fresh directory and the
   existing Playwright setup to render local cards, captions and evidence.
   Historical players may be retired. No drafts are published.
+
+## Advanced scheduled previews
+
+Set one `profile` per schedule row and omit `metric`. Replay the
+[advanced example](examples/advanced-replay.json) with matching archives.
+
+```sh
+python -m cricsheet_lakehouse.preview examples/advanced-replay.json --today 2025-03-22 --archive source.zip --limit 1
+```
+
+| Source format | Available profiles |
+|---|---|
+| T20 or IT20, six-ball | pressure, finishing, dots, boundaries, dependency, rotation, team-share, collapse |
+| T20, five-ball Hundred | finish, control |
+| ODI | control, acceleration, chase |
+| Domestic or international ODM | control, acceleration, chase, finish |
+| Test or MDM | fourth-runs, fourth-balls, recovery, workload, pressure |
+
+Use exact source levels and formats. The historical cutoff applies before
+selecting the most recent recorded seasons. An ongoing season includes
+only matches before the cutoff. Profiles retain their original minimum
+samples and can produce no stories. There is no automatic fallback.
+
+Six-ball T20 profiles use the editorial ranking rules, including matched
+situations and stability checks for pressure. Team filters apply only to
+team-share and collapse. Use a player name fragment or ID for all except
+collapse. Opponent filters are unsupported for these eight profiles.
+All six-ball profiles except team-share require matching ZIPs. Hundred,
+Test and MDM previews also require archives. Repeat `--archive` as needed.

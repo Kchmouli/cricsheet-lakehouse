@@ -15,7 +15,14 @@ def arguments(parser):
 
 
 def resolve(
-    db, competition=IPL, gender=None, level=None, format=None, last_seasons=None
+    db,
+    competition=IPL,
+    gender=None,
+    level=None,
+    format=None,
+    last_seasons=None,
+    *,
+    before=None,
 ):
     rows = db.execute(
         """SELECT competition,gender,level,format FROM matches
@@ -38,10 +45,15 @@ def resolve(
     name, gender, level, format = options[0]
     sql = "competition=? AND gender=? AND level=? AND format=? AND balls_per_over=6"
     params = options[0]
+    if before:
+        sql += " AND date<?"
+        params += (before,)
     seasons = db.execute(
         f"SELECT season FROM matches WHERE {sql} GROUP BY season ORDER BY max(date) DESC,season DESC",
         params,
     ).fetchall()
+    if not seasons:
+        raise ValueError("No tournament matches before the cutoff")
     if last_seasons is not None:
         if not 1 <= last_seasons <= len(seasons):
             raise ValueError(f"Choose 1 to {len(seasons)} recorded seasons")

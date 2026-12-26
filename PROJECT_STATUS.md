@@ -33,6 +33,7 @@ cover eight men's competition labels. The [format inventory](COVERAGE.md#content
 includes 17 international MDM fixtures. [International ODM](COVERAGE.md#international-one-day-profiles)
 and [Hundred](COVERAGE.md#hundred-profiles) profiles now cover the last two
 format gaps. The [preview queue](COVERAGE.md#fixture-preview-queue) reads local schedules.
-Next, add advanced profile selection. Live fixtures and squad data remain missing.
+[Advanced previews](COVERAGE.md#advanced-scheduled-previews) support format-specific profiles.
+Next, assess fixture discovery. Live fixtures and squad data remain missing.
 
 [Working agreement](AGENTS.md) | [Roadmap](ROADMAP.md) | [Recent work](SESSION_LOG.md)
