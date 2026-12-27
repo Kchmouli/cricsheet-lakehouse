@@ -104,6 +104,28 @@ class Recaps(unittest.TestCase):
         self.assertEqual(entry()["state"], "hold")
         watch["verified_ids"] = ["1", "2"]
         self.assertEqual(entry()["state"], "ready")
+        check = {k: self.rows[0][k] for k in ("date", "team", "opponent")}
+        check.update(
+            status="abandoned_without_play", result_url="https://example.org/result"
+        )
+        watch["fixture_checks"] = [check]
+
+        def state():
+            return entry()["tournament"]["fixture_checks"][0]["state"]
+
+        self.assertEqual(state(), "conflict")
+        self.assertEqual(entry()["state"], "hold")
+        check["status"] = "played"
+        self.assertEqual(state(), "recorded")
+        check["team"] = "Other"
+        self.assertEqual(state(), "missing")
+        self.assertEqual(entry()["state"], "hold")
+        check["status"] = "abandoned_without_play"
+        self.assertEqual(state(), "unplayed")
+        watch["fixture_checks"].append(dict(check))
+        with self.assertRaises(ValueError):
+            entry()
+        del watch["fixture_checks"]
         self.db.execute("UPDATE innings SET runs=151 WHERE match_id='2' AND number=1")
         self.assertIsNone(entry()["tournament"]["champion"])
         self.assertEqual(entry()["state"], "hold")

@@ -1,6 +1,6 @@
 # Project status
 
-[Domestic tournament tracking](OPERATIONS.md#domestic-and-franchise-tournament-tracking) linked 218 matches across BBL, WBBL, ILT20 and two SMAT divisions. Four finals verified. WBBL and ILT20 have complete match numbering. The eight unmatched SMAT pairings are listed in [coverage](COVERAGE.md#202627-tournament-check). Full tournament recaps remain on hold.
+[Domestic tournament tracking](OPERATIONS.md#domestic-and-franchise-tournament-tracking) linked 218 matches across BBL, WBBL, ILT20 and two SMAT divisions. Four finals verified. WBBL and ILT20 have complete match numbering. [SMAT checks](COVERAGE.md#202627-tournament-check) found seven abandonments without play and one played match awaiting data (Vidarbha v Gujarat). Full tournament recaps remain on hold.
 
 [Competition discovery](OPERATIONS.md#competition-discovery-and-drawn-tests) caught the missing women's Test. Daily refresh and seven-day check found no changes. Current claims remain on hold through the 21 December catalog cutoff.
 

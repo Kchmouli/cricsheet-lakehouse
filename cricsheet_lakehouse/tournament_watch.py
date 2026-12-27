@@ -1,6 +1,35 @@
 """Catalog-backed tournament monitoring. Only verified finals identify champions."""
 
+from datetime import date
+
 from .freshness import coverage
+
+
+def _fixture_checks(watch, rows, today, include, exclude):
+    observed = {(r["date"], frozenset((r["team"], r["opponent"]))) for r in rows}
+    seen = set()
+    checks = []
+    for item in watch.get("fixture_checks", []):
+        teams = frozenset((item["team"], item["opponent"]))
+        day = date.fromisoformat(item["date"])
+        key = (day.isoformat(), teams)
+        if (
+            len(teams) != 2
+            or key in seen
+            or day > today
+            or (include and not teams <= include)
+            or exclude.intersection(teams)
+            or item["status"] not in ("abandoned_without_play", "played")
+            or not item["result_url"].startswith("https://")
+        ):
+            raise ValueError("Invalid tournament fixture evidence")
+        seen.add(key)
+        if item["status"] == "played":
+            state = "recorded" if key in observed else "missing"
+        else:
+            state = "conflict" if key in observed else "unplayed"
+        checks.append({**item, "state": state})
+    return checks
 
 
 def monitor(db, edition, today):
@@ -61,9 +90,11 @@ def monitor(db, edition, today):
             status = "conflict"
         if status == "matched":
             champion = final["expected_winner"]
+    checks = _fixture_checks(watch, rows, today, include, exclude)
     verified = watch.get("verified_ids", [])
     complete = bool(
         edition["complete"]
+        and all(c["state"] == "recorded" for c in checks)
         and champion
         and len(rows) == expected
         and len(verified) == expected
@@ -73,6 +104,7 @@ def monitor(db, edition, today):
         "fixtures": rows,
         "complete": complete,
         "tournament": {
+            "fixture_checks": checks,
             "scheduled": expected,
             "observed": len(rows),
             "champion": champion,

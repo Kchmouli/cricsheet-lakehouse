@@ -495,3 +495,11 @@ inside watch to the exact match ID list and mark the edition complete.
 Full review requires a confirmed champion, exact membership, the scheduled
 count and ready records. Editions with unplayed games remain on hold under
 this conservative rule. Individual match leads remain available.
+
+For schedule gaps, add an optional fixture_checks list under watch. Each
+entry needs an ISO date, team, opponent, HTTPS result_url and status
+(played or abandoned_without_play). Use catalog team names. Daily review
+checks date and unordered teams on refresh. A played fixture moves from
+missing to recorded when data arrives. A record for an abandoned game
+flags a conflict. Recheck the source before correcting the evidence.
+These checks never supply deliveries or replace scorecard verification.

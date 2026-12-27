@@ -232,7 +232,24 @@ p{white-space:pre-wrap}strong{font: bold 1.5rem Georgia}em{color:#bf2313}</style
             parts.append(
                 f"<article><b>{esc(key)}</b><p>{t['observed']} recorded / {t['scheduled']} scheduled</p>"
             )
-            if t["scheduled"] == t["observed"] and not entry["complete"]:
+            checks = t.get("fixture_checks", [])
+            for check in checks:
+                label = {
+                    "unplayed": "Abandoned without play",
+                    "missing": "Played, awaiting data",
+                    "conflict": "Check conflicting record",
+                    "recorded": "Record received",
+                }[check["state"]]
+                url = check["result_url"]
+                if url.startswith("https://"):
+                    parts.append(
+                        f'<p>{esc(label)} · <a href="{esc(url)}">{esc(check["team"])} v {esc(check["opponent"])}</a></p>'
+                    )
+            if (
+                t["scheduled"] == t["observed"]
+                and not entry["complete"]
+                and all(c["state"] == "recorded" for c in checks)
+            ):
                 parts.append(
                     "<small>Counts match. Verify individual fixtures before a full recap.</small>"
                 )

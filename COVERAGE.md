@@ -736,5 +736,14 @@ Exclude the Plate final when counting round-robin matches.
 - Plate (12 of 15 pairs recorded) lacks Arunachal Pradesh v Nagaland,
   Manipur v Services and Meghalaya v Sikkim.
 
-Check each missing pairing against official results before assigning a cause.
-A missing delivery file alone cannot establish abandonment or a result.
+BCCI match centres confirm seven abandonments without a ball bowled
+and one completed match awaiting delivery data.
+
+- [Vidarbha v Mumbai](https://www.bcci.tv/matches/240561/More), 20 November, abandoned without play.
+- [Sikkim v Meghalaya](https://www.bcci.tv/matches/240635/sikkim-vs-meghalaya), 22 November, abandoned without play.
+- [Chhattisgarh v Gujarat](https://www.bcci.tv/matches/240560/More), 20 November, abandoned without play.
+- [Hyderabad (India) v Goa](https://www.bcci.tv/matches/53d5661f-181b-4846-b5ec-37010cdb9514/hyderabad-vs-goa/news), 20 November, abandoned without play.
+- [Odisha v Uttarakhand](https://www.bcci.tv/matches/9c685851-bf4f-4327-acba-93b986129e94/uttarakhand-vs-odisha/match-details), 20 November, abandoned without play.
+- [Gujarat v Vidarbha](https://www.bcci.tv/matches/240576/More/match-details), 22 November, Vidarbha won by five wickets.
+- [Manipur v Services](https://www.bcci.tv/matches/ddc198f1-0c91-43e4-9fb2-180881be9268/More/match-details), 22 November, abandoned without play.
+- [Nagaland v Arunachal Pradesh](https://www.bcci.tv/matches/240636/arunachal-pradesh-vs-nagaland), 22 November, abandoned without play.
