@@ -553,6 +553,21 @@ python -m cricsheet_lakehouse.preview data/week.json --limit 1
 
 ## Daily editorial calendar
 
+For selected dates, add a row with `"kind": "evergreen"` alongside regular
+fixture rows. Its date is the intended editorial day. No corresponding
+fixture is required. For example, adapt the date to the current IST window.
+
+```json
+{"date":"2026-12-27","kind":"evergreen","competition":"Indian Premier League","gender":"male","level":"club","format":"T20","balls_per_over":6,"last_seasons":5,"metric":"runs"}
+```
+
+The calendar prefers an eligible fixture first and one eligible evergreen
+story second, within the daily limit. On quiet days it can select a history
+story alone. Use a different matchup or a wider competition scope to avoid
+duplicate coverage. Subject, evidence, review and timing rules still apply.
+Evergreen is an editorial choice. The historical flag separately indicates
+that the latest evidence is over a year old. Omit kind for normal fixtures.
+
 Combine the [fixture importer](#fixture-discovery) output or a manually
 curated preview schedule with the existing story review history.
 
@@ -703,3 +718,23 @@ To rebuild one, pass its output directory instead of data/social. Rebuild
 after edits or decisions. This static page contains local captions and
 status, so keep it private. The launcher never records decisions or posts.
 Use the [owner review log](#owner-review-log) for decisions.
+
+## 2026/27 tournament check
+
+The 21 December catalog and matching Cricsheet JSON archives contain WBBL
+league numbers 1 through 40 plus the Knockout, Challenger and Final. ILT20
+contains 1 through 30 plus both Qualifiers, the Eliminator and Final.
+Check dates and opponents against independent schedules before approving
+full-season claims.
+
+Comparing the [BCCI groups](https://www.bcci.tv/news/article/big-names-bigger-challenges-intense-action-smat-2026-27-is-here)
+with unique team pairs through 26 November leaves eight SMAT gaps.
+Exclude the Plate final when counting round-robin matches.
+
+- Elite Group D (23 of 28 pairs recorded) lacks Chhattisgarh v Gujarat,
+  Goa v Hyderabad, Gujarat v Vidarbha, Mumbai v Vidarbha and Odisha v Uttarakhand.
+- Plate (12 of 15 pairs recorded) lacks Arunachal Pradesh v Nagaland,
+  Manipur v Services and Meghalaya v Sikkim.
+
+Check each missing pairing against official results before assigning a cause.
+A missing delivery file alone cannot establish abandonment or a result.

@@ -10,6 +10,7 @@ from html import escape
 from pathlib import Path
 from zipfile import BadZipFile
 
+from . import brand
 from .preview import preview, schedule
 from .social import CREDIT, render, scoped_story
 from .timing import away_option, india_today, window
@@ -68,6 +69,7 @@ def plan(db, rows, today, days, capacity, history, archives=None, *, away=()):
         chosen = []
         covered = set()
         daily = Counter()
+        evergreen_used = False
 
         def priority(option, daily=daily):
             entry, _, c, rank, sample, _, historic = option
@@ -88,16 +90,25 @@ def plan(db, rows, today, days, capacity, history, archives=None, *, away=()):
             allowed = [
                 o
                 for o in options
-                if pairing(o[0]["request"]) not in covered
+                if not (evergreen_used and o[0]["request"].get("kind") == "evergreen")
+                and pairing(o[0]["request"]) not in covered
                 and not subjects(o[2]) & seen
                 and (pairing(o[0]["request"]), o[2]["topic"]) not in angles
             ]
             if not allowed:
                 break
+            # Prefer a fixture first, then one requested history story.
+            preferred = [
+                o
+                for o in allowed
+                if (o[0]["request"].get("kind") == "evergreen") == bool(chosen)
+            ]
             entry, report, c, rank, sample, latest, historic = min(
-                allowed, key=priority
+                preferred or allowed, key=priority
             )
             row = entry["request"]
+            if row.get("kind") == "evergreen":
+                evergreen_used = True
             key = pairing(row)
             covered.add(key)
             seen.update(subjects(c))
@@ -105,7 +116,7 @@ def plan(db, rows, today, days, capacity, history, archives=None, *, away=()):
             genders[row["gender"]] += 1
             topics[c["topic"]] += 1
             daily[c["topic"]] += 1
-            if historic:
+            if historic and row.get("kind") != "evergreen":
                 report["scope"]["preview"] = (
                     "From the archives. " + report["scope"]["preview"]
                 )
@@ -126,7 +137,9 @@ def plan(db, rows, today, days, capacity, history, archives=None, *, away=()):
             if "slot" not in e:
                 e.setdefault(
                     "reason",
-                    "Matchup already covered"
+                    "Evergreen slot filled"
+                    if evergreen_used and e["request"].get("kind") == "evergreen"
+                    else "Matchup already covered"
                     if pairing(e["request"]) in covered
                     else "Daily limit"
                     if len(chosen) >= capacity
@@ -137,7 +150,7 @@ def plan(db, rows, today, days, capacity, history, archives=None, *, away=()):
     return result
 
 
-def publish_local(calendar, out, cards, channel):
+def publish_local(calendar, out, cards, channel, *, brand_dir=None):
     out.mkdir(parents=True, exist_ok=False)
     (out / "calendar.json").write_text(json.dumps(calendar, indent=2), encoding="utf-8")
     html = [
@@ -166,6 +179,7 @@ def publish_local(calendar, out, cards, channel):
                     scope["first"][:4] + "-" + scope["last"][:4],
                     out / folder,
                     channel,
+                    brand_dir=brand_dir,
                 )
                 html.append(
                     f'<a href="{folder}/index.html">Review graphics and evidence</a>'
@@ -214,6 +228,7 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--cards", action="store_true")
     parser.add_argument("--channel", default="msedge")
+    brand.option(parser)
     args = parser.parse_args()
     if args.days < 1:
         parser.error("Positive days required")
@@ -244,7 +259,9 @@ def main():
                 args.archive,
                 away=args.away_date,
             )
-        publish_local(calendar, args.out, args.cards, args.channel)
+        publish_local(
+            calendar, args.out, args.cards, args.channel, brand_dir=args.brand_dir
+        )
         print(
             sum(len(d["drafts"]) for d in calendar), "drafts", args.out / "index.html"
         )

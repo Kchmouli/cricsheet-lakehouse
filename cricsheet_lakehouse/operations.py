@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import sqlite3
 import sys
 import uuid
 from contextlib import contextmanager
@@ -220,6 +221,31 @@ def refresh(root, full=False):
             if spark is not None:
                 spark.stop()
                 spark = None
+            if (
+                database.exists()
+                and (root / "insights.sqlite").is_file()
+                and not (root / "recap-series.json").is_file()
+            ):
+                from .insight_store import refresh as refresh_insights
+
+                try:
+                    report["insights"] = refresh_insights(root)
+                except (ValueError, KeyError, TypeError, OSError, sqlite3.Error) as exc:
+                    report["warnings"].append(f"Insight store stale: {exc}")
+            if database.exists() and (root / "recap-series.json").is_file():
+                from .recaps import refresh as refresh_recaps
+
+                try:
+                    report["recaps"] = refresh_recaps(root)
+                except (
+                    ValueError,
+                    KeyError,
+                    TypeError,
+                    OSError,
+                    AttributeError,
+                    sqlite3.Error,
+                ) as exc:
+                    report["warnings"].append(f"Recap queue stale: {exc}")
             report.update(status="ok", step="complete", finished=now().isoformat())
             save(ops / "success.json", report)
         except Exception as error:

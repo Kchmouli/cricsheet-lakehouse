@@ -4,32 +4,37 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
-## 2026-12-26 | Ten-ball scoring
+## 2026-12-27 | Fixture audit
 
-Added a third matchup metric. Two implementations agreed across 413
-eligible innings in men's and women's international and domestic games.
-Existing generation timing and approval rules remain unchanged.
+Checked archive hashes and stage numbering for 77 WBBL and ILT20 games.
+Recorded five Elite and three Plate gaps in COVERAGE.md. Verify independent
+fixture lists and results before lifting tournament holds.
 
-## 2026-12-26 | Historical approval checks
+## 2026-12-27 | Tournament tracker
 
-Dated match cards, calendar entries and series can be checked during
-Cricsheet delays. Replay is required for owner approval. Existing drafts
-and decisions remain unchanged. No additional live feed needed.
+Linked 218 matches and checked four championship scorecards. Repeat
+refresh found no changes. 56 tests and both Edge widths passed. Next,
+reconcile individual WBBL and ILT20 fixtures against official schedules.
+No publication or scheduling.
 
-## 2026-12-26 | External scorecards
+## 2026-12-27 | Season coverage
 
-Two ODI scorecards matched four innings and six selected player lines.
-Dec 23 remains unavailable. Recheck data/official-scorecards-2026-12-26.json
-after refresh. No provider content added to the repository.
+Linked four series across two additional tours. Official results matched
+13 more catalog games. Extended discovery to earlier matches of the same
+active season. 54 targeted tests and both browser widths passed. Next,
+review domestic coverage. Current claims on hold. No publication.
 
-## 2026-12-26 | Official results
+## 2026-12-27 | Refresh and competition discovery
 
-Seven completed fixtures from Dec 22 to 24 remain absent. Recheck local
-official-results-2026-12-22-24.json after refresh. No live API enabled.
-Next, extend external validation beyond winners to innings totals.
+No new or revised data on the two-day refresh or seven-day probe. Added
+the drawn women's Test after checking four innings. 53 tests passed.
+Offline review checked at 360 and 1280 pixels. Next, review unlinked
+competitions and refresh as results arrive. No posting or scheduling.
 
-## 2026-12-26 | Editorial freshness
+## 2026-12-27 | Bilateral tour reviews
 
-Catalog through Dec 21. Two-day added probe found 23 unchanged matches.
-Hold current claims. Next, establish an independent completed fixture list
-and assess same-day data availability. No new drafts.
+Two linked tours remain on hold. 51 tests passed. Historical replays
+covered split results, a tiebreaker and an unplayed fixture. Verified Head's
+rankings against seven match files and checked both platform exports.
+Next, refresh the local catalog and confirm outstanding results.
+No approval or publication.

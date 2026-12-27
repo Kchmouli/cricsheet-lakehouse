@@ -53,6 +53,30 @@ class Calendar(unittest.TestCase):
             away=[date(2026, 2, 3)],
         )
 
+    def test_match_day_history(self):
+        fixture = self.row(1)
+        history = {**self.row(1, "female"), "kind": "evergreen"}
+        other = self.row(1, opponent="C")
+        rows = [history, fixture, other]
+        picks = self.run_plan(rows, 2)[0]["drafts"]
+        self.assertEqual(len(picks), 2)
+        self.assertNotIn("kind", picks[0]["request"])
+        self.assertEqual(picks[1]["request"], history)
+        self.assertIn("Cricket history", picks[1]["caption"])
+        self.assertNotIn("Preview for", picks[1]["caption"])
+        self.assertNotIn("kind", self.run_plan(rows, 1)[0]["drafts"][0]["request"])
+
+    def test_history_only(self):
+        rows = [
+            {**self.row(1, gender), "kind": "evergreen"}
+            for gender in ("male", "female")
+        ]
+        day = self.run_plan(rows)[0]
+        self.assertEqual(len(day["drafts"]), 1)
+        self.assertEqual(day["skipped"][0]["reason"], "Evergreen slot filled")
+        with self.assertRaisesRegex(ValueError, "editorial kind"):
+            self.run_plan([{**self.row(1), "kind": "typo"}])
+
     def test_repeat(self):
         calendar = self.run_plan([self.row(i) for i in (1, 2, 3)])
         self.assertEqual([len(d["drafts"]) for d in calendar], [1, 1, 0])

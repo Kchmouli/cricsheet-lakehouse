@@ -1,5 +1,18 @@
 # Daily launch checklist
 
+## Optional local A2 graphics
+
+Append `--brand-dir "<path to extracted A2.2 pack>"` to a local social,
+context, preview, calendar (with `--cards`), series or turning_point export.
+Use a new output directory. For turning_point, omit the custom `--brand`
+label when selecting the pack. Omit the directory to use the original style.
+
+Use only trusted local packs. Keep brand-tokens.json, brand.css, fonts and
+logos together outside Git. The browser loads embedded assets and checks
+layout before each screenshot. Discard partial output after a failed run.
+Review each PNG, caption and evidence together. Regenerated graphics require
+fresh owner review before use.
+
 ## Identity and access
 
 - Choose a name and check availability directly with Gmail, X and Instagram.

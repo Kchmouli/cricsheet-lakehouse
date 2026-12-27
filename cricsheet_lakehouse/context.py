@@ -10,6 +10,7 @@ from datetime import date
 from pathlib import Path
 from zipfile import BadZipFile
 
+from . import brand
 from .coverage import FIELDS
 from .discover import shortlist
 
@@ -451,12 +452,23 @@ def main():
     parser.add_argument("--reviewed")
     parser.add_argument("--out", type=Path)
     parser.add_argument("--channel", default="msedge")
+    brand.option(parser)
     args = parser.parse_args()
     filters = {
         k: v
         for k, v in vars(args).items()
         if k
-        not in ("db", "limit", "history", "json", "out", "channel", "fresh", "reviewed")
+        not in (
+            "brand_dir",
+            "db",
+            "limit",
+            "history",
+            "json",
+            "out",
+            "channel",
+            "fresh",
+            "reviewed",
+        )
     }
     try:
         if args.reviewed and args.out:
@@ -475,7 +487,13 @@ def main():
         if args.out:
             from .social import render
 
-            render(report, s["first"][:4] + "-" + s["last"][:4], args.out, args.channel)
+            render(
+                report,
+                s["first"][:4] + "-" + s["last"][:4],
+                args.out,
+                args.channel,
+                brand_dir=args.brand_dir,
+            )
         if args.json:
             print(json.dumps(report, indent=2))
         else:

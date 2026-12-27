@@ -8,7 +8,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from zipfile import BadZipFile
 
-from . import tournament
+from . import brand, tournament
 from .context import METRICS, context
 from .discover import add_context, analyze, shortlist, sources
 from .editorial import MINIMUM, rank_topic
@@ -16,7 +16,7 @@ from .social import scoped_story
 from .timing import away_option, eligible, india_today, window
 
 REQUIRED = {"date", "competition", "gender", "level", "format", "balls_per_over"}
-OPTIONAL = {"team", "opponent", "player", "last_seasons", "metric", "profile"}
+OPTIONAL = {"team", "opponent", "player", "last_seasons", "metric", "profile", "kind"}
 MULTI = {"fourth-runs", "fourth-balls", "recovery", "pressure", "workload"}
 ONE = {"control", "chase", "acceleration"}
 
@@ -120,6 +120,8 @@ def schedule(rows, today, days, *, away=None):
                     raise ValueError(f"Invalid {k} in row {index}")
             elif not isinstance(v, str) or not v.strip() or v != v.strip():
                 raise ValueError(f"Invalid {k} in row {index}")
+        if "kind" in row and row["kind"] != "evergreen":
+            raise ValueError(f"Unknown editorial kind in row {index}")
         if "metric" in row and row["metric"] not in METRICS:
             raise ValueError(f"Unknown metric in row {index}")
         if "opponent" in row and "team" not in row:
@@ -138,7 +140,7 @@ def schedule(rows, today, days, *, away=None):
 
 
 def preview(db, row, today, archives, limit, history, fresh=False):
-    filters = {k: v for k, v in row.items() if k not in ("date", "profile")}
+    filters = {k: v for k, v in row.items() if k not in ("date", "profile", "kind")}
     if row["competition"] == "International head-to-head":
         if (
             row["level"] != "international"
@@ -181,6 +183,8 @@ def preview(db, row, today, archives, limit, history, fresh=False):
     if "opponent" in row:
         title += " vs " + row["opponent"]
     scope["preview"] = f"Preview for {row['date']} | {title}."
+    if row.get("kind") == "evergreen":
+        scope["preview"] = f"Cricket history | {title}."
     scope["schedule"] = row
     return report
 
@@ -200,6 +204,7 @@ def main():
     parser.add_argument("--archive", type=Path, action="append")
     parser.add_argument("--out", type=Path)
     parser.add_argument("--channel", default="msedge")
+    brand.option(parser)
     args = parser.parse_args()
     if args.days < 1:
         parser.error("Positive days required")
@@ -258,6 +263,7 @@ def main():
                         scope["first"][:4] + "-" + scope["last"][:4],
                         args.out / f"{day}-{index:03d}",
                         args.channel,
+                        brand_dir=args.brand_dir,
                     )
     except (ValueError, OSError, sqlite3.Error, ImportError, BadZipFile) as exc:
         parser.error(str(exc))

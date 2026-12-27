@@ -1,6 +1,6 @@
 # Product roadmap
 
-Priorities as of 2026-12-25. Future version labels are proposals.
+Priorities as of 2026-12-27. Future version labels are proposals.
 Use [project status](PROJECT_STATUS.md) for the active scope.
 
 ## Verified foundations
@@ -22,7 +22,7 @@ Use [project status](PROJECT_STATUS.md) for the active scope.
 
 | Version | Scope | Completion evidence |
 | --- | --- | --- |
-| 0.7.0 | Generate local graphics and captions. | Reproducible, attributed draft posts linked to supporting records. |
+| 0.7.0 | Generate local graphics and captions, including [completed match and series reviews](#completed-match-and-series-reviews). | Reproducible, attributed draft posts linked to supporting records. |
 | 0.8.0 | Schedule and publish approved content. | Approval queue, manual fallback and explicit authorization before external posting. |
 | 0.9.0 | Engagement analysis and multilingual content. | Measure audience response and check numerical consistency across languages. |
 | 1.0.0 | Reassess public dashboard and API. | Use audience evidence, cost estimates and a security review before deployment. |
@@ -30,6 +30,34 @@ Use [project status](PROJECT_STATUS.md) for the active scope.
 Keep quality, reliability and documentation part of each milestone. Prefer
 local workflows and free options. Recheck platform terms and cost before
 integration. Public hosting is deferred.
+
+## Completed match and series reviews
+
+Keep [evergreen stories](COVERAGE.md#daily-editorial-calendar) eligible on selected match days alongside previews and future recaps.
+
+Planned for 0.7.0 across men's and women's international, domestic and
+franchise cricket wherever Cricsheet coverage permits.
+
+1. After each successful refresh, compare new and revised match records
+   with expected fixtures and pending reviews. Keep missing games pending
+   across days. Use the actual match dates and disclose coverage gaps.
+2. Once a final result and validated deliveries are available, review each
+   match for a decisive spell, partnership, scoring shift or unusual player
+   contribution. Compare against a relevant baseline and show sample size.
+   Handle draws, ties and no-results explicitly. Never infer a winner.
+3. For a series or tournament, confirm the competition edition, format,
+   final fixture list and completion independently of the last file received.
+   Account for cancellations and postponements. Hold the full recap until
+   all played matches are verified. Report the result, recurring patterns
+   and standout contributions. Distinguish champions from table leaders.
+4. Rank insights for the daily X and Instagram queue. Review every eligible
+   match without requiring a post for each. Generate drafts only within the
+   existing editorial window. Require owner approval per platform.
+
+Acceptance tests should replay late and out-of-order arrivals, an incomplete
+series, a cancelled finale and a corrected score. Identical refreshes must
+produce no duplicate reviews. Corrections must reopen affected match and
+series reviews and require fresh approval for changed drafts.
 
 ## Analytics catalogue
 

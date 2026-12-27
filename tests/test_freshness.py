@@ -106,6 +106,42 @@ class Freshness(unittest.TestCase):
             with self.assertRaises(ValueError):
                 compare({**row, **change})
 
+    def test_drawn_test(self):
+        self.db.executescript("""ALTER TABLE matches ADD COLUMN result;
+        UPDATE matches SET format='Test',winner=NULL,result='draw';
+        CREATE TABLE innings(match_id,number,team,runs,wickets,legal_balls,forfeited);
+        CREATE TABLE figures(match_id,number,team,player,batted,runs,balls,legal_balls,conceded,wickets);
+        INSERT INTO figures VALUES('1',3,'A','P',0,0,0,24,20,2);""")
+        card = []
+        for n, team in enumerate("ABBA", 1):
+            self.db.execute(
+                "INSERT INTO innings VALUES('1',?,?,100,5,120,0)", (n, team)
+            )
+            card.append({"team": team, "runs": 100, "wickets": 5, "legal_balls": 120})
+        card[2]["bowling"] = {"P": {"legal_balls": 24, "conceded": 20, "wickets": 2}}
+        row = {
+            **self.row,
+            "format": "Test",
+            "expected_result": "draw",
+            "result_url": "https://example.org/draw",
+            "scorecard": card,
+        }
+
+        def check():
+            return coverage(self.db, date(2026, 12, 26), [row])["result_checks"][0][
+                "comparison"
+            ]
+
+        self.assertEqual(check(), "matched")
+        self.db.execute("UPDATE matches SET result='tie'")
+        self.assertEqual(check(), "conflict")
+        self.db.execute("UPDATE matches SET result='draw'")
+        card.pop()
+        self.assertEqual(check(), "conflict")
+        row["expected_winner"] = "A"
+        with self.assertRaises(ValueError):
+            check()
+
     def test_scorecard(self):
         self.db.executescript("""CREATE TABLE innings(match_id,number,team,runs,wickets,legal_balls,forfeited);
         INSERT INTO innings VALUES('1',1,'A',152,5,120,0),('1',2,'B',149,7,120,0);

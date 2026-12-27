@@ -1,4 +1,4 @@
-"""Compare manually transcribed regulation ODI and T20 scorecards."""
+"""Compare manually transcribed regulation Test, ODI and T20 scorecards."""
 
 TOTALS = ("runs", "wickets", "legal_balls")
 BAT = ("runs", "balls")
@@ -15,13 +15,18 @@ def numbers(record, keys):
 def validate_card(row):
     card = row["scorecard"]
     if (
-        row["format"] not in ("ODI", "T20")
+        row["format"] not in ("ODI", "T20", "Test")
         or not isinstance(card, list)
-        or len(card) != 2
+        or not (2 <= len(card) <= 4 if row["format"] == "Test" else len(card) == 2)
     ):
-        raise ValueError("Supply both regulation innings of an ODI or T20")
+        raise ValueError("Supply every regulation innings of a Test, ODI or T20")
     if {i["team"] for i in card} != {row["team"], row["opponent"]}:
-        raise ValueError("Both teams must bat once")
+        raise ValueError("Both teams must bat")
+    if any(
+        sum(i["team"] == team for i in card) > 2
+        for team in (row["team"], row["opponent"])
+    ):
+        raise ValueError("At most two innings per team")
     for inn in card:
         if set(inn) - {"team", *TOTALS, "batting", "bowling"}:
             raise ValueError("Unknown scorecard field")
@@ -51,6 +56,10 @@ def compare_card(db, mid, card):
             if v != expected[k]:
                 issues.append(f"{label} {k} expected {expected[k]}, found {v}")
 
+    if db.execute("SELECT count(*) FROM innings WHERE match_id=?", (mid,)).fetchone()[
+        0
+    ] != len(card):
+        issues.append("Innings count differs")
     for n, inn in enumerate(card, 1):
         label = f"Innings {n}"
         totals = db.execute(
@@ -60,7 +69,11 @@ def compare_card(db, mid, card):
         compare(label, ("team", *TOTALS), inn, totals)
         for role, keys, team in (
             ("batting", BAT, inn["team"]),
-            ("bowling", BOWL, card[2 - n]["team"]),
+            (
+                "bowling",
+                BOWL,
+                next(i["team"] for i in card if i["team"] != inn["team"]),
+            ),
         ):
             for name, expected in inn.get(role, {}).items():
                 sql = (

@@ -1,0 +1,303 @@
+import json
+import sqlite3
+import unittest
+from contextlib import closing
+from datetime import date
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from unittest.mock import patch
+
+from cricsheet_lakehouse import catalog, daily, insight_rank, insight_store, recaps
+
+
+class Store(unittest.TestCase):
+    def setUp(self):
+        temp = TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.db = sqlite3.connect(self.root / "analytics.sqlite", isolation_level=None)
+        self.addCleanup(self.db.close)
+        self.db.executescript(catalog.SCHEMA)
+        self.db.execute("INSERT INTO checkpoint VALUES (1,'','')")
+        self.add("a", 1)
+        self.add("b", 3)
+        self.add("c", 4, "Other")
+
+    def add(self, mid, day, event="Cup"):
+        self.db.execute(
+            "INSERT INTO matches VALUES(?,?,2025,'2025',?,'club','T20','female',6,'Ground','A','B','A','win','v1')",
+            (mid, f"2025-01-{day:02}", event),
+        )
+        self.db.execute("INSERT INTO innings VALUES(?,1,'A','B',150,5,120,0)", (mid,))
+        self.db.execute(
+            "INSERT INTO partnerships VALUES(?,1,1,'Ann','Bea',85,66)", (mid,)
+        )
+
+    def test_discovery_extends_active_season(self):
+        self.db.execute(
+            "UPDATE matches SET date='2024-11-01',format='ODI' WHERE match_id='a'"
+        )
+        self.db.execute("UPDATE matches SET date='2024-11-02' WHERE match_id='c'")
+        linked = {"Cup": {"fixtures": [{"match_id": "b"}]}}
+        groups = daily.discover(self.db, date(2025, 1, 5), linked)
+        self.assertEqual(
+            [(g["format"], g["earlier"], g["matches"]) for g in groups],
+            [("ODI", 1, ["a"])],
+        )
+        for col, value in (
+            ("season", "2024"),
+            ("gender", "male"),
+            ("level", "international"),
+        ):
+            self.db.execute(f"UPDATE matches SET {col}=? WHERE match_id='a'", (value,))
+            self.assertFalse(daily.discover(self.db, date(2025, 1, 5), linked))
+            self.db.execute(
+                "UPDATE matches SET season='2025',gender='female',level='club' WHERE match_id='a'"
+            )
+
+    def test_daily_mix(self):
+        for mid in ("a", "b", "c"):
+            self.db.execute(
+                "INSERT INTO figures VALUES(?,1,'A','B',?,'Ann',1,80,55,0,0,0,0,0,0,0)",
+                (mid, mid),
+            )
+        fixture = {
+            "date": "2025-01-05",
+            "team": "A",
+            "opponent": "B",
+            "gender": "female",
+            "level": "club",
+            "competition": "Cup",
+            "format": "T20",
+            "balls_per_over": 6,
+        }
+        insight_store.refresh(self.root)
+        day = date(2025, 1, 5)
+        with (
+            patch.object(daily, "india_today", return_value=day),
+            patch.object(insight_rank, "india_today", return_value=day),
+        ):
+            quiet = daily.daily(self.root, [], day)
+            self.assertEqual(len(quiet["picks"]), 3)
+            self.assertFalse(quiet["queue_available"])
+            self.assertTrue(
+                all(p["category"] == "Historical research" for p in quiet["picks"])
+            )
+            report = daily.daily(self.root, [fixture], day, 2)
+            self.assertEqual(
+                [p["category"] for p in report["picks"]],
+                ["Fixture preview", "Historical research"],
+            )
+            self.assertTrue(report["picks"][1]["fixture_link"])
+            self.assertEqual(
+                daily.daily(self.root, [fixture], day, 1)["picks"][0]["category"],
+                "Fixture preview",
+            )
+            with self.assertRaises(ValueError):
+                daily.daily(self.root, [], date(2025, 1, 7))
+            config = [
+                {
+                    "id": "<test>",
+                    "complete": False,
+                    "fixtures": [{**fixture, "date": "2025-01-01"}],
+                }
+            ]
+            (self.root / "recap-series.json").write_text(json.dumps(config))
+            recaps.refresh(self.root)
+            report = daily.daily(self.root, [], day, 2)
+            self.assertEqual(
+                [p["category"] for p in report["picks"]],
+                ["Match review", "Historical research"],
+            )
+            self.assertIn("&lt;test&gt;", daily.page(report))
+            self.assertIn("Series completion unconfirmed", daily.page(report))
+            self.assertIn("Matched", daily.page(report))
+            self.assertNotIn("<test>", daily.page(report))
+
+    def test_completed_series_daily(self):
+        self.add("extra", 2)
+        fixtures = []
+        for mid in ("a", "b", "extra"):
+            self.db.executemany(
+                "INSERT INTO progression VALUES(?,1,?,?,?,?)",
+                [(mid, 1, 4, 1, 6), (mid, 2, 10, 3, 12)],
+            )
+            day = self.db.execute(
+                "SELECT date FROM matches WHERE match_id=?", (mid,)
+            ).fetchone()[0]
+            fixtures.append(
+                {
+                    "team": "A",
+                    "opponent": "B",
+                    "gender": "female",
+                    "level": "club",
+                    "format": "T20",
+                    "competition": "Cup",
+                    "date": day,
+                }
+            )
+        (self.root / "recap-series.json").write_text(
+            json.dumps([{"id": "Cup 2025", "fixtures": fixtures, "complete": True}])
+        )
+        insight_store.refresh(self.root)
+        recaps.refresh(self.root)
+        picks = daily.daily(self.root, [], daily.india_today(), 3)["picks"]
+        self.assertEqual(
+            [p["category"] for p in picks],
+            ["Match review", "Series review", "Historical research"],
+        )
+        self.assertEqual(picks[1]["subject"], "Cup 2025")
+
+    def test_editorial_score(self):
+        def points(n, hits):
+            return insight_rank.score(
+                {
+                    "topic": "batting_share",
+                    "runs": 60,
+                    "team_runs": 120,
+                    "comparison": {"hits": hits, "sample": [{}] * n},
+                },
+                1,
+            )
+
+        self.assertGreater(sum(points(50, 0).values()), sum(points(20, 0).values()))
+        self.assertGreater(sum(points(50, 0).values()), sum(points(50, 2).values()))
+        with self.assertRaises(ValueError):
+            points(10, 0)
+        self.assertEqual(
+            insight_rank.score({"topic": "wicket_cluster", "wickets": 3}, 30)["rarity"],
+            0,
+        )
+
+    def test_editorial_shortlist(self):
+        self.db.execute(
+            "INSERT INTO figures VALUES('b',1,'A','B','a','Ann',1,95,45,0,0,0,0,0,0,0)"
+        )
+        insight_store.refresh(self.root)
+        with patch.object(insight_rank, "india_today", return_value=date(2025, 1, 5)):
+            result = insight_rank.shortlist(self.root)
+            self.assertEqual(result, insight_rank.shortlist(self.root))
+            self.assertEqual(result["catalog_lag_days"], 1)
+            self.assertFalse(result["picks"][0]["in_recap_queue"])
+            self.assertEqual(result["candidates"], 4)
+            self.assertEqual(len({p["subject"] for p in result["picks"]}), 3)
+            self.assertEqual(len(result["picks"]), 3)
+            self.assertEqual(
+                insight_rank.shortlist(self.root, term="other", days=1)["picks"][0][
+                    "subject"
+                ],
+                "c",
+            )
+            self.assertFalse(
+                insight_rank.shortlist(self.root, term="cup", days=1)["picks"]
+            )
+            (self.root / "recap-queue.json").write_text(
+                json.dumps({"matches": {"c": {"state": "conflict"}}})
+            )
+            self.assertFalse(insight_rank.shortlist(self.root, term="other")["picks"])
+            self.db.execute("UPDATE checkpoint SET version=2")
+            with self.assertRaisesRegex(ValueError, "behind"):
+                insight_rank.shortlist(self.root)
+
+    def test_read_only_lookup(self):
+        insight_store.refresh(self.root)
+        self.assertEqual(insight_store.search(self.root, "ANN", 1)[0]["subject"], "c")
+        self.assertEqual(len(insight_store.search(self.root, "cup")), 2)
+        self.assertEqual(insight_store.search(self.root, "unknown"), [])
+        with self.assertRaises(ValueError):
+            insight_store.search(self.root, "", 0)
+
+    def test_prior_export_link(self):
+        from cricsheet_lakehouse.approval import snapshot
+
+        insight_store.refresh(self.root)
+        with closing(sqlite3.connect(self.root / "insights.sqlite")) as store:
+            lead = insight_store.cached(store, "a")[0][0]
+        folder = self.root / "fixture"
+        folder.mkdir()
+        story = {
+            "recap": {"kind": "matches", "id": "a"},
+            "slides": [1],
+            "posts": ["test"],
+            "evidence": {"leads": [lead]},
+        }
+        (folder / "story.json").write_text(json.dumps(story))
+        for name in ("instagram.txt", "x-01.txt", "01.png"):
+            (folder / name).write_bytes(b"fixture")
+        version = snapshot(folder, "x")[0]
+        with closing(
+            sqlite3.connect(self.root / "owner-decisions.sqlite", isolation_level=None)
+        ) as db:
+            db.execute(
+                "CREATE TABLE decisions(id,folder,platform,version,action,recorded)"
+            )
+            db.execute(
+                "INSERT INTO decisions VALUES(1,?,'x',?,'defer','fixture')",
+                (str(folder), version),
+            )
+        self.assertEqual(
+            insight_store.search(self.root, "cup")[-1]["past_exports"][0][
+                "last_action"
+            ],
+            "defer",
+        )
+        self.assertEqual(insight_rank.shortlist(self.root, platform="x")["eligible"], 2)
+        self.assertEqual(
+            insight_rank.shortlist(self.root, platform="instagram")["eligible"], 3
+        )
+        (folder / "01.png").write_bytes(b"changed")
+        self.assertEqual(insight_store.search(self.root, "cup")[-1]["past_exports"], [])
+
+    def test_revisions(self):
+        self.assertEqual(insight_store.refresh(self.root)["computed"], 3)
+        with patch.object(recaps, "match_leads", side_effect=AssertionError):
+            self.assertEqual(insight_store.refresh(self.root)["reused"], 3)
+        self.add("late", 2)
+        self.assertEqual(insight_store.refresh(self.root)["computed"], 2)
+        self.db.execute("UPDATE matches SET sha256='v2' WHERE match_id='a'")
+        self.db.execute("UPDATE partnerships SET runs=90 WHERE match_id='a'")
+        result = insight_store.refresh(self.root)
+        self.assertEqual(result["computed"], 3)
+        self.assertEqual(result["revisions"], 1)
+        self.db.execute("DELETE FROM matches WHERE match_id='b'")
+        self.assertEqual(insight_store.refresh(self.root)["removed"], 1)
+        with closing(sqlite3.connect(self.root / "insights.sqlite")) as store:
+            self.assertEqual(
+                store.execute("SELECT count(*) FROM insights").fetchone()[0], 3
+            )
+            self.assertEqual(
+                store.execute("SELECT count(*) FROM revisions").fetchone()[0], 5
+            )
+            self.assertEqual(insight_store.cached(store, "a")[0][0]["runs"], 90)
+
+    def test_rollback_and_series(self):
+        config = self.root / "recap-series.json"
+        fixture = {
+            "date": "2025-01-01",
+            "team": "A",
+            "opponent": "B",
+            "gender": "female",
+            "level": "club",
+            "competition": "Cup",
+            "format": "T20",
+        }
+        config.write_text(
+            json.dumps([{"id": "sample", "fixtures": [fixture], "complete": True}])
+        )
+        insight_store.refresh(self.root)
+        with patch.object(recaps, "match_leads", side_effect=AssertionError):
+            recaps.refresh(self.root)
+        self.db.execute("UPDATE matches SET sha256='v2'")
+        config.write_text("[{}]")
+        with self.assertRaises(KeyError):
+            insight_store.refresh(self.root)
+        with closing(sqlite3.connect(self.root / "insights.sqlite")) as store:
+            self.assertEqual(
+                store.execute("SELECT count(*) FROM revisions").fetchone()[0], 4
+            )
+            self.assertEqual(
+                store.execute(
+                    "SELECT count(*) FROM latest WHERE kind='series'"
+                ).fetchone()[0],
+                1,
+            )

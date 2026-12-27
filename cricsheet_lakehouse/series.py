@@ -11,6 +11,7 @@ from html import escape
 from pathlib import Path
 from zipfile import BadZipFile
 
+from . import brand
 from .preview import preview, schedule
 from .social import CREDIT, scoped_story
 from .timing import away_option, india_today, window
@@ -245,7 +246,9 @@ def slide(data, f, index):
             for s, n in bars
         )
     heading = (
-        escape(data["competition"]) + " &middot; " + escape(data["name"])
+        escape(data["competition"])
+        + " &middot; "
+        + escape(f.get("scope_label", data["name"]))
         if "period" in f or bars
         else ""
     )
@@ -276,7 +279,8 @@ def slide(data, f, index):
     <footer>Cricsheet.org <span>Open Data Commons Attribution 1.0</span></footer></main>"""
 
 
-def export(data, out, channel):
+def export(data, out, channel, *, brand_dir=None):
+    theme = brand.Brand(brand_dir) if brand_dir else None
     from playwright.sync_api import sync_playwright
 
     out.mkdir(parents=True, exist_ok=False)
@@ -287,11 +291,14 @@ def export(data, out, channel):
         for i, (fact, post) in enumerate(
             zip(data["slides"], data["posts"], strict=True), 1
         ):
-            page.set_content(slide(data, fact, i))
-            if page.evaluate(
-                "document.body.scrollHeight>1350 || document.body.scrollWidth>1080"
-            ):
-                raise ValueError(f"Slide {i} overflows")
+            if theme:
+                brand.show(page, theme.slide(data, fact, i))
+            else:
+                page.set_content(slide(data, fact, i))
+                if page.evaluate(
+                    "document.body.scrollHeight>1350 || document.body.scrollWidth>1080"
+                ):
+                    raise ValueError(f"Slide {i} overflows")
             page.screenshot(path=out / f"{i:02}.png")
             (out / f"x-{i:02}.txt").write_text(post, encoding="utf-8")
             links.append(
@@ -330,6 +337,7 @@ def main():
     )
     parser.add_argument("--channel", default="msedge")
     parser.add_argument("--out", type=Path, required=True)
+    brand.option(parser)
     args = parser.parse_args()
     if args.today > india_today():
         parser.error(
@@ -352,7 +360,7 @@ def main():
                 away=args.away_date,
             )
         print(data["selection"]["format"], data["selection"]["reason"])
-        export(data, args.out, args.channel)
+        export(data, args.out, args.channel, brand_dir=args.brand_dir)
         print(len(data["posts"]), "drafts", args.out / "index.html")
     except (ValueError, OSError, sqlite3.Error, ImportError, BadZipFile) as exc:
         parser.error(str(exc))

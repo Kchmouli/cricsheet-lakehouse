@@ -1,5 +1,31 @@
 # Project status
 
+[Domestic tournament tracking](OPERATIONS.md#domestic-and-franchise-tournament-tracking) linked 218 matches across BBL, WBBL, ILT20 and two SMAT divisions. Four finals verified. WBBL and ILT20 have complete match numbering. The eight unmatched SMAT pairings are listed in [coverage](COVERAGE.md#202627-tournament-check). Full tournament recaps remain on hold.
+
+[Competition discovery](OPERATIONS.md#competition-discovery-and-drawn-tests) caught the missing women's Test. Daily refresh and seven-day check found no changes. Current claims remain on hold through the 21 December catalog cutoff.
+
+[Bilateral tour reviews](OPERATIONS.md#bilateral-tour-reviews) link nine local series into four tours. England Men in Australia is ready for review. Three tours await results or data. Format results and player rankings stay separate.
+
+[Read-only editorial ranking](OPERATIONS.md#editorial-shortlist-from-saved-insights) selects up to ten historical leads. [Unified daily review](OPERATIONS.md#unified-daily-review) combines scheduled and stored ideas in a local page. Local recap tracking enabled for nine bilateral series. The catalog through 21 December matched 19 official results. Five completed fixtures await local data and three scheduled fixtures need result checks.
+
+[Persistent insight repository](OPERATIONS.md#persistent-insight-repository) initialized locally from catalog v1. 23,660 matches, 48,240 leads and 16,467 comparisons. No new scheduling. Series configuration remains optional.
+
+[Partnership rarity](OPERATIONS.md#partnership-rarity) is available locally. The 2024 replay found 943 comparisons across 39 competition names.
+
+[Five-over recoveries](OPERATIONS.md#recovery-after-a-wicket-cluster) appeared in 56 of 472 eligible follow-ups in the local 2024 replay.
+
+[Historical bowling control](OPERATIONS.md#historical-bowling-control) supports --compare. Of 196 wicketless leads in the 2024 replay, 52 qualified across 24 competition names.
+
+[Historical batting share](OPERATIONS.md#historical-batting-share) is available with --compare. The local 2024 replay found 603 eligible leads across 38 competition names.
+
+**Local calendar.** [Evergreen stories](COVERAGE.md#daily-editorial-calendar) can accompany match-day previews on selected dates. 38 targeted tests passed.
+
+**Local 0.7.0 work.** [Review queue](OPERATIONS.md#completed-match-review-queue) implemented as opt-in. [Ranked recap insights](OPERATIONS.md#reading-recap-insights) cover wicket clusters, wicketless control, batting share and repeated clusters. [Local recap drafts](OPERATIONS.md#local-recap-drafts) support X and Instagram for [Completed match and series reviews](ROADMAP.md#completed-match-and-series-reviews) after validated Cricsheet arrivals, including delayed files and corrections.
+
+**Local checkpoint 2026-12-27.** Optional A2.2 graphics integrated locally.
+See [local graphics](LAUNCH.md#optional-local-a2-graphics). Private files
+remain external. No release or posting approval.
+
 **Checkpoint 2026-12-26.** [v0.6.0](https://github.com/Kchmouli/cricsheet-lakehouse/releases/tag/v0.6.0)
 published at 34fd6b3. Both asset hashes verified. All 122 acceptance
 tests passed without skips. Both browser suites and the isolated wheel

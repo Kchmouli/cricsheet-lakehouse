@@ -1,0 +1,385 @@
+import hashlib
+import json
+import sqlite3
+import unittest
+from datetime import date
+from pathlib import Path
+from tempfile import TemporaryDirectory
+from zipfile import ZipFile
+
+from cricsheet_lakehouse.catalog import SCHEMA
+from cricsheet_lakehouse.recap_draft import compose
+from cricsheet_lakehouse.recap_insights import bowling_history, recovery, share_history
+from cricsheet_lakehouse.recaps import build, refresh
+
+
+class Recaps(unittest.TestCase):
+    def setUp(self):
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.db = sqlite3.connect(self.root / "analytics.sqlite")
+        self.addCleanup(self.db.close)
+        self.db.executescript(SCHEMA)
+        self.rows = [
+            {
+                "date": f"2025-01-0{i}",
+                "team": "A",
+                "opponent": "B",
+                "competition": "Cup",
+                "gender": "female",
+                "level": "club",
+                "format": "T20",
+            }
+            for i in (1, 2)
+        ]
+        self.series = [{"id": "cup", "complete": True, "fixtures": self.rows}]
+
+    def add(self, i):
+        self.db.execute(
+            "INSERT INTO matches VALUES(?,?,2025,'2025','Cup','club','T20','female',6,'Ground','B','A','A','win','v1')",
+            (str(i), f"2025-01-0{i}"),
+        )
+        for n, t, r in [(1, "A", 150), (2, "B", 141)]:
+            self.db.execute(
+                "INSERT INTO innings VALUES(?,?,?,?,?,5,120,0)",
+                (str(i), n, t, "B" if t == "A" else "A", r),
+            )
+
+    def run_queue(self, old=None):
+        return build(self.db, self.series, date(2025, 2, 20), old)
+
+    def test_recovery_boundaries(self):
+        points = [(i, 10 + (i - 2) * 6, 3, 6 * i) for i in range(2, 8)]
+        self.assertEqual(
+            recovery(points, 1, 10),
+            {"first_over": 3, "last_over": 7, "runs": 30, "wickets": 0},
+        )
+        self.assertIsNone(recovery(points, 1, 12))
+        self.assertIsNone(recovery(points[:-1], 1, 10))
+        self.assertIsNone(recovery(points[:2] + points[3:], 1, 10))
+        for last in [(7, 39, 3, 42), (7, 40, 4, 42), (7, 40, 3, 41)]:
+            self.assertIsNone(recovery([*points[:-1], last], 1, 10))
+
+    def test_recovery_keeps_one_cluster(self):
+        self.add(1)
+        self.db.executemany(
+            "INSERT INTO progression VALUES('1',1,?,?,?,?)",
+            [(1, 5, 1, 6)] + [(i, 10 + (i - 2) * 7, 3, 6 * i) for i in range(2, 8)],
+        )
+        leads = self.run_queue()["matches"]["1"]["insights"]
+        self.assertEqual(len(leads), 1)
+        self.assertEqual(leads[0]["topic"], "wicket_cluster")
+        self.assertEqual(leads[0]["recovery"]["runs"], 35)
+        self.assertIn("35 without loss", leads[0]["summary"])
+
+    def test_tournament_final_and_completeness(self):
+        self.add(1)
+        self.add(2)
+        watch = {
+            "competition": "Cup",
+            "season": "2025",
+            "gender": "female",
+            "format": "T20",
+            "scheduled": 2,
+            "schedule_url": "https://example.org/schedule",
+        }
+        self.series = [{"id": "cup", "complete": True, "watch": watch}]
+
+        def entry():
+            return self.run_queue()["series"]["cup"]
+
+        self.assertIsNone(entry()["tournament"]["champion"])
+        self.assertEqual(entry()["state"], "hold")
+        watch["final"] = {
+            **self.rows[1],
+            "expected_winner": "A",
+            "result_url": "https://example.org/final",
+            "scorecard": [
+                {"team": t, "runs": r, "wickets": 5, "legal_balls": 120}
+                for t, r in [("A", 150), ("B", 141)]
+            ],
+        }
+        self.assertEqual(entry()["tournament"]["champion"], "A")
+        self.assertEqual(entry()["state"], "hold")
+        watch["verified_ids"] = ["1", "2"]
+        self.assertEqual(entry()["state"], "ready")
+        self.db.execute("UPDATE innings SET runs=151 WHERE match_id='2' AND number=1")
+        self.assertIsNone(entry()["tournament"]["champion"])
+        self.assertEqual(entry()["state"], "hold")
+        self.assertEqual(self.run_queue()["matches"]["2"]["state"], "conflict")
+        self.db.execute("DELETE FROM matches WHERE match_id='2'")
+        self.assertEqual(entry()["tournament"]["final_state"], "missing")
+
+    def test_tournament_divisions(self):
+        self.add(1)
+        self.add(2)
+        self.db.execute("UPDATE matches SET team1='C',team2='D' WHERE match_id='2'")
+        watch = {
+            "competition": "Cup",
+            "season": "2025",
+            "gender": "female",
+            "format": "T20",
+            "scheduled": 1,
+            "schedule_url": "https://example.org/schedule",
+        }
+        self.series = [
+            {"id": f, "complete": False, "watch": {**watch, f: ["A", "B"]}}
+            for f in ("include", "exclude")
+        ]
+        q = self.run_queue()
+        self.assertEqual(
+            [v["fixtures"][0]["match_id"] for v in q["series"].values()], ["1", "2"]
+        )
+        self.series[1]["watch"].pop("exclude")
+        with self.assertRaisesRegex(ValueError, "Duplicate"):
+            self.run_queue()
+
+    def test_partnership_keeps_separate_stands(self):
+        self.add(1)
+        self.db.executemany(
+            "INSERT INTO partnerships VALUES('1',1,?,?,?,?,?)",
+            [(1, "a", "b", 30, 22), (2, "b", "c", 60, 31), (3, "a", "b", 40, 22)],
+        )
+        lead = self.run_queue()["matches"]["1"]["insights"][0]
+        self.assertEqual(lead["topic"], "partnership")
+        self.assertEqual(lead["batters"], ["b", "c"])
+        self.assertEqual(lead["runs"], 60)
+        self.assertEqual(lead["legal_balls"], 31)
+        self.db.execute("UPDATE partnerships SET runs=59 WHERE stand=2")
+        self.assertFalse(self.run_queue()["matches"]["1"]["insights"])
+
+    def test_partnership_history_counts_innings_once(self):
+        self.add(1)
+        lead = {"topic": "partnership", "innings": 1, "runs": 60}
+        for i in range(20):
+            mid = f"p{i:02}"
+            self.db.execute(
+                "INSERT INTO matches VALUES(?, '2024-12-01',2024,'2024','Cup','club','T20','female',6,'Ground','A','B','A','win','digest')",
+                (mid,),
+            )
+            self.db.execute(
+                "INSERT INTO innings VALUES(?,1,'A','B',150,5,120,0)", (mid,)
+            )
+            self.db.execute(
+                "INSERT INTO partnerships VALUES(?,1,1,'a','b',?,36)",
+                (mid, 60 if i == 0 else 59),
+            )
+        self.db.execute("INSERT INTO partnerships VALUES('p00',1,2,'b','c',65,37)")
+        self.db.execute("INSERT INTO partnerships VALUES('p01',1,2,'b','c',60,37)")
+        history = share_history(self.db, "1", lead)
+        self.assertEqual(len(history["sample"]), 20)
+        self.assertEqual(history["hits"], 2)
+        self.db.execute("DELETE FROM partnerships WHERE match_id='p02'")
+        self.assertIsNone(share_history(self.db, "1", lead))
+
+    def test_bowling_workload_and_ties(self):
+        self.add(1)
+        lead = {"innings": 1, "legal_balls": 24, "conceded": 19}
+        for i in range(24):
+            mid = f"b{i:02}"
+            self.db.execute(
+                "INSERT INTO matches VALUES(?, '2024-12-01',2024,'2024','Cup','club','T20','female',6,'Ground','A','B','A','win','digest')",
+                (mid,),
+            )
+            self.db.execute(
+                "INSERT INTO innings VALUES(?,1,'A','B',150,5,120,0)", (mid,)
+            )
+            self.db.execute(
+                "INSERT INTO figures VALUES(?,1,'B','A','x','Bowler',0,0,0,0,24,?,0,0,0,0)",
+                (mid, 19 if i == 0 else 20),
+            )
+            if i == 18:
+                self.assertIsNone(bowling_history(self.db, "1", lead))
+        self.db.execute("UPDATE figures SET wickets=1 WHERE match_id='b23'")
+        self.db.execute("UPDATE figures SET legal_balls=23 WHERE match_id='b22'")
+        self.db.execute("UPDATE innings SET legal_balls=59 WHERE match_id='b21'")
+        self.db.execute("UPDATE matches SET date='2025-01-01' WHERE match_id='b20'")
+        self.db.execute(
+            "INSERT INTO figures VALUES('b00',1,'B','A','y','Second',0,0,0,0,24,18,0,0,0,0)"
+        )
+        history = bowling_history(self.db, "1", lead)
+        self.assertEqual(len(history["sample"]), 21)
+        self.assertEqual(history["hits"], 2)
+        self.assertEqual(len({r["id"] for r in history["sample"]}), 20)
+        self.db.execute("UPDATE matches SET gender='male' WHERE match_id='1'")
+        self.assertIsNone(bowling_history(self.db, "1", lead))
+
+    def test_history_requires_comparable_innings(self):
+        self.add(1)
+        lead = {"topic": "batting_share", "innings": 1, "runs": 60, "team_runs": 150}
+        for i in range(56):
+            mid = f"p{i:02}"
+            self.db.execute(
+                "INSERT INTO matches VALUES(?, '2024-12-01',2024,'2024','Cup','club','T20','female',6,'Ground','A','B','A','win','digest')",
+                (mid,),
+            )
+            self.db.execute(
+                "INSERT INTO innings VALUES(?,1,'A','B',100,5,120,0)", (mid,)
+            )
+            self.db.execute(
+                "INSERT INTO figures VALUES(?,1,'A','B','a','Alice',1,?,40,0,0,0,0,0,0,0)",
+                (mid, 40 if i == 10 else 39),
+            )
+            if i == 18:
+                self.assertIsNone(share_history(self.db, "1", lead))
+        for field, value, mid in [
+            ("date", "2025-01-01", "p55"),
+            ("gender", "male", "p54"),
+            ("competition", "Other", "p53"),
+            ("balls_per_over", 5, "p52"),
+        ]:
+            self.db.execute(
+                f"UPDATE matches SET {field}=? WHERE match_id=?", (value, mid)
+            )
+        self.db.execute("UPDATE innings SET runs=99 WHERE match_id='p51'")
+        result = share_history(self.db, "1", lead)
+        self.assertEqual(result["hits"], 1)
+        self.assertEqual(len(result["sample"]), 50)
+        self.assertEqual(result["sample"][0]["id"], "p50")
+        self.db.execute("UPDATE matches SET format='Test'")
+        self.assertIsNone(share_history(self.db, "1", lead))
+
+    def test_recap_draft(self):
+        archive = self.root / "source.zip"
+        raw = b'{"info":{"dates":["2025-01-01"]}}'
+        with ZipFile(archive, "w") as z:
+            z.writestr("1.json", raw)
+        self.add(1)
+        self.db.execute(
+            "UPDATE matches SET sha256=?", (hashlib.sha256(raw).hexdigest(),)
+        )
+        self.db.execute(
+            "INSERT INTO figures VALUES('1',1,'A','B','a','Alice',1,60,40,0,0,0,0,0,0,0)"
+        )
+        self.db.executemany(
+            "INSERT INTO progression VALUES('1',1,?,?,?,?)",
+            [(1, 4, 1, 6), (2, 10, 3, 12)],
+        )
+        (self.root / "recap-series.json").write_text(json.dumps(self.series))
+        (self.root / "recap-queue.json").write_text(json.dumps(self.run_queue()))
+
+        def draft(ranks, archives=None, kind="matches", key="1"):
+            return compose(
+                self.db,
+                self.root,
+                {"kind": kind, "id": key, "ranks": ranks},
+                date(2025, 2, 20),
+                [archive] if archives is None else archives,
+            )
+
+        self.assertIn("40.0%", draft([2])["posts"][0])
+        thread = draft([1, 2])
+        self.assertEqual(len(thread["slides"]), 2)
+        self.assertTrue(thread["posts"][1].endswith("2/2"))
+        self.assertIn("2025-01-01", thread["instagram"])
+        self.assertIn("1", thread["evidence"]["sources"])
+        for ranks in ([], [1, 1], [0], [3]):
+            with self.assertRaises(ValueError):
+                draft(ranks)
+        with self.assertRaisesRegex(ValueError, "ready"):
+            draft([1], kind="series", key="cup")
+        with self.assertRaisesRegex(ValueError, "Missing matching"):
+            draft([1], [])
+        self.db.execute("UPDATE innings SET runs=130 WHERE number=1")
+        with self.assertRaisesRegex(ValueError, "changed"):
+            draft([1])
+
+    def test_ranked_leads_and_series(self):
+        self.rows.append({**self.rows[0], "date": "2025-01-03"})
+        for i in (1, 2, 3):
+            self.add(i)
+            self.db.executemany(
+                "INSERT INTO progression VALUES(?,1,?,?,?,?)",
+                [(str(i), 1, 4, 1, 6), (str(i), 2, 10, 3 if i < 3 else 2, 12)],
+            )
+        self.db.executescript("""
+        INSERT INTO figures VALUES('1',1,'A','B','a','Alice',1,60,40,0,0,0,0,0,0,0);
+        INSERT INTO figures VALUES('1',1,'B','A','b','Bea',0,0,0,0,24,16,0,0,0,0);
+        INSERT INTO figures VALUES('1',1,'B','A','c','Cat',0,0,0,0,96,128,3,0,0,0);
+        """)
+        q = self.run_queue()
+        leads = q["matches"]["1"]["insights"]
+        self.assertEqual(
+            [x["topic"] for x in leads],
+            ["wicket_cluster", "wicketless_control", "batting_share"],
+        )
+        self.assertEqual(leads[1]["other_conceded"], 128)
+        self.assertEqual(leads[1]["other_balls"], 96)
+        self.assertIn("40.0%", leads[2]["summary"])
+        trend = q["series"]["cup"]["insights"][0]
+        self.assertEqual(trend["matches"], ["1", "2"])
+        self.assertEqual(trend["eligible_matches"], ["1", "2", "3"])
+        self.db.execute(
+            "UPDATE progression SET legal=11 WHERE match_id='1' AND over_number=2"
+        )
+        self.db.execute("UPDATE figures SET conceded=17 WHERE player_id='b'")
+        revised = self.run_queue(q)
+        self.assertEqual(
+            [x["topic"] for x in revised["matches"]["1"]["insights"]], ["batting_share"]
+        )
+        self.assertEqual(revised["series"]["cup"]["insights"], [])
+        self.assertEqual(revised["changed_series"], ["cup"])
+        self.series[0]["complete"] = False
+        self.assertEqual(self.run_queue()["series"]["cup"]["insights"], [])
+
+    def test_delayed_final_first(self):
+        q = self.run_queue()
+        self.assertEqual(q["series"]["cup"]["fixtures"][0]["state"], "pending")
+        self.add(2)
+        q = self.run_queue(q)
+        self.assertEqual(q["series"]["cup"]["state"], "hold")
+        self.assertEqual(q["matches"]["2"]["state"], "ready")
+        self.add(1)
+        q = self.run_queue(q)
+        self.assertEqual(q["series"]["cup"]["state"], "ready")
+        self.assertEqual(q["changed_matches"], ["1"])
+        repeat = self.run_queue(q)
+        self.assertEqual(repeat["changed_matches"], [])
+        self.assertEqual(repeat["changed_series"], [])
+        self.db.execute("UPDATE matches SET sha256='v2' WHERE match_id='2'")
+        self.db.execute("UPDATE innings SET runs=142 WHERE match_id='2' AND number=2")
+        q = self.run_queue(repeat)
+        self.assertEqual(q["changed_matches"], ["2"])
+        self.assertEqual(q["changed_series"], ["cup"])
+        self.assertEqual(q["matches"]["2"]["innings"][1]["runs"], 142)
+
+    def test_completion_and_conflict(self):
+        self.add(1)
+        self.rows[1]["status"] = "postponed"
+        self.assertEqual(self.run_queue()["series"]["cup"]["state"], "hold")
+        self.rows[1]["status"] = "cancelled"
+        self.assertEqual(self.run_queue()["series"]["cup"]["state"], "ready")
+        self.series[0]["complete"] = False
+        self.assertEqual(self.run_queue()["series"]["cup"]["state"], "hold")
+        self.series[0]["complete"] = True
+        self.rows[0].update(expected_winner="B", result_url="https://example.org/game")
+        q = self.run_queue()
+        self.assertEqual(q["matches"]["1"]["state"], "conflict")
+        self.assertEqual(q["series"]["cup"]["state"], "hold")
+
+    def test_persistent_changes(self):
+        config = self.root / "recap-series.json"
+        config.write_text("[]")
+        self.add(1)
+        self.db.commit()
+        self.assertEqual(refresh(self.root)["changed_matches"], 0)
+        self.add(2)
+        self.db.commit()
+        self.assertEqual(refresh(self.root)["changed_matches"], 1)
+        self.assertEqual(refresh(self.root)["changed_matches"], 0)
+        path = self.root / "recap-queue.json"
+        prior = path.read_bytes()
+        self.assertEqual(list(json.loads(prior)["matches"]), ["2"])
+        config.write_text("invalid")
+        with self.assertRaises(ValueError):
+            refresh(self.root)
+        self.assertEqual(path.read_bytes(), prior)
+
+    def test_no_data_and_ambiguous(self):
+        self.add(1)
+        self.db.execute("DELETE FROM innings")
+        self.assertEqual(self.run_queue()["matches"]["1"]["state"], "hold")
+        self.add(3)
+        self.db.execute("UPDATE matches SET date='2025-01-01'")
+        self.assertEqual(self.run_queue()["matches"]["1"]["state"], "ambiguous")

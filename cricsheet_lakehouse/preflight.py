@@ -85,7 +85,15 @@ def verify(folder, platform, root=Path("data")):
         latest = db.execute("SELECT max(date) FROM matches").fetchone()[0]
         if (folder / "story.json").is_file():
             s = read(folder / "story.json")
-            if "match_id" in s:
+            if "recap" in s:
+                from .recap_draft import compose
+
+                expected = compose(db, root, s["recap"], today, archives)
+                require(expected == s, "Recap evidence or copy changed")
+                # A recap caption covers the exact range. The replay above checks every source date.
+                days = expected["evidence"]["dates"]
+                dates = {days[0], days[-1]}
+            elif "match_id" in s:
                 mid = s["match_id"]
                 require(
                     date.fromisoformat(s["date"]) < today,

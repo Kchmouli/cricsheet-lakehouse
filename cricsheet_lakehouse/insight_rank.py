@@ -1,0 +1,275 @@
+"""Shortlist stored historical leads for human review, without producing drafts."""
+
+import argparse
+import json
+import sqlite3
+from collections import Counter
+from contextlib import closing
+from datetime import date
+from pathlib import Path
+
+from .insight_store import RULES, past_actions
+from .timing import india_today
+
+
+def score(lead, age):
+    """Editorial weights only. No inference about significance or causation."""
+    topic = lead["topic"]
+    history = lead.get("comparison")
+    rarity = 0
+    support = 0
+    if history:
+        n = len(history["sample"])
+        hits = history["hits"]
+        if not 20 <= n <= 50 or not 0 <= hits <= n:
+            raise ValueError("Invalid comparison sample")
+        rarity = round(30 * (1 - hits / n) ** 8)
+        support = round(15 * n / 50)
+    if topic in ("batting_share", "partnership"):
+        share = lead["runs"] / lead["team_runs"]
+        impact = 30 * min(1, share / (0.75 if topic == "batting_share" else 1))
+    elif topic == "wicketless_control":
+        ratio = (
+            lead["conceded"]
+            * lead["other_balls"]
+            / (lead["legal_balls"] * lead["other_conceded"])
+        )
+        impact = 30 * (1 - ratio)
+    elif topic == "wicket_cluster":
+        impact = 5 * lead["wickets"]
+        if "recovery" in lead:
+            support = 15
+            impact += lead["recovery"]["runs"] / 10
+    elif topic == "tour_player":
+        impact = 30 - 5 * (max(s["rank"] for s in lead["stats"].values()) - 1)
+        support = min(15, sum(len(s["matches"]) for s in lead["stats"].values()))
+    elif topic == "tour_result":
+        impact = 10
+        support = min(15, len(lead["matches"]))
+    elif topic == "repeated_clusters":
+        count = len(lead["eligible_matches"])
+        impact = 30 * len(lead["matches"]) / count
+        support = min(15, count)
+    else:
+        raise ValueError(f"Unknown topic {topic}")
+    return {
+        "rarity": rarity,
+        "context": support,
+        "magnitude": min(30, round(impact)),
+        "recency": max(0, 25 - age),
+    }
+
+
+def shortlist(
+    root, limit=5, term="", platform=None, days=None, *, mix=False, fixtures=()
+):
+    if not 1 <= limit <= 10:
+        raise ValueError("Choose 1 to 10 leads")
+    if days is not None and days < 1:
+        raise ValueError("Use a positive lookback")
+    today = india_today()
+    queue_path = root / "recap-queue.json"
+    if (root / "recap-series.json").exists() and not queue_path.is_file():
+        raise ValueError("Refresh the configured recap queue first")
+    queue = (
+        json.loads(queue_path.read_text(encoding="utf8"))
+        if queue_path.is_file()
+        else {}
+    )
+    reviewed = (root / "owner-decisions.sqlite").is_file()
+    teams = {
+        (r["gender"], r["format"], team.casefold())
+        for r in fixtures
+        if r.get("kind") != "evergreen"
+        for team in (r.get("team"), r.get("opponent"))
+        if team
+    }
+    candidates = []
+    with closing(
+        sqlite3.connect(
+            (root / "insights.sqlite").resolve().as_uri() + "?mode=ro", uri=True
+        )
+    ) as db:
+        db.execute("BEGIN")
+        sync = db.execute(
+            "SELECT synced,catalog_version,rules FROM checkpoint"
+        ).fetchone()
+        if not sync or sync[2] != RULES:
+            raise ValueError("Refresh the insight repository first")
+        with closing(
+            sqlite3.connect(
+                (root / "analytics.sqlite").resolve().as_uri() + "?mode=ro", uri=True
+            )
+        ) as catalog:
+            latest = catalog.execute("SELECT max(date) FROM matches").fetchone()[0]
+            if catalog.execute("SELECT version FROM checkpoint").fetchone() != (
+                sync[1],
+            ):
+                raise ValueError("Insight repository is behind the catalog")
+        for kind, key, revision, payload in db.execute(
+            "SELECT kind,subject,id,payload FROM latest"
+        ):
+            data = json.loads(payload)
+            if data["state"] != "ready" or not data["insights"]:
+                continue
+            queued = queue.get(
+                {"match": "matches", "tour": "tours", "series": "series"}[kind], {}
+            ).get(key)
+            if kind != "match" and queued is None:
+                continue
+            if queued is not None and queued != data:
+                continue
+            day = (
+                data["date"]
+                if kind == "match"
+                else max(f["date"] for f in data["fixtures"] if f["state"] == "ready")
+            )
+            age = (today - date.fromisoformat(day)).days
+            if age <= 0 or (days is not None and age > days):
+                continue
+            event = data.get("competition") or (key if kind != "match" else "")
+            for rank, lead in enumerate(data["insights"], 1):
+                text = " ".join(
+                    [key, event, *data.get("teams", []), lead["summary"], lead["topic"]]
+                )
+                if term.casefold() not in text.casefold():
+                    continue
+                points = score(lead, age)
+                relevant = (
+                    data.get("gender"),
+                    data.get("format"),
+                    lead["team"].casefold(),
+                ) in teams
+                history = lead.get("comparison")
+                candidates.append(
+                    {
+                        "fixture_link": relevant,
+                        "kind": kind,
+                        "subject": key,
+                        "revision": revision,
+                        "rank": rank,
+                        "in_recap_queue": queued is not None,
+                        "suggested_format": "comparison pair"
+                        if history and points["rarity"] >= 15
+                        else "single",
+                        "date": day,
+                        "competition": event,
+                        "gender": data.get("gender"),
+                        "format": data.get("format"),
+                        "topic": lead["topic"],
+                        "team": lead["team"],
+                        "summary": lead["summary"],
+                        "points": points,
+                        "score": sum(points.values()),
+                        "comparison": {
+                            "criterion": {
+                                "partnership": "innings with an equal or larger stand (100+ team runs)",
+                                "batting_share": "innings with an equal or higher individual share (100+ team runs)",
+                                "wicketless_control": "wicketless performances conceding as few or fewer in the same legal balls",
+                            }[lead["topic"]],
+                            "innings": lead["innings"],
+                            "first": history["sample"][-1]["date"],
+                            "last": history["sample"][0]["date"],
+                            "hits": history["hits"],
+                            "sample": len(history["sample"]),
+                        }
+                        if history
+                        else None,
+                        "_lead": lead if reviewed else None,
+                        "past_exports": [],
+                    }
+                )
+    if reviewed:
+        past_actions(root, candidates)
+    pool = [
+        c
+        for c in candidates
+        if not any(
+            platform is None or a["platform"] == platform for a in c["past_exports"]
+        )
+    ]
+    eligible = len(pool)
+    selected = []
+    counts = Counter()
+
+    def penalty(c):
+        return (-12 if c["fixture_link"] else 0) + sum(
+            weight * counts[k, c[k]]
+            for k, weight in (
+                ("topic", 12),
+                ("team", 10),
+                ("competition", 6),
+                ("gender", 3),
+            )
+            if c[k]
+        )
+
+    # Keep an eligible lead from each source available to the daily planner.
+    groups = (
+        [("match", True), ("series", True), ("tour", True), ("match", False)]
+        if mix
+        else []
+    )
+    while pool and len(selected) < limit:
+        options = []
+        while groups and not options:
+            group = groups.pop(0)
+            options = [c for c in pool if (c["kind"], c["in_recap_queue"]) == group]
+        best = min(
+            options or pool,
+            key=lambda c: (
+                penalty(c) - c["score"],
+                -date.fromisoformat(c["date"]).toordinal(),
+                c["kind"],
+                c["subject"],
+                c["rank"],
+            ),
+        )
+        best["selection_score"] = best["score"] - penalty(best)
+        for k in ("topic", "team", "competition", "gender"):
+            counts[k, best[k]] += 1
+        selected.append(best)
+        pool = [
+            c
+            for c in pool
+            if (c["kind"], c["subject"]) != (best["kind"], best["subject"])
+        ]
+    for c in selected:
+        del c["_lead"]
+    return {
+        "latest_catalog_date": latest,
+        "catalog_lag_days": (today - date.fromisoformat(latest)).days
+        if latest
+        else None,
+        "eligible": eligible,
+        "synced": sync[0],
+        "catalog_version": sync[1],
+        "as_of": today.isoformat(),
+        "candidates": len(candidates),
+        "picks": selected,
+    }
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--root", type=Path, default=Path("data"))
+    p.add_argument("--limit", type=int, default=5)
+    p.add_argument(
+        "--days", type=int, help="Only matches starting in the preceding N days (IST)"
+    )
+    p.add_argument("--find", default="")
+    p.add_argument("--platform", choices=("x", "instagram"))
+    args = p.parse_args()
+    try:
+        print(
+            json.dumps(
+                shortlist(args.root, args.limit, args.find, args.platform, args.days),
+                indent=2,
+            )
+        )
+    except (ValueError, sqlite3.Error, OSError) as exc:
+        p.error(str(exc))
+
+
+if __name__ == "__main__":
+    main()

@@ -8,6 +8,7 @@ from html import escape
 from pathlib import Path
 from zipfile import BadZipFile
 
+from . import brand
 from .discover import sources
 from .social import CREDIT
 
@@ -125,10 +126,13 @@ def main():
     p.add_argument("matches", nargs="+")
     p.add_argument("--db", type=Path, default=Path("data/analytics.sqlite"))
     p.add_argument("--archive", type=Path, action="append", required=True)
-    p.add_argument("--brand", default="CRICKET / IN NUMBERS")
+    group = p.add_mutually_exclusive_group()
+    brand.option(group)
+    group.add_argument("--brand", default="CRICKET / IN NUMBERS")
     p.add_argument("--out", type=Path, required=True)
     args = p.parse_args()
     try:
+        theme = brand.Brand(args.brand_dir) if args.brand_dir else None
         if not all(mid.isdecimal() for mid in args.matches):
             raise ValueError("Use numeric catalog IDs")
         with closing(
@@ -169,10 +173,13 @@ def main():
                 data = drafts[mid]
                 folder = args.out / mid
                 folder.mkdir()
-                page.set_content(render(data, args.brand))
-                page.evaluate(
-                    """() => {for(const el of document.querySelectorAll('.row b,h1')){let n=parseFloat(getComputedStyle(el).fontSize);while((el.scrollWidth>el.clientWidth||el.clientHeight>(el.tagName=='H1'?420:110))&&n>28)el.style.fontSize=(--n)+'px'}if(document.body.scrollHeight>1350||document.body.scrollWidth>1080)throw Error('overflow')}"""
-                )
+                if theme:
+                    brand.show(page, theme.match(data))
+                else:
+                    page.set_content(render(data, args.brand))
+                    page.evaluate(
+                        """() => {for(const el of document.querySelectorAll('.row b,h1')){let n=parseFloat(getComputedStyle(el).fontSize);while((el.scrollWidth>el.clientWidth||el.clientHeight>(el.tagName=='H1'?420:110))&&n>28)el.style.fontSize=(--n)+'px'}if(document.body.scrollHeight>1350||document.body.scrollWidth>1080)throw Error('overflow')}"""
+                    )
                 page.screenshot(path=folder / "01.png")
                 (folder / "story.json").write_text(
                     json.dumps(data, indent=2), encoding="utf-8"

@@ -1,0 +1,327 @@
+"""Read-only editorial selection for one posting day. Optional offline HTML."""
+
+import argparse
+import json
+import sqlite3
+from contextlib import closing
+from datetime import date, timedelta
+from html import escape
+from pathlib import Path
+from zipfile import BadZipFile
+
+from .calendar import plan
+from .insight_rank import shortlist
+from .timing import away_option, eligible, india_today
+
+
+def discover(db, today, series):
+    """Flag recent catalog groups for verification, without inferring schedules."""
+    known = {
+        f["match_id"]
+        for entry in series.values()
+        for f in entry["fixtures"]
+        if "match_id" in f
+    }
+    groups = {}
+    cutoff = (today - timedelta(days=30)).isoformat()
+    for mid, event, season, gender, level, fmt, day in db.execute(
+        """
+        WITH active AS (
+            SELECT DISTINCT competition,season,gender,level FROM matches
+            WHERE date>=? AND date<? AND competition IS NOT NULL AND competition!=''
+        )
+        SELECT m.match_id,m.competition,m.season,m.gender,m.level,m.format,m.date
+        FROM matches m JOIN active a ON m.competition=a.competition
+            AND m.season IS a.season AND m.gender=a.gender AND m.level=a.level
+        WHERE m.date<? AND (m.date>=? OR coalesce(m.season,'') NOT IN ('','unknown','None'))
+        ORDER BY m.date DESC,m.match_id
+    """,
+        (cutoff, today.isoformat(), today.isoformat(), cutoff),
+    ):
+        if mid in known:
+            continue
+        group = groups.setdefault(
+            (event, season, gender, level, fmt),
+            {
+                "event": event,
+                "season": season,
+                "gender": gender,
+                "level": level,
+                "format": fmt,
+                "latest": day,
+                "earlier": 0,
+                "matches": [],
+            },
+        )
+        group["matches"].append(mid)
+        group["earlier"] += int(day < cutoff)
+    return list(groups.values())
+
+
+def category(item):
+    if not item["in_recap_queue"]:
+        return "Historical research"
+    if item["kind"] == "tour":
+        return "Tour review"
+    return "Series review" if item["kind"] == "series" else "Match review"
+
+
+def daily(root, rows, day, limit=5, platform=None, away=(), archives=None):
+    today = india_today()
+    if not eligible(day, today, away):
+        raise ValueError("Select today, tomorrow or an explicit absence date in IST")
+    if not 1 <= limit <= 10:
+        raise ValueError("Use a limit between 1 and 10")
+    # Limit the calendar to the requested day. Evidence always stops before today.
+    if not isinstance(rows, list) or any(not isinstance(r, dict) for r in rows):
+        raise ValueError("Expected a schedule array of objects")
+    requests = [r for r in rows if date.fromisoformat(r["date"]) == day]
+    with closing(
+        sqlite3.connect(
+            (root / "analytics.sqlite").resolve().as_uri() + "?mode=ro", uri=True
+        )
+    ) as db:
+        db.execute("BEGIN")
+        queue_path = root / "recap-queue.json"
+        queue = (
+            json.loads(queue_path.read_text(encoding="utf8"))
+            if queue_path.exists()
+            else {}
+        )
+        unlinked = discover(db, today, queue.get("series", {}))
+        version = db.execute("SELECT version FROM checkpoint").fetchone()[0]
+        schedule = plan(
+            db,
+            requests,
+            today,
+            (day - today).days + 1,
+            limit,
+            root / "story-reviews.sqlite",
+            archives,
+            away=away,
+        )[-1]
+    scheduled = []
+    for entry in schedule["drafts"]:
+        row = entry["request"]
+        scheduled.append(
+            {
+                "category": "Evergreen"
+                if row.get("kind") == "evergreen"
+                else "Fixture preview",
+                "request": row,
+                "topic": entry["story"]["topic"],
+                "summary": entry["caption"],
+                "competition": row["competition"],
+                "date": entry["latest_evidence"],
+                "slot": entry["slot"],
+                "evidence_matches": entry["evidence_matches"],
+                "story_id": entry["story"]["id"],
+            }
+        )
+    report = shortlist(
+        root, limit=limit, platform=platform, mix=True, fixtures=requests
+    )
+    if version != report["catalog_version"] or report["as_of"] != today.isoformat():
+        raise ValueError("Date or catalog changed during selection. Retry.")
+    saved = report.pop("picks")
+    for item in saved:
+        item["category"] = category(item)
+    picks = []
+
+    def take(pool, label):
+        for i, item in enumerate(pool):
+            if item["category"] == label and len(picks) < limit:
+                picks.append(pool.pop(i))
+                return
+
+    take(scheduled, "Fixture preview")
+    take(scheduled, "Evergreen")
+    take(saved, "Match review")
+    take(saved, "Series review")
+    take(saved, "Tour review")
+    if not any(p["category"] == "Evergreen" for p in picks):
+        take(saved, "Historical research")
+    for pool in (scheduled, saved):
+        picks.extend(pool[: limit - len(picks)])
+
+    held = [k for k, v in queue.get("series", {}).items() if v["state"] != "ready"]
+    return {
+        **report,
+        "posting_day": day.isoformat(),
+        "platform": platform or "both",
+        "queue_available": bool(queue),
+        "untracked": unlinked,
+        "held_series": held,
+        "tour_status": queue.get("tours", {}),
+        "series_status": queue.get("series", {}),
+        "requests": len(requests),
+        "skipped": schedule["skipped"]
+        + [
+            {"request": e["request"], "reason": "Daily mix limit"}
+            for e in scheduled
+            if e not in picks
+        ],
+        "picks": picks,
+    }
+
+
+def page(report):
+    def esc(value):
+        return escape(str(value))
+
+    parts = [
+        """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CricByNumbers daily review</title><style>
+body{max-width:900px;margin:3rem auto;padding:0 5%;background:#fff7e9;color:#181612;font:17px/1.5 system-ui}
+h1,h2{font-family:Georgia,serif;line-height:1.15}h1{font-size:clamp(2rem,6vw,4rem);margin:12px 0}
+article{border-top:1px solid;padding:1.2rem 0;overflow-wrap:anywhere}b{color:#a12211}small{display:block;color:#514a40}
+p{white-space:pre-wrap}strong{font: bold 1.5rem Georgia}em{color:#bf2313}</style>
+<strong>Cric<em>By</em>Numbers</strong> / Editorial review""",
+        f"<h1>{esc(report['posting_day'])} · IST</h1>",
+        f"<p>Catalog through {esc(report['latest_catalog_date'])} · {esc(report['catalog_lag_days'])} days behind · {esc(report['platform'])}</p>",
+        "<p>Ideas for review only. Confirm fixtures, squads and source coverage before use. Separate owner approval required for each platform.</p>",
+    ]
+    if not report["queue_available"]:
+        parts.append("<p>Recap queue unavailable. Saved matches are research only.</p>")
+    if not report["picks"]:
+        parts.append("<p>No eligible recommendations.</p>")
+    for i, item in enumerate(report["picks"], 1):
+        parts.append(
+            f"<article><b>{i} / {esc(item['category'])}</b><h2>{esc(item['competition'] or item['topic'])} · {esc(item['topic'].replace('_', ' '))}</h2><p>{esc(item['summary'])}</p><small>Evidence date {esc(item['date'])}</small>"
+        )
+        if "score" in item:
+            parts.append(
+                f"<small>Editorial score {item['score']}/100 · {esc(item['suggested_format'])} · {esc(item['kind'])} {esc(item['subject'])} · rank {item['rank']}</small>"
+            )
+            if item["fixture_link"]:
+                parts.append("<small>Team in the selected schedule</small>")
+            c = item["comparison"]
+            if c:
+                parts.append(
+                    f"<small>{c['hits']} of {c['sample']} · {esc(c['criterion'])} · {esc(c['first'])} to {esc(c['last'])}</small>"
+                )
+        else:
+            parts.append(
+                f"<small>{item['evidence_matches']} source matches · calendar slot {item['slot']}</small>"
+            )
+        parts.append("</article>")
+    if report["tour_status"]:
+        parts.append("<h2>Tour reviews</h2>")
+    for name, t in report["tour_status"].items():
+        parts.append(f"<article><b>{esc(name)}</b> · {esc(t['state'])}")
+        for fmt, key in t["formats"].items():
+            parts.append(
+                f"<p>{esc(fmt)} · {esc(key)} · {esc(report['series_status'][key]['state'])}</p>"
+            )
+        for mid, missing in t.get("unlinked", {}).items():
+            parts.append(
+                f"<p>Check unlinked {esc(missing['format'])} · {esc(missing['date'])} · match {esc(mid)}</p>"
+            )
+        if not t["complete"]:
+            parts.append("<small>Tour completion unconfirmed</small>")
+        for lead in t["insights"]:
+            parts.append(f"<p>{esc(lead['summary'])}</p>")
+        parts.append("</article>")
+    monitored = {k: v for k, v in report["series_status"].items() if "tournament" in v}
+    if monitored:
+        parts.append(
+            "<h2>Tournament tracker</h2><p>Catalog counts include recorded matches only. A difference can include upcoming or washed-out fixtures.</p>"
+        )
+        for key, entry in monitored.items():
+            t = entry["tournament"]
+            parts.append(
+                f"<article><b>{esc(key)}</b><p>{t['observed']} recorded / {t['scheduled']} scheduled</p>"
+            )
+            if t["scheduled"] == t["observed"] and not entry["complete"]:
+                parts.append(
+                    "<small>Counts match. Verify individual fixtures before a full recap.</small>"
+                )
+            if t["champion"]:
+                parts.append(f"<p>Champion · {esc(t['champion'])}</p>")
+            for label, url in (
+                ("Schedule", t["schedule"]),
+                ("Final result", t["source"]),
+            ):
+                if url and url.startswith("https://"):
+                    parts.append(f'<a href="{esc(url)}" rel="noreferrer">{label}</a> ')
+            parts.append(
+                f"<small>Final check · {esc(t['final_state'])} · Full recap · {esc(entry['state'])}</small></article>"
+            )
+    if len(report["series_status"]) > len(monitored):
+        parts.append("<h2>Series tracker</h2>")
+    for key, entry in report["series_status"].items():
+        if key in monitored:
+            continue
+        label = "Ready for review" if entry["state"] == "ready" else "On hold"
+        parts.append(f"<article><b>{esc(key)}</b> · {label}")
+        if not entry["complete"]:
+            parts.append("<small>Series completion unconfirmed</small>")
+        elif not entry["insights"] and entry["state"] == "ready":
+            parts.append("<small>No qualifying series pattern</small>")
+        for fixture in entry["fixtures"]:
+            state = {
+                "pending": "Awaiting local match data",
+                "scheduled": "Scheduled · verify result",
+                "ready": "Matched",
+                "conflict": "Result or scorecard mismatch",
+            }.get(fixture["state"], fixture["state"])
+            parts.append(
+                f"<p>{esc(fixture['date'])} · {esc(fixture['team'])} vs {esc(fixture['opponent'])} · {esc(state)}</p>"
+            )
+        parts.append("</article>")
+    if report["untracked"]:
+        parts.append(
+            "<details><summary>Unlinked matches from recently active competitions</summary><p>Events active in the previous 30 days include earlier matches from the same season. Verify schedules and results before linking.</p>"
+        )
+        for group in report["untracked"]:
+            parts.append(
+                f"<p>{esc(group['event'])} · {esc(group['season'])} · {esc(group['gender'])} · {esc(group['format'])} · {len(group['matches'])} unlinked ({group['earlier']} older than 30 days) · latest {esc(group['latest'])}</p>"
+            )
+        parts.append("</details>")
+    parts.append("<h2>Skipped requests</h2>")
+    parts.extend(
+        f"<p>{esc(e['request']['competition'])} · {esc(e['reason'])}</p>"
+        for e in report["skipped"]
+    )
+    if not report["skipped"]:
+        parts.append("<p>None recorded.</p>")
+    return "".join(parts) + "</html>"
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--schedule", type=Path)
+    p.add_argument("--root", type=Path, default=Path("data"))
+    p.add_argument("--day", type=date.fromisoformat, default=india_today())
+    p.add_argument("--platform", choices=("x", "instagram"))
+    p.add_argument("--limit", type=int, default=5)
+    p.add_argument("--archive", type=Path, action="append")
+    p.add_argument("--html", type=Path, help="New offline review file")
+    away_option(p)
+    args = p.parse_args()
+    try:
+        rows = (
+            json.loads(args.schedule.read_text(encoding="utf-8-sig"))
+            if args.schedule
+            else []
+        )
+        report = daily(
+            args.root,
+            rows,
+            args.day,
+            args.limit,
+            args.platform,
+            args.away_date,
+            args.archive,
+        )
+        if args.html:
+            html = page(report)
+            with args.html.open("x", encoding="utf8") as out:
+                out.write(html)
+        print(json.dumps(report, indent=2))
+    except (ValueError, KeyError, TypeError, sqlite3.Error, OSError, BadZipFile) as exc:
+        p.error(str(exc))
+
+
+if __name__ == "__main__":
+    main()

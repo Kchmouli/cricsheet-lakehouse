@@ -33,6 +33,27 @@ def changes(known, incoming):
     return result
 
 
+def fixture_matches(db, row):
+    a, b = row["team"], row["opponent"]
+    day = date.fromisoformat(row["date"])
+    return db.execute(
+        """SELECT winner,match_id FROM matches WHERE date=? AND gender=? AND level=? AND format=?
+    AND (level='international' OR competition=?) AND
+    ((team1=? AND team2=?) OR (team1=? AND team2=?))""",
+        (
+            day.isoformat(),
+            row["gender"],
+            row["level"],
+            row["format"],
+            row["competition"],
+            a,
+            b,
+            b,
+            a,
+        ),
+    ).fetchall()
+
+
 def coverage(db, today, fixtures):
     if not isinstance(fixtures, list):
         raise TypeError("Expected a fixture array")
@@ -46,13 +67,22 @@ def coverage(db, today, fixtures):
     results = []
     for row in fixtures:
         day = date.fromisoformat(row["date"])
-        has_result = "expected_winner" in row
+        drawn = "expected_result" in row
+        if drawn and (
+            row["expected_result"] != "draw"
+            or row["format"] != "Test"
+            or "expected_winner" in row
+        ):
+            raise ValueError(
+                "Use expected_result only for a drawn Test without a winner"
+            )
+        has_result = drawn or "expected_winner" in row
         if "scorecard" in row:
             if not has_result:
-                raise ValueError("Scorecard requires a sourced winner")
+                raise ValueError("Scorecard requires a sourced result")
             validate_card(row)
         if has_result != ("result_url" in row):
-            raise ValueError("Supply both expected_winner and result_url")
+            raise ValueError("Supply a result and result_url together")
         if has_result:
             source = urlsplit(row["result_url"])
             if (
@@ -62,9 +92,9 @@ def coverage(db, today, fixtures):
             ):
                 raise ValueError("Provide a public HTTPS result URL")
             if (
-                row["expected_winner"] not in (row["team"], row["opponent"])
-                or day > today
-            ):
+                not drawn
+                and row["expected_winner"] not in (row["team"], row["opponent"])
+            ) or day > today:
                 raise ValueError(
                     "Expected a completed match with a participating winner"
                 )
@@ -74,27 +104,21 @@ def coverage(db, today, fixtures):
         if not a or not b or a == b:
             raise ValueError("Expected two different teams")
         checked += 1
-        found = db.execute(
-            """SELECT winner,match_id FROM matches WHERE date=? AND gender=? AND level=? AND format=?
-        AND (level='international' OR competition=?) AND
-        ((team1=? AND team2=?) OR (team1=? AND team2=?))""",
-            (
-                day.isoformat(),
-                row["gender"],
-                row["level"],
-                row["format"],
-                row["competition"],
-                a,
-                b,
-                b,
-                a,
-            ),
-        ).fetchall()
+        found = fixture_matches(db, row)
         if has_result:
             if not found:
                 state = "missing"
             elif len(found) > 1:
                 state = "ambiguous"
+            elif drawn:
+                actual = db.execute(
+                    "SELECT result FROM matches WHERE match_id=?", (found[0][1],)
+                ).fetchone()[0]
+                state = (
+                    "matched"
+                    if actual == "draw" and found[0][0] is None
+                    else "conflict"
+                )
             elif found[0][0] == row["expected_winner"]:
                 state = "matched"
             else:
@@ -109,7 +133,8 @@ def coverage(db, today, fixtures):
                     "date": row["date"],
                     "team": a,
                     "opponent": b,
-                    "expected_winner": row["expected_winner"],
+                    "expected_winner": row.get("expected_winner"),
+                    "expected_result": row.get("expected_result"),
                     "result_url": row["result_url"],
                     "catalog_winners": [w for w, _ in found],
                     "comparison": state,

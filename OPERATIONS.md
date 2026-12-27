@@ -198,3 +198,300 @@ source attribution, rights to distribute embedded data and the intended
 audience first. Serve only the reviewed HTML file from a dedicated static
 site. Keep the landing archives, database, private manifests and logs off
 the site. A hosted export remains a snapshot until explicitly replaced.
+
+## Completed match review queue
+
+Opt in by creating `data/recap-series.json` with an empty JSON array or
+a list of editions as below. Run `python -m cricsheet_lakehouse.recaps`
+once before the next refresh to establish a baseline. Use the same data
+root as operations. Run standalone checks only while the writer is idle.
+The first run includes listed fixtures and records hashes for other games.
+Subsequent successful local catalog refreshes check new and revised matches
+across all competitions, including games absent from the list.
+
+Example with fictional teams and a pending final:
+
+```json
+[{"id":"Cup-W-2025-T20","complete":false,"fixtures":[
+  {"date":"2025-01-01","competition":"Cup","gender":"female","level":"club","format":"T20","team":"A","opponent":"B","status":"played"},
+  {"date":"2025-01-03","competition":"Cup","gender":"female","level":"club","format":"T20","team":"B","opponent":"A","status":"scheduled"}
+]}]
+```
+
+Keep the full fixture list across refreshes. Use the match start date and
+catalog team names. Update scheduled or postponed entries when played.
+Played is the default. Optional sourced winner and scorecard fields follow
+the freshness checks. Mark cancellations explicitly as `cancelled`. Confirm
+the full schedule and conclusion independently before setting complete to
+true. Keep editions and formats separate. Never infer the champion here.
+
+Inspect `data/recap-queue.json`. The matches and series sections persist,
+while changed_matches and changed_series describe only the latest run.
+Missing played fixtures stay pending indefinitely while listed. Conflicts,
+missing deliveries, ambiguous matches and postponed games hold the recap.
+Ready means eligible for editorial investigation. Recheck corrected records
+and obtain fresh owner approval before using any revised draft. No captions
+or approvals are generated. If operations warns of a stale queue, fix the
+input and rerun before using it.
+
+### Reading recap insights
+
+Each ready match exposes ranked `insights` linked to its ID, source hash
+and innings number. These are descriptive editorial leads. Regulation
+innings only. An empty list means no threshold was met.
+
+1. Wicket clusters come first. For each innings, take the most wickets
+   lost over two consecutive complete six-ball overs, breaking ties by
+   fewer runs then earliest start. Require three wickets. Inspect match
+   context before describing a turning point, especially in the last overs.
+2. Wicketless control compares runs charged per legal ball with all other
+   bowlers in the same innings. Require at least 18 balls, 36 from others
+   and a rate at most half the others' positive rate. This comparison
+   does not adjust for bowling phase or opposition batters.
+3. Batting share requires at least 40% of a team total of at least 100,
+   including extras in the denominator.
+
+Ready series list repeated wicket clusters in at least two of at least
+three eligible matches per team. Count each match once per team, even
+across multiple innings. Inspect both match ID lists. Eligibility requires
+a complete two-over window. The supplied fixture list defines coverage.
+Never certify an edition from catalog records alone.
+
+### Local recap drafts
+
+Choose a ready ID and one-based insight ranks from the current queue.
+Use a new output directory. Examples assume the IDs and ranks exist locally.
+
+```sh
+python -m cricsheet_lakehouse.recap_draft --match 1417722 --ranks 1 2 --out data/social/recap-example
+python -m cricsheet_lakehouse.recap_draft --series Cup-W-2025-T20 --out data/social/cup-example
+```
+
+One rank (default 1) produces a single X post and Instagram image. Two to
+five distinct ranks produce a numbered thread and carousel in selected order.
+The series ID appears in the copy, so use a public, unambiguous edition name.
+Use the existing Playwright environment and optional private `--brand-dir`.
+Review index.html, captions and story.json for context, including the
+denominator for series patterns. Inspect every PNG before approval.
+
+Generation and preflight rebuild the selected queue entry from the catalog
+and check matching local archives. Only matches whose last recorded date
+precedes today in India are eligible. Captions cover the evidence range.
+The evidence file includes all source dates and hashes. Refresh the queue
+and generate a new draft if a source changes. Approval remains separate.
+
+### Historical batting share
+
+After refreshing the recap queue, select one batting_share rank with a
+comparison and append `--compare` to the recap_draft command. This creates
+a second post and slide with the frequency and period. Default exports
+keep their usual length.
+
+For T20, ODI and ODM, use up to 50 earlier recorded innings with the same
+competition name, level, gender, format, balls per over and innings number.
+Require 100 team runs and at least one legal ball. Exclude forfeits and
+same-day fixtures. Sort by date then match ID descending. Withhold the
+comparison below 20 innings or if a top score is missing. Compare exact
+fractions including team extras and count ties. Each innings counts once.
+Match conditions such as pitch, target and weather can differ. Avoid
+all-time claims. Preflight verifies the sample hashes as well as the
+featured match. Rebuild the queue after a correction.
+
+### Historical bowling control
+
+Refresh the local queue and use `--compare` with a single wicketless_control
+rank. The second card counts how many earlier wicketless performances
+conceded as few runs or fewer. A bowler contributes one observation per
+innings across all spells. Multiple bowlers from a match can qualify.
+
+Use the same competition, format, level, gender, innings number, balls per
+over and strictly earlier dates as the batting comparison. Require the exact
+same legal ball count and at least 36 legal balls by teammates. There is
+no minimum team score or economy filter on the comparison group. Take up
+to 50 performances, ordered by descending date and match ID then ascending
+player ID. Withhold below 20. Runs charged include wides and no-balls.
+Interpret descriptively. Phase, opponent strength and pitch can differ.
+
+### Recovery after a wicket cluster
+
+Refresh the queue to enrich the strongest qualifying two-over cluster
+per innings. The next five overs must be consecutive and contain six
+legal balls apiece. Flag a recovery if the team scores at least 30 runs
+without losing a wicket and scores faster than in the selected two overs.
+The cutoff is an editorial choice across formats. An incomplete follow-up
+is excluded from the comparison. The card describes the scoring sequence
+without implying a win or a causal effect.
+
+Select the enriched wicket_cluster rank with recap_draft. Recoveries rank
+ahead of other clusters and retain one entry per innings for series counts.
+
+### Partnership rarity
+
+Refresh the local queue and select a partnership rank. In each regulation
+innings of at least 100 runs with a legal delivery, take the highest stand
+(earliest on ties). Require 100 runs or at least 50 runs and 40% of the
+team total. A stand is a continuous batting pair in delivery records.
+Strike changes preserve it. A returning pair starts a new stand. Totals
+include delivery extras. Wides and no-balls do not count as legal balls.
+
+For limited overs, use --compare to add a second card. Use the historical
+batting share sample rules, but compare absolute runs with the largest
+stand per earlier innings. Count each innings once including ties. Withhold
+the comparison if any sampled innings has no stand data. A zero count
+describes the sample only. Check both names and date coverage before review.
+
+## Persistent insight repository
+
+Run these from the checkout with the project Python environment. The first
+command initializes or updates the local repository. The second only reads it.
+
+```powershell
+python -m cricsheet_lakehouse.insight_store
+python -m cricsheet_lakehouse.insight_store --find "V Kohli and WG Jacks" --limit 5
+```
+
+Use --root for a separate data directory. Keep data/insights.sqlite outside
+Git. The first run processes all catalog matches. With the file present,
+operations refreshes it after successful catalog processing. A configured
+recap-series.json also enables series storage and queue reuse. Without that
+file, match indexing works independently. No new scheduled task is created.
+Run standalone updates only while the writer is idle. Check operation
+warnings and rerun after fixing any stale repository or queue.
+
+The SQLite insights view exposes current summaries, rank, topic, subject,
+evidence and comparison samples. The latest view includes full payloads,
+even for matches with no leads. Query revisions by kind and subject ordered
+by id for previous results. The checkpoint records the last successful
+sync. Preserve the file in local backups to retain revision history.
+Source hashes, eligibility and earlier matches in the same comparison
+group determine reuse. Corrections and late arrivals conservatively recheck
+later matches in that group. Bump RULES when calculation logic changes.
+Unchanged payloads retain their revision. Removed subjects leave the
+current views but remain in history. Failed updates roll back atomically.
+
+Search matches catalog names, IDs, topics and summaries. Use initials where
+Cricsheet does. Results are historical leads, not approved drafts.
+past_exports reports the latest owner action per verifiable local recap
+export version and platform, when the facts match. Missing or changed
+folders cannot be verified. An empty list does not prove no prior use.
+The owner ledger remains authoritative. Draft checks still replay source
+evidence. No new captions, graphics or approvals are produced by indexing.
+
+## Editorial shortlist from saved insights
+
+Run `python -m cricsheet_lakehouse.insight_rank --days 14 --limit 5`.
+Omit --days for the historical pool. Add --find with a team, catalog
+player name, topic or competition. Use --platform x or --platform instagram
+to exclude verified prior actions only for that platform. By default any
+linked owner action excludes the lead. Missing exports cannot be checked.
+
+Dates use IST and exclude today. Age uses match start or the last played
+fixture start for a series. Inspect catalog_lag_days and confirm coverage
+before using a lead. A matching catalog version cannot guarantee freshness.
+A conflicting queue record is excluded. Picks outside the queue are
+research leads only. The rank field identifies the original lead within
+the subject, while list order reflects editorial selection.
+
+The score is a heuristic out of 100. Rarity awards up to 30 points using
+30 times the eighth power of the fraction that fell short. Context awards
+up to 15 points for sample size, recovery evidence or series coverage.
+Magnitude awards up to 30 for team share, relative bowling economy,
+wicket loss and recovery, or repeated clusters. Recency awards 25 minus
+age in days, floored at zero. No comparison means zero rarity points.
+Weights are editorial defaults with no statistical significance implied.
+
+Select one lead per match or series. Each earlier pick with a matching
+topic, team, competition or gender reduces the selection score by 12, 10,
+6 or 3 points respectively. A comparison with 15 or more rarity points
+suggests a two-part story. These suggestions never create or approve posts.
+
+## Unified daily review
+
+Run `python -m cricsheet_lakehouse.daily --schedule data/week.json --html data/social/review.html`
+with a checked calendar schedule and a new HTML path. JSON goes to standard
+output. Omit the schedule for a quiet day. Supply matching --archive paths
+for advanced profiles. The default is today in IST. Use --day YYYY-MM-DD
+for tomorrow or pair it with --away-date for an explicit absence. Use
+--platform x or --platform instagram for platform-specific recap filtering.
+
+The default limit is five ideas. Select an eligible preview, a requested
+evergreen story, a ready match review, a ready series review and, without
+an explicit evergreen selection, historical research. Fill remaining
+slots from scheduled requests then ranked leads. A subject can appear once
+in the saved pool. A scheduled team match in the same format and gender
+adds 12 selection points without changing the editorial score. Scores
+apply only to saved leads. Historical research outside the queue needs
+separate evidence checks and preparation before use.
+
+The page shows the catalog cutoff and holds. It does not fetch fixtures,
+refresh data, approve drafts or publish. Confirm schedules independently.
+Regenerate in a new file if the data or schedule changes.
+
+The series tracker shows each fixture's status at page generation time.
+Matched means the local catalog passed the supplied checks. Awaiting local
+match data refers to this checkout only. Verify scheduled results with
+the organizer, update the local fixture status and scorecard, then refresh
+the queue. A completed series can have no qualifying editorial pattern.
+
+## Bilateral tour reviews
+
+Link at least two series entries in data/recap-series.json with the same
+public tour name in `tour` and boolean `tour_complete` set to false.
+Use distinct international Test, ODI or T20 formats for the same pair of
+teams and gender. Confirm the full itinerary independently. Include all
+formats and only set tour_complete true on every linked series after the
+tour ends. Each series still has its own complete flag and evidence checks.
+Refresh with `python -m cricsheet_lakehouse.recaps` and inspect the daily
+review. Held tours leave individual series available independently.
+
+The tour includes one result per format. Match winners include tiebreakers.
+Unplayed fixtures do not count as wins. Verify special competition rules
+before use. Players with the same team and Cricsheet ID must rank in the
+top three across both teams for the same metric in every series. Equal
+totals share rank. Only positive regulation runs or wickets qualify.
+No minimum appearance count applies. Each format retains its own totals.
+
+Use `python -m cricsheet_lakehouse.recap_draft --tour "Tour name" --out data/social/tour-example`
+for a ready tour. The default selects up to five cards in configuration
+order with results first. Use --ranks to specify the selection. Verify
+the complete evidence and obtain separate platform approvals as usual.
+
+## Competition discovery and drawn Tests
+
+Daily review finds named events active in the previous 30 days and includes
+earlier unlinked matches for the same event, season, level and gender.
+Formats remain separate. Unknown seasons stay within the 30-day window. Expand the section
+to check for coverage gaps. Counts reflect the catalog only. Confirm the
+itinerary independently before adding or closing a series.
+
+A tour stays on hold if a linked match has another catalog fixture for
+the same team pair, named competition, season, gender and level that is
+absent from its linked series. This check can miss different event names
+or unpublished matches. Review matching umbrella competitions manually.
+
+For a confirmed drawn Test, set expected_result to draw and supply
+result_url without expected_winner. A scorecard requires all recorded
+regulation innings in order, two to four, including follow-ons. Check runs,
+wickets and legal balls. The checker does not certify declarations or
+forfeitures. A tie is distinct from a draw.
+
+## Domestic and franchise tournament tracking
+
+In the ignored recap-series.json, add a standalone entry with id, complete
+and watch instead of fixtures. Start with complete false. Supply competition,
+season, gender, format, scheduled (positive fixture count) and schedule_url
+in watch. Use exact catalog names. Optionally provide include (both teams
+must belong) or exclude (neither may belong) to separate divisions.
+Refresh recaps after changes. Automatic selection uses club fixtures in
+that edition through the current IST date. Overlapping selections fail.
+
+For a verified championship match add watch.final with date, team, opponent,
+expected_winner, HTTPS result_url and a regulation scorecard in batting order.
+Confirm the final independently. Never infer a champion from points or the
+last date. An absent, disputed or ambiguous final withholds the champion.
+Check any schedule differences for postponements, cancellations or delayed
+coverage. Only after reconciling the official fixture list, set verified_ids
+inside watch to the exact match ID list and mark the edition complete.
+Full review requires a confirmed champion, exact membership, the scheduled
+count and ready records. Editions with unplayed games remain on hold under
+this conservative rule. Individual match leads remain available.

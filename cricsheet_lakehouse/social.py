@@ -9,7 +9,7 @@ from html import escape
 from pathlib import Path
 from zipfile import BadZipFile
 
-from . import tournament
+from . import brand, tournament
 from .editorial import queue
 
 CREDIT = "Data from Cricsheet https://cricsheet.org/ under the Open Data Commons Attribution License https://opendatacommons.org/licenses/by/1-0/"
@@ -221,7 +221,8 @@ def export_caption(parts, label, dates, c, scope):
     return caption
 
 
-def render(report, period, out, channel):
+def render(report, period, out, channel, *, brand_dir=None):
+    theme = brand.Brand(brand_dir) if brand_dir else None
     from playwright.sync_api import sync_playwright
 
     if not report["candidates"]:
@@ -264,28 +265,31 @@ def render(report, period, out, channel):
             )
             for size, height in (("square", 1080), ("portrait", 1350)):
                 page.set_viewport_size({"width": 1080, "height": height})
-                page.set_content(
-                    card(parts, dates[:4] if "headline" in c else period, label)
-                )
-                page.evaluate("""() => {
-                    const heading=document.querySelector('header small')
-                    heading.style.maxWidth='460px'
-                    heading.style.textAlign='right'
-                    heading.style.overflowWrap='anywhere'
-                    for(const [tag,width] of [['.tag',690],['h1',680],['strong',760],['h2',915]]){
-                        const el=document.querySelector(tag)
-                        el.style.width=width+'px'
-                        el.style.whiteSpace='nowrap'
-                        let n=parseFloat(getComputedStyle(el).fontSize)
-                        while(el.scrollWidth>width && n>22) el.style.fontSize=(--n)+'px'
-                        if(tag==='.tag' && el.scrollWidth>width){
-                            el.style.whiteSpace='normal'
-                            el.style.letterSpacing='1px'
+                if theme:
+                    brand.show(page, theme.stat(parts, dates, label, height))
+                else:
+                    page.set_content(
+                        card(parts, dates[:4] if "headline" in c else period, label)
+                    )
+                    page.evaluate("""() => {
+                        const heading=document.querySelector('header small')
+                        heading.style.maxWidth='460px'
+                        heading.style.textAlign='right'
+                        heading.style.overflowWrap='anywhere'
+                        for(const [tag,width] of [['.tag',690],['h1',680],['strong',760],['h2',915]]){
+                            const el=document.querySelector(tag)
+                            el.style.width=width+'px'
+                            el.style.whiteSpace='nowrap'
+                            let n=parseFloat(getComputedStyle(el).fontSize)
+                            while(el.scrollWidth>width && n>22) el.style.fontSize=(--n)+'px'
+                            if(tag==='.tag' && el.scrollWidth>width){
+                                el.style.whiteSpace='normal'
+                                el.style.letterSpacing='1px'
+                            }
+                            if(el.scrollWidth>width)throw Error('Text too wide: '+tag)
                         }
-                        if(el.scrollWidth>width)throw Error('Text too wide: '+tag)
-                    }
-                    if(document.querySelector('footer').getBoundingClientRect().bottom>innerHeight-40)throw Error('Card overflow')
-                }""")
+                        if(document.querySelector('footer').getBoundingClientRect().bottom>innerHeight-40)throw Error('Card overflow')
+                    }""")
                 page.screenshot(path=out / f"{stem}-{size}.png")
             tiles.append(f"""<article><a href="{stem}-portrait.png"><img alt="{escape(parts[1])}" src="{stem}-portrait.png"></a>
             <h2>{escape(parts[0])}</h2><nav><a href="{stem}-square.png">Square</a>
@@ -313,6 +317,7 @@ def main():
     parser.add_argument("--out", type=Path, required=True)
     parser.add_argument("--channel", default="msedge")
     tournament.arguments(parser)
+    brand.option(parser)
     args = parser.parse_args()
     try:
         if args.out.exists():
@@ -332,7 +337,7 @@ def main():
             )
             lo = report["competition"]["first"][:4]
             hi = report["competition"]["last"][:4]
-        render(report, f"{lo}-{hi}", args.out, args.channel)
+        render(report, f"{lo}-{hi}", args.out, args.channel, brand_dir=args.brand_dir)
         print(args.out / "index.html")
     except (ValueError, OSError, sqlite3.Error, BadZipFile, ImportError) as exc:
         parser.error(str(exc))
