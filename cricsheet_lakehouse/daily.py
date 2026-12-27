@@ -165,6 +165,25 @@ def daily(root, rows, day, limit=5, platform=None, away=(), archives=None):
     }
 
 
+def recovery_table(sample):
+    total = len(sample["cases"])
+    n = sample["eligible"]
+    yield "<h3>After three or more wickets in two overs</h3>"
+    yield f"<p>{n} of {total} innings had five complete overs to follow. {total - n} excluded.</p>"
+    yield "<small>One pair of full overs per innings. Most wickets first, then fewest runs, then earliest pair. Includes shortened games and regulation ties.</small>"
+    if not n:
+        return
+    yield f"<p>{sample['clean']} of {n} went five overs without another wicket.</p>"
+    yield "<details><summary>Compare all eligible innings</summary>"
+    for c in sorted(
+        (c for c in sample["cases"] if c["following"]),
+        key=lambda c: (c["following"]["wickets"], -c["following"]["runs"]),
+    ):
+        after = c["following"]
+        yield f"<p><b>{escape(c['team'])}</b> · {escape(str(c['match_id']))} · innings {c['innings']}<br>Overs {c['first_over']}–{c['first_over'] + 1} · {c['runs']}/{c['wickets']} → Next five · {after['runs']}/{after['wickets']}</p>"
+    yield "</details>"
+
+
 def window_table(sample):
     count = len(sample["games"])
     yield "<h3>Champion vs opponents</h3>"
@@ -286,6 +305,8 @@ p{white-space:pre-wrap}strong{font: bold 1.5rem Georgia}em{color:#bf2313}</style
                 parts.append(f"<p>Champion · {esc(t['champion'])}</p>")
             if entry.get("champion_windows") and entry["state"] == "ready":
                 parts.extend(window_table(entry["champion_windows"]))
+            if entry.get("recovery_sample") and entry["state"] == "ready":
+                parts.extend(recovery_table(entry["recovery_sample"]))
             for label, url in (
                 ("Schedule", t["schedule"]),
                 ("Final result", t["source"]),

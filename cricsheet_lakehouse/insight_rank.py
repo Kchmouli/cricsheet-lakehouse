@@ -46,6 +46,10 @@ def score(lead, age):
     elif topic == "tour_result":
         impact = 10
         support = min(15, len(lead["matches"]))
+    elif topic == "five_over_response":
+        sample = lead["sample"]
+        support = min(15, sample["eligible"])
+        impact = 15
     elif topic == "champion_windows":
         sample = lead["sample"]
         n = len(sample["games"])

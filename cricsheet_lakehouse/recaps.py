@@ -10,7 +10,13 @@ from .freshness import coverage, fixture_matches
 from .operations import save
 from .recap_insights import match_leads, series_leads
 from .timing import india_today
-from .tournament_watch import champion_lead, champion_windows, monitor
+from .tournament_watch import (
+    champion_lead,
+    champion_windows,
+    monitor,
+    recovery_lead,
+    recovery_sample,
+)
 from .tours import tours
 
 
@@ -173,6 +179,12 @@ def build(db, editions, today, previous, *, lookup=None):
 
         if entry.get("champion_windows"):
             entry["insights"].insert(0, champion_lead(entry["champion_windows"]))
+
+        if "tournament" in entry:
+            response = recovery_sample(db, entry, matches)
+            entry["recovery_sample"] = response
+            if response and response["eligible"] >= 3 and response["clean"]:
+                entry["insights"].append(recovery_lead(response))
 
     linked = tours(db, editions, series, matches)
 

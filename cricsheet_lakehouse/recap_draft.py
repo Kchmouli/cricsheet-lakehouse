@@ -22,6 +22,10 @@ def panel(lead, period):
         title = "Five overs to rebuild"
         value = f"{rebound['runs']}/0"
         unit = f"overs {rebound['first_over']}–{rebound['last_over']}"
+    elif topic == "five_over_response":
+        title = "Five overs without another loss"
+        value = f"{lead['sample']['clean']} of {lead['sample']['eligible']}"
+        unit = "eligible innings"
     elif topic == "champion_windows":
         title = "Champions vs opponents"
         value = f"{lead['sample']['periods'][1]['margin']:+}"

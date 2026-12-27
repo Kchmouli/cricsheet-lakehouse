@@ -519,3 +519,24 @@ Exclude ties, Super Overs, adjusted targets and incomplete windows.
 At least three eligible games are required. Review the sample and match
 IDs in the daily chart before selecting a draft. The chart compares
 cumulative scores after 12 overs, while each table row covers six overs.
+
+## Five-over responses
+
+Ready T20 tournaments use one pair of consecutive full overs per regulation
+innings. Select the pair with most wickets, then fewest runs, then earliest
+start. Require at least three wickets. Only count the response when the
+next five overs were all completed with six legal balls each. Do not
+substitute an earlier pair if the strongest pair was too late. Include
+shortened matches and ties when those seven overs are complete. No Super
+Overs. The comparison describes observed innings, including the selection
+effect of requiring five more overs of play.
+
+The daily review lists every eligible response. With at least three
+eligible innings and one wicket-free response, the recap includes the
+count and a highest-scoring wicket-free example. This measures wicket
+preservation alone. The separate match recovery rule also requires 30
+runs and a faster scoring rate.
+
+Raw replay of the 2026/27 archives matched all 50 selected pairs.
+WBBL had 26 pairs, 10 eligible responses and three without further loss.
+ILT20 had 24 pairs, 11 eligible responses and two without further loss.

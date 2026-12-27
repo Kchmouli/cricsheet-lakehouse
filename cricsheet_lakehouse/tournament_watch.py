@@ -1,5 +1,6 @@
 """Catalog-backed tournament monitoring. Only verified finals identify champions."""
 
+import itertools
 from datetime import date
 
 from .freshness import coverage
@@ -205,5 +206,65 @@ def champion_lead(sample):
             f"{team} were {comparison(first['margin'])} on runs in overs 1-6 and "
             f"{comparison(second['margin'])} in overs 7-12 across {n}/{sample['total']} games "
             "(20-over targets, both faced 12+ overs)."
+        ),
+    }
+
+
+def recovery_sample(db, entry, matches):
+    """One strongest two-over cluster per regulation T20 innings."""
+    if entry["state"] != "ready":
+        return None
+    cases = []
+    for fixture in entry["fixtures"]:
+        mid = fixture["match_id"]
+        match = matches[mid]
+        if match["format"] != "T20":
+            continue
+        for lead in match["insights"]:
+            if lead["topic"] != "wicket_cluster" or lead["innings"] not in (1, 2):
+                continue
+            end = lead["last_over"]
+            points = db.execute(
+                """
+              SELECT over_number,score,fallen,legal FROM progression
+              WHERE match_id=? AND number=? AND over_number BETWEEN ? AND ?
+              ORDER BY over_number""",
+                (mid, lead["innings"], end, end + 5),
+            ).fetchall()
+            case = {
+                k: lead[k] for k in ("team", "innings", "first_over", "runs", "wickets")
+            }
+            case.update(match_id=mid, following=None)
+            if len(points) == 6 and all(
+                b[3] - a[3] == 6 for a, b in itertools.pairwise(points)
+            ):
+                runs = points[-1][1] - points[0][1]
+                lost = points[-1][2] - points[0][2]
+                case["following"] = {"runs": runs, "wickets": lost}
+            cases.append(case)
+    if not cases:
+        return None
+    eligible = [c for c in cases if c["following"] is not None]
+    clean = [c for c in eligible if c["following"]["wickets"] == 0]
+    return {"cases": cases, "eligible": len(eligible), "clean": len(clean)}
+
+
+def recovery_lead(sample):
+    best = max(
+        (
+            c
+            for c in sample["cases"]
+            if c["following"] and not c["following"]["wickets"]
+        ),
+        key=lambda c: c["following"]["runs"],
+    )
+    team = best["team"]
+    return {
+        "topic": "five_over_response",
+        "team": team,
+        "sample": sample,
+        "summary": (
+            f"After losing 3+ wickets in two overs, teams lost none in the next five full overs in "
+            f"{sample['clean']}/{sample['eligible']} eligible innings. {team} added {best['following']['runs']}/0."
         ),
     }

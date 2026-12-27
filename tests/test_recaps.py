@@ -49,6 +49,48 @@ class Recaps(unittest.TestCase):
     def run_queue(self, old=None):
         return build(self.db, self.series, date(2025, 2, 20), old)
 
+    def test_five_over_response(self):
+        from cricsheet_lakehouse.daily import recovery_table
+        from cricsheet_lakehouse.insight_rank import score
+        from cricsheet_lakehouse.recap_draft import panel
+        from cricsheet_lakehouse.tournament_watch import recovery_lead, recovery_sample
+
+        matches = {}
+        for i in range(1, 6):
+            self.add(i)
+            lead = {
+                "team": "A",
+                "innings": 1,
+                "first_over": 1,
+                "last_over": 2,
+                "topic": "wicket_cluster",
+                "runs": 12,
+                "wickets": 3,
+            }
+            matches[str(i)] = {"format": "T20", "insights": [lead]}
+            for over in range(2, 7 if i == 4 else 8):
+                self.db.execute(
+                    "INSERT INTO progression VALUES(?,?,?,?,?,?)",
+                    (
+                        str(i),
+                        1,
+                        over,
+                        12 + (over - 2) * i,
+                        3 + int(i == 2 and over == 7),
+                        6 * over - int(i == 5 and over == 7),
+                    ),
+                )
+        entry = {"state": "ready", "fixtures": [{"match_id": m} for m in matches]}
+        result = recovery_sample(self.db, entry, matches)
+        self.assertEqual((result["eligible"], result["clean"]), (3, 2))
+        self.assertIn("2 excluded", "".join(recovery_table(result)))
+        lead = recovery_lead(result)
+        self.assertIn("15/0", lead["summary"])
+        self.assertEqual(panel(lead, "2025")["value"], "2 of 3")
+        self.assertEqual(score(lead, 2)["context"], 3)
+        entry["state"] = "hold"
+        self.assertIsNone(recovery_sample(self.db, entry, matches))
+
     def test_champion_windows(self):
         from cricsheet_lakehouse.daily import window_table
         from cricsheet_lakehouse.tournament_watch import champion_windows
