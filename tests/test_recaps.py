@@ -49,6 +49,66 @@ class Recaps(unittest.TestCase):
     def run_queue(self, old=None):
         return build(self.db, self.series, date(2025, 2, 20), old)
 
+    def test_champion_windows(self):
+        from cricsheet_lakehouse.daily import window_table
+        from cricsheet_lakehouse.tournament_watch import champion_windows
+
+        matches = {}
+        for i in range(1, 5):
+            self.add(i)
+            matches[str(i)] = {
+                "teams": ["A", "B"],
+                "winner": "A",
+                "date": "2025-01-01",
+                "format": "T20",
+                "result": "win",
+            }
+            self.db.execute(
+                "INSERT INTO chase_targets VALUES(?,20,?,151,NULL)",
+                (str(i), 16 if i == 4 else 20),
+            )
+            for n in (1, 2):
+                for over in range(1, 13):
+                    self.db.execute(
+                        "INSERT INTO progression VALUES(?,?,?,?,0,?)",
+                        (str(i), n, over, over * (n + 4), over * 6),
+                    )
+        entry = {
+            "tournament": {"champion": "A"},
+            "state": "ready",
+            "fixtures": [{"match_id": m} for m in matches],
+        }
+
+        def sample():
+            return champion_windows(self.db, entry, matches)
+
+        result = sample()
+        from cricsheet_lakehouse.insight_rank import score
+        from cricsheet_lakehouse.recap_draft import panel
+        from cricsheet_lakehouse.tournament_watch import champion_lead
+
+        lead = champion_lead(result)
+        self.assertEqual(panel(lead, "2025")["value"], "-18")
+        self.assertEqual(panel(lead, "2025")["windows"], result["periods"])
+        self.assertEqual(score(lead, 5)["context"], 3)
+        self.assertEqual(result["total"], 4)
+        self.assertEqual(len(result["games"]), 3)
+        self.assertEqual(
+            result["periods"],
+            [{"runs": 90, "conceded": 108, "margin": -18, "ahead": 0}] * 2,
+        )
+        self.assertIn("-12 / W", "".join(window_table(result)))
+        entry["state"] = "hold"
+        self.assertIsNone(sample())
+        entry["state"] = "ready"
+        self.db.execute("UPDATE chase_targets SET method='D/L' WHERE match_id='1'")
+        self.assertIsNone(sample())
+        self.db.execute("UPDATE chase_targets SET method=NULL")
+        self.db.execute(
+            "UPDATE progression SET legal=5 WHERE match_id='1' AND over_number=1"
+        )
+        self.assertIsNone(sample())
+
     def test_recovery_boundaries(self):
         points = [(i, 10 + (i - 2) * 6, 3, 6 * i) for i in range(2, 8)]
         self.assertEqual(
@@ -104,6 +164,12 @@ class Recaps(unittest.TestCase):
         self.assertEqual(entry()["state"], "hold")
         watch["verified_ids"] = ["1", "2"]
         self.assertEqual(entry()["state"], "ready")
+        watch["verified_hashes"] = {"1": "v1", "2": "v1"}
+        self.assertEqual(entry()["state"], "ready")
+        watch["verified_hashes"]["1"] = "changed"
+        self.assertTrue(entry()["tournament"]["revised"])
+        self.assertEqual(entry()["state"], "hold")
+        del watch["verified_hashes"]
         check = {k: self.rows[0][k] for k in ("date", "team", "opponent")}
         check.update(
             status="abandoned_without_play", result_url="https://example.org/result"

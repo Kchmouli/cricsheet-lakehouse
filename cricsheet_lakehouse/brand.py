@@ -165,7 +165,15 @@ class Brand:
         title = f["title"] if f["title"] != data["competition"] else f["unit"]
         content = score(value, "" if title == f["unit"] else f["unit"])
         period = f.get("period", "")
-        if bars:
+        if "windows" in f:
+            content = comparison(
+                [["Overs", "Scored", "Net", "Against"]]
+                + [
+                    [label, row["runs"], f"{row['margin']:+}", row["conceded"]]
+                    for label, row in zip(("1–6", "7–12"), f["windows"], strict=True)
+                ]
+            )
+        elif bars:
             period = f"{bars[0][0]} – {bars[-1][0]}"
             content = "<div>" + content + chart(bars) + "</div>"
         elif f["title"] in ("Team share", "Boundary share") and value.endswith("%"):

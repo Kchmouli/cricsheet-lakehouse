@@ -503,3 +503,19 @@ checks date and unordered teams on refresh. A played fixture moves from
 missing to recorded when data arrives. A record for an abandoned game
 flags a conflict. Recheck the source before correcting the evidence.
 These checks never supply deliveries or replace scorecard verification.
+
+## Champion scoring windows
+
+After fixture verification, pin watch.verified_hashes to a JSON object
+mapping every verified match ID to its catalog SHA-256. Any membership or
+hash change holds the recap until reviewed. Earlier configurations without
+hashes still use the verified ID list.
+
+Refresh the recap queue before daily review. For ready T20 tournaments
+the first lead compares runs scored and conceded in overs 1–6 and 7–12.
+Both teams must complete 12 six-ball overs. Require an outright win,
+a scheduled 20 overs and a 20-over chase with no result method.
+Exclude ties, Super Overs, adjusted targets and incomplete windows.
+At least three eligible games are required. Review the sample and match
+IDs in the daily chart before selecting a draft. The chart compares
+cumulative scores after 12 overs, while each table row covers six overs.

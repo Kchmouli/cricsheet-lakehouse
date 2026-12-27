@@ -253,7 +253,16 @@ def slide(data, f, index):
         else ""
     )
     visual = ""
-    if f["title"] == "Team share" and f["value"].endswith("%"):
+    if "windows" in f:
+        visual = (
+            '<table style="text-align:right"><tr><th>Overs</th><th>Scored</th><th>Against</th><th>Net</th></tr>'
+            + "".join(
+                f"<tr><td>{label}</td><td>{int(row['runs'])}</td><td>{int(row['conceded'])}</td><td>{row['margin']:+}</td></tr>"
+                for label, row in zip(("1–6", "7–12"), f["windows"], strict=True)
+            )
+            + "</table>"
+        )
+    elif f["title"] == "Team share" and f["value"].endswith("%"):
         pct = float(f["value"][:-1])
         visual = f'<div class="ring" style="background:conic-gradient(#cafa70 {pct}%,#44656a 0)"><span>Team runs</span></div>'
     elif f["title"] == "Boundary share" and f["value"].endswith("%"):

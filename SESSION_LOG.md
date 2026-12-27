@@ -4,6 +4,12 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-27 | Champion review
+
+Matched 77 WBBL and ILT20 fixtures. Replayed 20 qualifying matches
+against raw deliveries. Checked review charts at three widths. Keep
+SMAT on hold pending the missing played fixture and full reconciliation.
+
 ## 2026-12-27 | SMAT results
 
 Verified eight BCCI results and rendered seven unplayed games and one
@@ -29,10 +35,3 @@ Linked four series across two additional tours. Official results matched
 13 more catalog games. Extended discovery to earlier matches of the same
 active season. 54 targeted tests and both browser widths passed. Next,
 review domestic coverage. Current claims on hold. No publication.
-
-## 2026-12-27 | Refresh and competition discovery
-
-No new or revised data on the two-day refresh or seven-day probe. Added
-the drawn women's Test after checking four innings. 53 tests passed.
-Offline review checked at 360 and 1280 pixels. Next, review unlinked
-competitions and refresh as results arrive. No posting or scheduling.

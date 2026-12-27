@@ -47,8 +47,9 @@ def monitor(db, edition, today):
     if include and exclude:
         raise ValueError("Choose one division filter")
     rows = []
-    for mid, day, a, b in db.execute(
-        """SELECT match_id,date,team1,team2 FROM matches
+    hashes = {}
+    for mid, day, a, b, digest in db.execute(
+        """SELECT match_id,date,team1,team2,sha256 FROM matches
         WHERE competition=? AND season=? AND gender=? AND level='club' AND format=?
         AND date<=? ORDER BY date,match_id""",
         (
@@ -61,6 +62,7 @@ def monitor(db, edition, today):
     ):
         if (include and not {a, b} <= include) or exclude.intersection((a, b)):
             continue
+        hashes[mid] = digest
         rows.append({"match_id": mid, "date": day, "team": a, "opponent": b})
     final = watch.get("final")
     status = "unconfirmed"
@@ -92,8 +94,10 @@ def monitor(db, edition, today):
             champion = final["expected_winner"]
     checks = _fixture_checks(watch, rows, today, include, exclude)
     verified = watch.get("verified_ids", [])
+    revised = "verified_hashes" in watch and watch["verified_hashes"] != hashes
     complete = bool(
-        edition["complete"]
+        not revised
+        and edition["complete"]
         and all(c["state"] == "recorded" for c in checks)
         and champion
         and len(rows) == expected
@@ -104,6 +108,7 @@ def monitor(db, edition, today):
         "fixtures": rows,
         "complete": complete,
         "tournament": {
+            "revised": revised,
             "fixture_checks": checks,
             "scheduled": expected,
             "observed": len(rows),
@@ -113,4 +118,92 @@ def monitor(db, edition, today):
             "source": final["result_url"] if final else None,
             "schedule": watch["schedule_url"],
         },
+    }
+
+
+def champion_windows(db, entry, matches):
+    """Compare the same two six-over windows for both teams in each T20."""
+    team = entry["tournament"]["champion"]
+    if entry["state"] != "ready" or not team:
+        return None
+    games = {}
+    total = 0
+    for fixture in entry["fixtures"]:
+        mid = fixture["match_id"]
+        match = matches[mid]
+        if team not in match["teams"] or match["format"] != "T20":
+            continue
+        total += 1
+        if match["result"] != "win":
+            continue
+        windows = {}
+        for batting, over, score, balls in db.execute(
+            """
+            SELECT i.team,p.over_number,p.score,p.legal
+            FROM progression p JOIN innings i USING(match_id,number)
+            JOIN matches m USING(match_id)
+            JOIN chase_targets t USING(match_id)
+            WHERE t.scheduled=20 AND t.target_overs=20 AND t.method IS NULL
+              AND p.match_id=? AND p.number IN (1,2) AND m.balls_per_over=6
+              AND p.over_number BETWEEN 1 AND 12 AND i.forfeited=0
+            ORDER BY p.number, p.over_number""",
+            (mid,),
+        ):
+            windows.setdefault(batting, []).append((over, score, balls))
+        if len(windows) != 2 or set(windows) != set(match["teams"]):
+            continue
+        if any(
+            len(rows) != 12
+            or any(n != i or balls != 6 * i for i, (n, _, balls) in enumerate(rows, 1))
+            for rows in windows.values()
+        ):
+            continue
+
+        def split(rows):
+            return [rows[5][1], rows[11][1] - rows[5][1]]
+
+        own = split(windows.pop(team))
+        other = split(next(iter(windows.values())))
+        games[mid] = {
+            "for": own,
+            "against": other,
+            "won": match["winner"] == team,
+            "opponent": next(t for t in match["teams"] if t != team),
+            "date": match["date"],
+        }
+    if len(games) < 3:
+        return None
+    periods = []
+    for i in range(2):
+        margins = [game["for"][i] - game["against"][i] for game in games.values()]
+        periods.append(
+            {
+                "runs": sum(g["for"][i] for g in games.values()),
+                "conceded": sum(g["against"][i] for g in games.values()),
+                "margin": sum(margins),
+                "ahead": sum(x > 0 for x in margins),
+            }
+        )
+    return {"team": team, "games": games, "total": total, "periods": periods}
+
+
+def champion_lead(sample):
+    first, second = sample["periods"]
+    n = len(sample["games"])
+    team = sample["team"]
+
+    def comparison(margin):
+        if margin == 0:
+            return "level"
+        return f"{abs(margin)} {'ahead' if margin > 0 else 'behind'}"
+
+    return {
+        "team": team,
+        "topic": "champion_windows",
+        "sample": sample,
+        "summary": (
+            f"{team} were {comparison(first['margin'])} on runs in overs 1-6 and "
+            f"{comparison(second['margin'])} in overs 7-12 across {n}/{sample['total']} games "
+            "(20-over targets, both faced 12+ overs)."
+        ),
     }

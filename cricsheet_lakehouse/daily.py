@@ -165,6 +165,31 @@ def daily(root, rows, day, limit=5, platform=None, away=(), archives=None):
     }
 
 
+def window_table(sample):
+    count = len(sample["games"])
+    yield "<h3>Champion vs opponents</h3>"
+    yield f"<p>{count} of {sample['total']} games qualified. Only outright results with an unadjusted 20-over chase and 12 complete overs per side.</p>"
+    yield '<table style="width:100%;text-align:right"><tr><th>Overs</th><th>Runs</th><th>Against</th><th>Net</th><th>Ahead</th></tr>'
+    for label, period in zip(("1–6", "7–12"), sample["periods"], strict=True):
+        yield f"<tr><th>{label}</th><td>{period['runs']}</td><td>{period['conceded']}</td><td><b>{period['margin']:+}</b></td><td>{period['ahead']}/{count}</td></tr>"
+    yield "</table><small>Ahead counts matches with more runs in that block alone. Regulation overs only. Source: Cricsheet.</small>"
+
+    yield "<h4>Run difference after 12 overs</h4>"
+    yield "<small>Left of centre means fewer runs than the opponent. W and L show the final result.</small>"
+    scale = max(
+        1, max(abs(sum(g["for"]) - sum(g["against"])) for g in sample["games"].values())
+    )
+    for mid, g in sample["games"].items():
+        delta = sum(g["for"]) - sum(g["against"])
+        span = abs(delta) * 50 / scale
+        start = 50 - span if delta < 0 else 50
+        color = "#b12615" if delta < 0 else "#20201c"
+        yield (
+            f'<div style="margin:.6rem 0"><small>{escape(g["date"])} · {escape(g["opponent"])} · {sum(g["for"])} vs {sum(g["against"])} · <b>{delta:+} / {"W" if g["won"] else "L"}</b> · {escape(str(mid))}</small>'
+            f'<div style="position:relative;background:linear-gradient(to right,#eee4d6 49.8%,#665 49.8% 50.2%,#eee4d6 50.2%);height:10px"><div style="position:absolute;height:100%;background:{color};left:{start}%;width:{span}%"></div></div></div>'
+        )
+
+
 def page(report):
     def esc(value):
         return escape(str(value))
@@ -253,8 +278,14 @@ p{white-space:pre-wrap}strong{font: bold 1.5rem Georgia}em{color:#bf2313}</style
                 parts.append(
                     "<small>Counts match. Verify individual fixtures before a full recap.</small>"
                 )
+            if t.get("revised"):
+                parts.append(
+                    "<p>Fixture membership or data changed. Repeat verification.</p>"
+                )
             if t["champion"]:
                 parts.append(f"<p>Champion · {esc(t['champion'])}</p>")
+            if entry.get("champion_windows") and entry["state"] == "ready":
+                parts.extend(window_table(entry["champion_windows"]))
             for label, url in (
                 ("Schedule", t["schedule"]),
                 ("Final result", t["source"]),

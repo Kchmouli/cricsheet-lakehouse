@@ -22,6 +22,10 @@ def panel(lead, period):
         title = "Five overs to rebuild"
         value = f"{rebound['runs']}/0"
         unit = f"overs {rebound['first_over']}–{rebound['last_over']}"
+    elif topic == "champion_windows":
+        title = "Champions vs opponents"
+        value = f"{lead['sample']['periods'][1]['margin']:+}"
+        unit = "net runs in overs 7–12"
     elif topic == "tour_result":
         title = f"{lead['format']} series"
         value = lead["value"]
@@ -60,6 +64,11 @@ def panel(lead, period):
         value = f"{len(lead['matches'])} of {len(lead['eligible_matches'])}"
         unit = "eligible matches"
     return {
+        **(
+            {"windows": lead["sample"]["periods"]}
+            if topic == "champion_windows"
+            else {}
+        ),
         "title": title,
         "value": value,
         "unit": unit,

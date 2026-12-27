@@ -46,6 +46,13 @@ def score(lead, age):
     elif topic == "tour_result":
         impact = 10
         support = min(15, len(lead["matches"]))
+    elif topic == "champion_windows":
+        sample = lead["sample"]
+        n = len(sample["games"])
+        impact = (
+            3 * abs(sample["periods"][1]["margin"] - sample["periods"][0]["margin"]) / n
+        )
+        support = min(15, n)
     elif topic == "repeated_clusters":
         count = len(lead["eligible_matches"])
         impact = 30 * len(lead["matches"]) / count

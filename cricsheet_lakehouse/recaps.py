@@ -10,7 +10,7 @@ from .freshness import coverage, fixture_matches
 from .operations import save
 from .recap_insights import match_leads, series_leads
 from .timing import india_today
-from .tournament_watch import monitor
+from .tournament_watch import champion_lead, champion_windows, monitor
 from .tours import tours
 
 
@@ -163,11 +163,16 @@ def build(db, editions, today, previous, *, lookup=None):
             else "hold"
         )
 
+        if "tournament" in entry:
+            entry["champion_windows"] = champion_windows(db, entry, matches)
         entry["insights"] = (
             series_leads(entry["fixtures"], matches)
             if entry["state"] == "ready"
             else []
         )
+
+        if entry.get("champion_windows"):
+            entry["insights"].insert(0, champion_lead(entry["champion_windows"]))
 
     linked = tours(db, editions, series, matches)
 

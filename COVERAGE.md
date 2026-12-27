@@ -724,8 +724,7 @@ Use the [owner review log](#owner-review-log) for decisions.
 The 21 December catalog and matching Cricsheet JSON archives contain WBBL
 league numbers 1 through 40 plus the Knockout, Challenger and Final. ILT20
 contains 1 through 30 plus both Qualifiers, the Eliminator and Final.
-Check dates and opponents against independent schedules before approving
-full-season claims.
+All 77 dates and team pairings matched the independent sources below.
 
 Comparing the [BCCI groups](https://www.bcci.tv/news/article/big-names-bigger-challenges-intense-action-smat-2026-27-is-here)
 with unique team pairs through 26 November leaves eight SMAT gaps.
@@ -747,3 +746,24 @@ and one completed match awaiting delivery data.
 - [Gujarat v Vidarbha](https://www.bcci.tv/matches/240576/More/match-details), 22 November, Vidarbha won by five wickets.
 - [Manipur v Services](https://www.bcci.tv/matches/ddc198f1-0c91-43e4-9fb2-180881be9268/More/match-details), 22 November, abandoned without play.
 - [Nagaland v Arunachal Pradesh](https://www.bcci.tv/matches/240636/arunachal-pradesh-vs-nagaland), 22 November, abandoned without play.
+
+## Champion comparisons
+
+The 2026/27 fixture audit used dates and unordered opponents. The WBBL
+league list is a secondary source. Both playoff brackets were checked
+against organizer reports.
+
+- WBBL, 40 league games in [Female Cricket](https://femalecricket.com/women-cricket-news/99032-wbbl-2026-schedule-full-wbbl-12-fixtures-dates-venues-and-match-timings-ist.html),
+  then the [Knockout](https://www.cricket.com.au/news/4617125),
+  [Challenger](https://www.cricket.com.au/news/4617112) and
+  [Final](https://www.cricket.com.au/news/4619259).
+- ILT20, 30 league games in the [league schedule](https://www.ilt20.ae/news/dp-world-ilt-20-season-5-desert-vipers-to-begin-title-defence-on-saturday-november-21-with-an-enthralling-clash-against-mi-emirates),
+  three [playoff results](https://www.ilt20.ae/) and the
+  [final report](https://www.ilt20.ae/news/narine-magic-allen-fletcher-carnage-propel-abu-dhabi-knight-riders-maiden-dp-world-ilt20-crown).
+
+Replaying raw deliveries confirmed both six-over totals for both sides in
+20 games. Sydney Sixers scored 306 to 308 in overs 1–6 and 366 to 320
+in overs 7–12 across eight games. Three 16-over chases were excluded,
+including two D/L results. Abu Dhabi Knight Riders scored 598 to 554 and
+606 to 540 across all 12 games. These are aggregate run differences.
+They do not measure win probability or explain why a team won.
