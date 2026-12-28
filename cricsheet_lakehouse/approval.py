@@ -66,6 +66,10 @@ def insight_keys(folder):
         claims = [entry["story"] for entry in data["evidence"]]
     else:
         claims = [data["story"]]
+    return claim_keys(claims)
+
+
+def claim_keys(claims):
     keys = set()
     for claim in claims:
         fact = {k: v for k, v in claim.items() if k not in (

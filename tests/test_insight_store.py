@@ -433,6 +433,34 @@ class Store(unittest.TestCase):
         with self.assertRaises(ValueError):
             insight_store.search(self.root, "", 0)
 
+    def test_recent_publication_without_export(self):
+        from cricsheet_lakehouse.approval import claim_keys, ledger
+
+        insight_store.refresh(self.root)
+        with closing(sqlite3.connect(self.root / "insights.sqlite")) as store:
+            lead = insight_store.cached(store, "a")[0][0]
+        fact, = claim_keys([lead])
+        with closing(sqlite3.connect(self.root / "owner-decisions.sqlite", isolation_level=None)) as db:
+            ledger(db)
+            db.execute("CREATE TABLE published_insights(platform, fact, version)")
+            db.execute("INSERT INTO published_insights VALUES ('x', ?, 'old')", (fact,))
+            db.execute("""INSERT INTO decisions(folder,platform,version,action,recorded)
+                          VALUES ('missing','x','old','published','2025-01-04T18:30:00+00:00')""")
+
+        def pick(platform, day):
+            with patch.object(insight_rank, "india_today", return_value=date(2025, 1, day)):
+                result = insight_rank.shortlist(self.root, platform=platform)
+                return next(c for c in result["picks"] if c["subject"] == "a")
+
+        x = pick("x", 18)
+        self.assertEqual(x["recent_publication_penalty"], 12)
+        self.assertLessEqual(x["selection_score"], x["score"] - 12)
+        self.assertEqual(x["score"], pick("instagram", 18)["score"])
+        self.assertEqual(pick(None, 18)["recent_publication_penalty"], 12)
+        self.assertNotIn("recent_publication_penalty", pick("instagram", 18))
+        self.assertNotIn("recent_publication_penalty", pick("x", 19))
+        self.assertNotIn("recent_publication_penalty", pick("x", 4))
+
     def test_prior_export_link(self):
         from cricsheet_lakehouse.approval import snapshot
 

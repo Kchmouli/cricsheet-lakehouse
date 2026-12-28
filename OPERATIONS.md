@@ -383,7 +383,13 @@ Run `python -m cricsheet_lakehouse.insight_rank --days 14 --limit 5`.
 Omit --days for the historical pool. Add --find with a team, catalog
 player name, topic or competition. Use --platform x or --platform instagram
 to exclude verified prior actions only for that platform. By default any
-linked owner action excludes the lead. Missing exports cannot be checked.
+linked owner action excludes the lead. If an export is missing or changed,
+the shortlist still checks indexed publications. Matching evidence logged
+today or in the previous 13 India calendar days reduces the selection
+score by 12 points once, equal to the fixture bonus. The editorial score
+stays unchanged. The daily page flags these picks for manual review.
+Without a platform filter either platform counts. Older publications
+without fingerprints still need their original exports for matching.
 
 Dates use IST and exclude today. Age uses match start or the last played
 fixture start for a series. Inspect catalog_lag_days and confirm coverage

@@ -317,6 +317,11 @@ p{white-space:pre-wrap}strong{font: bold 1.5rem Georgia}em{color:#bf2313}</style
             parts.append(
                 f"<small>Editorial score {item['score']}/100 · {esc(item['suggested_format'])} · {esc(item['kind'])} {esc(item['subject'])} · rank {item['rank']}</small>"
             )
+            if item.get("recent_publication_penalty"):
+                parts.append(
+                    "<small>Matching evidence logged as published in the last 14 days. "
+                    "Ranking reduced by 12 points. Check the earlier post.</small>"
+                )
             if item["fixture_link"]:
                 parts.append("<small>Team in the selected schedule</small>")
             c = item["comparison"]

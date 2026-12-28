@@ -5,7 +5,7 @@ import json
 import sqlite3
 from collections import Counter
 from contextlib import closing
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 from .insight_store import RULES, past_actions
@@ -86,6 +86,23 @@ def score(lead, age):
         "magnitude": min(30, round(impact)),
         "recency": max(0, 25 - age),
     }
+
+
+def recent_facts(root, today, platform):
+    """Read the last 14 India calendar days of indexed publication records."""
+    path = root / "owner-decisions.sqlite"
+    with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+        if not db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='published_insights'"
+        ).fetchone():
+            return set()
+        return {row[0] for row in db.execute(
+            """SELECT p.fact FROM published_insights p
+               JOIN decisions d USING(platform, version)
+               WHERE d.action='published' AND (? IS NULL OR p.platform=?)
+               AND date(d.recorded, '+330 minutes') BETWEEN ? AND ?""",
+            (platform, platform, (today - timedelta(days=13)).isoformat(), today.isoformat()),
+        )}
 
 
 def shortlist(
@@ -216,12 +233,24 @@ def shortlist(
             platform is None or a["platform"] == platform for a in c["past_exports"]
         )
     ]
+    recent = recent_facts(root, today, platform) if reviewed else set()
+    if recent:
+        from .approval import claim_keys
+
+        for candidate in pool:
+            lead = candidate["_lead"]
+            variants = [lead]
+            if "comparison" in lead:
+                variants.append({k: v for k, v in lead.items() if k != "comparison"})
+            if recent.intersection(claim_keys(variants)):
+                candidate["recent_publication_penalty"] = 12
     eligible = len(pool)
     selected = []
     counts = Counter()
 
     def penalty(c):
-        return (-12 if c["fixture_link"] else 0) + sum(
+        overlap = c.get("recent_publication_penalty", 0)
+        return overlap + (-12 if c["fixture_link"] else 0) + sum(
             weight * counts[k, c[k]]
             for k, weight in (
                 ("topic", 12),
