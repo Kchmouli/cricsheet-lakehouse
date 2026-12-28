@@ -4,6 +4,15 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-28 | Statistical integrity
+
+Scoped franchise filters and fixture matching share aliases. Basic international
+aggregates stay in research. Sample ranks preserve ties across result limits.
+Verified 135 targeted checks on the historical catalog plus the separate Spark
+team test. Live BBL has 670 fixtures against the pinned 668. Live Kohli, Rayudu,
+World Cup and WPL checks matched expectations. Next, verify coverage per metric
+and edition before lifting holds. No exports or approval changes.
+
 ## 2026-12-28 | Artwork and revision requests
 
 Configured the private A2.2 default locally. Re-rendered one historical Rayudu preview separately.
@@ -27,9 +36,3 @@ the manual handoff for X and Instagram.
 63 targeted tests passed. Independent replay of 1,242 IPL matches agreed
 on all 122 eligible comparisons at 50, 100, 150 and 200 wickets. Next
 review the unified owner approval queue.
-
-## 2026-12-28 | Cricsheet refresh
-
-All 23 added-2 records unchanged. Added-7 and added-30 probes found no
-changes across 60 and 269 records respectively. Recaps and insights synced.
-Seven-day lag remains. Next examine bowling milestone pace.

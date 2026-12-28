@@ -13,6 +13,7 @@ from zipfile import BadZipFile
 from . import brand
 from .coverage import FIELDS
 from .discover import shortlist
+from .eligibility import aggregate_restriction, franchise_names
 
 METRICS = ("runs", "wickets", "catches", "stumpings", "run_outs")
 LABELS = {
@@ -241,12 +242,20 @@ def context(
             raise ValueError(f"Only {len(seasons)} recorded seasons available")
         where.append("m.season IN (" + ",".join("?" for _ in seasons) + ")")
         values.extend(r[0] for r in seasons)
-    for side in (team, opponent):
-        if side:
-            where.append("(?=m.team1 COLLATE NOCASE OR ?=m.team2 COLLATE NOCASE)")
-            values.extend([side, side])
-    if team and opponent and team.casefold() == opponent.casefold():
+    sides = [franchise_names(competition, side) for side in (team, opponent)]
+    if team and opponent and sides[0][0].casefold() == sides[1][0].casefold():
         raise ValueError("Choose distinct teams")
+    for names in sides:
+        if names:
+            marks = ",".join("?" for _ in names)
+            where.append(
+                f"(m.team1 COLLATE NOCASE IN ({marks}) OR m.team2 COLLATE NOCASE IN ({marks}))"
+            )
+            values.extend(names * 2)
+    if len(sides[0]) > 1:
+        team = sides[0][0]
+    if len(sides[1]) > 1:
+        opponent = sides[1][0]
     selection = " AND ".join(where)
     fixtures = db.execute(
         f"SELECT count(*),min(date),max(date) FROM matches m WHERE {selection}", values
@@ -264,8 +273,9 @@ def context(
             raise ValueError("Select two teams for a matchup")
         scope["both_sides"] = True
     elif team:
-        selection += " AND f.team=? COLLATE NOCASE"
-        values.append(team)
+        marks = ",".join("?" for _ in sides[0])
+        selection += f" AND f.team COLLATE NOCASE IN ({marks})"
+        values.extend(sides[0])
     if fourth_innings:
         from .fourth import build as fourth_report
 
@@ -385,6 +395,9 @@ def context(
         from .highlights import build
 
         return build(db, scope, selection, values, people)
+    restriction = aggregate_restriction(scope)
+    if restriction:
+        scope["research_only"] = restriction
     groups = []
     for key in [metric] if metric else METRICS:
         candidates = []

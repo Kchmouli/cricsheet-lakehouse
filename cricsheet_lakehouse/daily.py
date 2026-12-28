@@ -11,6 +11,7 @@ from pathlib import Path
 from zipfile import BadZipFile
 
 from .calendar import plan
+from .eligibility import team_key
 from .insight_rank import recent_facts, shortlist
 from .milestone_pace import add_delivery_pace
 from .timing import away_option, eligible, india_today
@@ -198,7 +199,7 @@ def milestone_report(db, requests, today):
         ))
         for side in ("team", "opponent"):
             if row.get(side):
-                scopes.setdefault(scope, set()).add(row[side].casefold())
+                scopes.setdefault(scope, set()).add(team_key(scope[0], row[side]))
 
     results = []
     since = (today - timedelta(days=180)).isoformat()
@@ -234,7 +235,7 @@ def milestone_report(db, requests, today):
                 rows = rows.fetchall()
                 leaders = record_leaders(rows)
             for row in rows:
-                if row["date"] < since or row["team"].casefold() not in sides:
+                if row["date"] < since or team_key(scope[0], row["team"]) not in sides:
                     continue
                 identity = {
                     "competition": scope[0], "gender": scope[1], "level": scope[2],

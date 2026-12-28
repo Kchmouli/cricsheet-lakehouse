@@ -9,6 +9,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from zipfile import BadZipFile
 
+from .eligibility import require_draft
 from .context import METRICS, context
 from .discover import review_key, sources
 from .fixtures import FEEDS
@@ -24,6 +25,7 @@ def selection_key(scope, item):
 
 def checked_card(raw, filters, key, archives, today):
     """Revalidate the chosen evidence before any browser or file operations."""
+    require_draft(raw["scope"])
     items = [c for c in raw["candidates"] if selection_key(raw["scope"], c) == key]
     if len(items) != 1:
         raise ValueError("Unknown or changed selection. Run research again.")
@@ -191,12 +193,26 @@ def _run(root, edition, limit, filters, select):
             )
             raw = context(db, archives=archives, **filters)
             report = {"state": "research", "scope": raw["scope"], "candidates": []}
+            # Count before limiting so a tie across the cutoff remains visible.
+            positions = {}
+            if not filters.get("player"):
+                for item in raw["candidates"]:
+                    if item["topic"] in METRICS and "total" in item:
+                        totals = positions.setdefault(item["topic"], {})
+                        totals[item["total"]] = totals.get(item["total"], 0) + 1
             for item in raw["candidates"][:limit]:
                 fact = {
                     k: v
                     for k, v in item.items()
                     if k not in ("evidence", "headline", "repeat_index")
                 }
+                if item["topic"] in positions:
+                    totals = positions[item["topic"]]
+                    fact["sample_rank"] = 1 + sum(
+                        count for value, count in totals.items() if value > item["total"]
+                    )
+                    fact["joint_leaders"] = totals[item["total"]] if fact["sample_rank"] == 1 else 0
+                    fact["tied"] = totals[item["total"]] > 1
                 fact["selection"] = selection_key(raw["scope"], item)
                 fact["source_matches"] = len({r["match_id"] for r in item["evidence"]})
                 if fact["source_matches"] == 1:

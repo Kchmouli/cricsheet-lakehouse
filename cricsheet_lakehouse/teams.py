@@ -4,11 +4,8 @@ import json
 import uuid
 from pathlib import Path
 
+from .eligibility import IPL_ALIASES as ALIASES
 from .incremental import current, read_table
-
-ALIASES = {"Delhi Daredevils": "Delhi Capitals", "Kings XI Punjab": "Punjab Kings",
-           "Royal Challengers Bangalore": "Royal Challengers Bengaluru",
-           "Rising Pune Supergiants": "Rising Pune Supergiant"}
 
 # Zero-delivery league fixtures confirmed by IPL reports.
 WASHOUTS = [

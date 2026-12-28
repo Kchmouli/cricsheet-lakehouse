@@ -12,6 +12,7 @@ from zipfile import BadZipFile
 
 from . import brand
 from .approval import claim_keys
+from .eligibility import team_key
 from .insight_rank import recent_facts
 from .preview import preview, schedule
 from .social import CREDIT, render, scoped_story
@@ -19,7 +20,7 @@ from .timing import away_option, india_today, window
 
 
 def pairing(row):
-    sides = sorted(row.get(key, "").casefold() for key in ("team", "opponent"))
+    sides = sorted(team_key(row["competition"], row.get(key)) for key in ("team", "opponent"))
     return (
         row["gender"],
         row["level"],

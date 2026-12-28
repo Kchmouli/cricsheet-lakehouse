@@ -20,6 +20,27 @@ and renamed competitions. Many international labels are tours. Of the
 1,429 groups, 724 have fewer than five matches. Avoid career or all-time
 claims based on these groupings.
 
+## Basic aggregate draft eligibility
+
+For an explicit IPL or WPL competition filter, either RCB name includes both
+eras. IPL also links the Punjab, Delhi and Rising Pune renames. Scores retain
+their original team names. Without a competition filter, use the exact team
+name. A franchise ID never combines the IPL and WPL.
+
+Multi-match international totals from basic context queries remain research
+only until fixture coverage is verified. Check `scope.research_only` before
+selection. Preview, on-demand export and direct rendering reject those totals.
+The 2023 men's ODI World Cup sample omits Afghanistan fixtures. Use a
+specific match for a match story. Specialist profiles, highlights and
+separately checked series recaps have their own evidence rules.
+
+For unfiltered player leaderboards, on-demand research returns `sample_rank`,
+`tied` and `joint_leaders` (the number sharing first place for first-ranked
+rows, zero otherwise). Ranking uses all eligible candidates for that metric
+before applying the output limit. Ties share rank and the next rank skips
+the tied positions. A sample rank cannot establish a career record or award.
+A player-specific query omits ranking fields.
+
 ## Content coverage by format
 
 Counts describe catalog fixtures, not matches guaranteed to yield stories.

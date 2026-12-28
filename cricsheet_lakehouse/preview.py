@@ -12,6 +12,7 @@ from . import brand, tournament
 from .context import METRICS, context
 from .discover import add_context, analyze, shortlist, sources
 from .editorial import MINIMUM, rank_topic
+from .eligibility import require_draft
 from .social import scoped_story
 from .timing import away_option, eligible, india_today, window
 
@@ -164,6 +165,7 @@ def preview(db, row, today, archives, limit, history, fresh=False):
         ):
             filters["archives"] = archives
         report = context(db, as_of=cutoff.isoformat(), **filters, **options)
+    require_draft(report["scope"])
     scope = report["scope"]
     if archives or scope["format"] in ("Test", "MDM"):
         if not archives:

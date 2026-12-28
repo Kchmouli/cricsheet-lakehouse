@@ -11,6 +11,7 @@ from zipfile import BadZipFile
 
 from . import brand, tournament
 from .editorial import queue
+from .eligibility import require_draft
 
 CREDIT = "Data from Cricsheet https://cricsheet.org/ under the Open Data Commons Attribution License https://opendatacommons.org/licenses/by/1-0/"
 
@@ -256,6 +257,7 @@ def export_caption(parts, label, dates, c, scope):
 
 
 def render(report, period, out, channel, *, brand_dir=None):
+    require_draft(report.get("scope"))
     theme = brand.local_theme(brand_dir)
     from playwright.sync_api import sync_playwright
 

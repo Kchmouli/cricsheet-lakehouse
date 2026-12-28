@@ -8,6 +8,7 @@ from contextlib import closing
 from datetime import date, timedelta
 from pathlib import Path
 
+from .eligibility import team_key
 from .insight_store import RULES, past_actions
 from .timing import india_today
 
@@ -118,7 +119,7 @@ def competition_links(catalog, fixtures, today):
         ))
         for side in ("team", "opponent"):
             if row.get(side):
-                sides.setdefault(scope, set()).add(row[side].casefold())
+                sides.setdefault(scope, set()).add(team_key(scope[0], row[side]))
     if not sides:
         return {}
     links = {}
@@ -127,7 +128,7 @@ def competition_links(catalog, fixtures, today):
            FROM matches WHERE date>=? AND date<?""",
         ((today - timedelta(days=30)).isoformat(), today.isoformat()),
     ):
-        linked = sides.get(tuple(scope), set()).intersection((a.casefold(), b.casefold()))
+        linked = sides.get(tuple(scope), set()).intersection((team_key(scope[0], a), team_key(scope[0], b)))
         if linked:
             links[mid] = linked
     return links
@@ -153,7 +154,7 @@ def shortlist(
     if recent is None:
         recent = recent_facts(root, today, platform)
     teams = {
-        (r["gender"], r["format"], team.casefold())
+        (r["gender"], r["format"], team_key(r.get("competition"), team))
         for r in fixtures
         if r.get("kind") != "evergreen"
         for team in (r.get("team"), r.get("opponent"))
@@ -215,13 +216,13 @@ def shortlist(
                 relevant = (
                     data.get("gender"),
                     data.get("format"),
-                    lead["team"].casefold(),
+                    team_key(event, lead["team"]),
                 ) in teams
                 history = lead.get("comparison")
                 candidates.append(
                     {
                         "fixture_link": relevant,
-                        "competition_link": kind == "match" and lead["team"].casefold()
+                        "competition_link": kind == "match" and team_key(event, lead["team"])
                         in linked.get(key, ()),
                         "kind": kind,
                         "subject": key,
