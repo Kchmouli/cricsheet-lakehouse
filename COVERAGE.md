@@ -723,16 +723,23 @@ file such as `daily-ideas.html`. Run from the repository root so evidence
 checks use the local data directory. Omit `--check` for a quick snapshot
 with no evidence replay. The quick inventory counts existing decisions.
 
-Filter by collection, platform, owner decision and check result. With Both
-selected, a single platform must satisfy both filters. The checked view
+Choose X or Instagram. The queue starts with drafts to review when
+available. Search by name, team or caption. Use the queue selector to see
+blocked, approved or all drafts. Reset filters shows all drafts for the
+selected platform. More filters narrows by collection, decision or check.
+Choose a draft to see its artwork, caption and evidence. Previous and Next
+(or the left and right arrow keys) move between drafts. Use the controls
+under the artwork for individual slides. On a phone, tap List to return.
+Launch plan opens the optional weekly inventory.
+
+The checked view
 replays each platform, shows evidence dates and surfaces stale evidence,
 publication history and overlap warnings. Blocked approvals are excluded
 from the checked inventory count. Warnings need manual review. A passed
 check never grants approval. Rebuild after source refreshes and run the
 individual final check again before manual posting.
 
-Recaps, standalone rendered cards and calendar exports share this queue. Expand platform names to read captions, scroll the images
-for other sizes or slides, and follow Evidence to check the source. Calendar
+Recaps, standalone rendered cards and calendar exports share this queue. Use View evidence to check the source. Calendar
 slots without rendered media appear as incomplete. Standalone series and
 reserve exports with story.json are included.
 

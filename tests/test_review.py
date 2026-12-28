@@ -104,6 +104,21 @@ class Review(unittest.TestCase):
         self.assertIn("changed during review", html)
         self.assertFalse(self.db.exists())
 
+    def test_queue_navigation_and_escaped_title(self):
+        (self.folder / "story.json").write_text(json.dumps({
+            "name": "<Player>", "competition": "Cup & Shield",
+            "slides": [1], "posts": ["caption"],
+        }))
+        page = self.page()
+        self.assertIn("<h2>&lt;Player&gt;</h2>", page)
+        self.assertIn("Cup &amp; Shield", page)
+        for element in ("search", "bucket", "next", "prev", "back", "reset", "planBtn"):
+            self.assertIn(f'id="{element}"', page)
+        self.assertIn('id="plan" hidden', page)
+        self.assertNotIn("{{cards}}", page)
+        self.assertNotIn("{{stamp}}", page)
+        self.assertNotIn("{{options}}", page)
+
     def test_readiness(self):
         approved = {"x": "approve", "instagram": "changed"}
         rows = {

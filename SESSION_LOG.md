@@ -4,6 +4,12 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-28 | Simpler draft review
+
+Rebuilt the checked owner page with a list, preview and optional launch
+plan. Tested the 129-entry queue in Edge at 320, 375 and 1280 px.
+26 targeted tests passed. Confirmed the template ships in the wheel.
+
 ## 2026-12-28 | Unified owner queue
 
 Review --check combines per-platform replay and publication warnings with
@@ -28,10 +34,3 @@ Seven-day lag remains. Next examine bowling milestone pace.
 61 targeted tests passed. Replayed 1,242 IPL matches independently.
 All 298 eligible comparisons agreed across 50 sixes, 100 fours and
 1,000 runs. Next refresh Cricsheet data.
-
-## 2026-12-28 | Competition record watch
-
-Added scheduled-side proximity to four historical competition highs.
-58 tests passed. Independent checks covered four leagues and six positive
-historical sixes snapshots across IPL and WPL. Next assess milestone
-comparisons by innings and balls.
