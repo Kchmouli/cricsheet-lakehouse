@@ -35,6 +35,9 @@ CREATE TABLE IF NOT EXISTS innings(
  match_id TEXT REFERENCES matches ON DELETE CASCADE, number INTEGER, team TEXT,
  opponent TEXT, runs INTEGER, wickets INTEGER, legal_balls INTEGER, forfeited INTEGER,
  PRIMARY KEY(match_id,number));
+CREATE TABLE IF NOT EXISTS lineup_conflicts(
+ match_id TEXT REFERENCES matches ON DELETE CASCADE, player_id TEXT,
+ PRIMARY KEY(match_id,player_id));
 CREATE TABLE IF NOT EXISTS lineups(
  match_id TEXT REFERENCES matches ON DELETE CASCADE, player_id TEXT,
  player TEXT, team TEXT, award INTEGER, PRIMARY KEY(match_id,player_id));
@@ -173,14 +176,20 @@ def save_lineups(db, mid, doc):
     people = info["registry"]["people"]
     winners = {people.get(name) for name in info.get("player_of_match", [])}
     players = {}
+    conflicts = set()
     for team, names in info.get("players", {}).items():
         for name in names:
             pid = people.get(name)
             if not pid:
                 continue
             if pid in players and players[pid][1] != team:
-                raise ValueError(f"Conflicting teams for player in {mid}")
+                conflicts.add(pid)
             players[pid] = (name, team)
+    db.execute("DELETE FROM lineup_conflicts WHERE match_id=?", (mid,))
+    for pid in sorted(conflicts):
+        del players[pid]
+        db.execute("INSERT INTO lineup_conflicts VALUES (?,?)", (mid, pid))
+        db.execute("DELETE FROM boundaries WHERE match_id=? AND player_id=?", (mid, pid))
     known = bool(winners) and winners.issubset(players)
     db.execute("DELETE FROM lineups WHERE match_id=?", (mid,))
     db.executemany(

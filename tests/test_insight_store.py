@@ -420,6 +420,7 @@ class Store(unittest.TestCase):
         self.db.execute(
             "INSERT INTO figures VALUES('a',1,'A','B','p','<Ann>',1,101,20,0,20,10,5,0,0,0)"
         )
+        self.db.execute("INSERT INTO lineup_conflicts VALUES ('a','other')")
         insight_store.refresh(self.root)
         day = date(2025, 1, 5)
         with (
@@ -431,6 +432,7 @@ class Store(unittest.TestCase):
         self.assertEqual([c["metric"] for c in hit["crossings"]], ["centuries", "five-wicket hauls"])
         html = daily.page(report)
         self.assertIn("Milestones reached", html)
+        self.assertIn("these matches only: a.", html)
         self.assertIn("&lt;Ann&gt;", html)
         self.assertNotIn("<Ann>", html)
 

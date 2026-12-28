@@ -138,6 +138,12 @@ def figure_appearances(db):
         if boundary_ready(db) else
         "LEFT JOIN (SELECT NULL AS fours, NULL AS sixes) b ON 0"
     )
+    exclusions = ""
+    if db.execute("SELECT 1 FROM sqlite_master WHERE name='lineup_conflicts'").fetchone():
+        exclusions = """AND NOT EXISTS (
+            SELECT 1 FROM lineup_conflicts x
+            WHERE x.match_id=f.match_id AND x.player_id=f.player_id
+        )"""
     return f"""
                 SELECT f.player_id, f.player, f.team, m.date, m.match_id,
                        sum(f.runs) AS runs, sum(f.wickets) AS wickets,
@@ -150,6 +156,7 @@ def figure_appearances(db):
                 {boundary_join}
                 WHERE m.competition=? AND m.gender=? AND m.level=? AND m.format=?
                   AND m.balls_per_over=? AND m.date<? AND f.player_id<>''
+                {exclusions}
                 GROUP BY f.player_id, m.match_id, f.team, f.player
     """
 
@@ -375,6 +382,11 @@ def daily(root, rows, day, limit=5, platform=None, away=(), archives=None):
         )[-1]
         boundaries_available = boundary_ready(db)
         lineups_available = lineup_ready(db)
+        conflicts = [
+            mid for mid, in db.execute(
+                "SELECT DISTINCT match_id FROM lineup_conflicts ORDER BY match_id"
+            )
+        ] if lineups_available else []
         milestones = milestone_report(db, requests, today)
         achievements = achieved_milestones(db, today, queue)
     scheduled = []
@@ -430,6 +442,7 @@ def daily(root, rows, day, limit=5, platform=None, away=(), archives=None):
         "achieved_milestones": achievements,
         "boundaries_available": boundaries_available,
         "lineups_available": lineups_available,
+        "lineup_conflict_matches": conflicts,
         "platform": platform or "both",
         "queue_available": bool(queue),
         "untracked": unlinked,
@@ -623,6 +636,12 @@ p{white-space:pre-wrap}strong{font: bold 1.5rem Georgia}em{color:#bf2313}</style
         if item.get("recent_publication"):
             parts.append("<small>Matching evidence logged as published in the last 14 days. Review before reuse.</small>")
         parts.append("</article>")
+    if report.get("lineup_conflict_matches"):
+        ids = ", ".join(esc(mid) for mid in report["lineup_conflict_matches"])
+        parts.append(
+            f"<p>Catalog coverage warning. Player IDs listed on both sides were excluded "
+            f"from milestone totals for these matches only: {ids}.</p>"
+        )
     if report.get("achieved_milestones"):
         parts.append("<h2>Milestones reached in recorded matches</h2>"
                      "<p>Competition totals by match start date. Verify missing games, lineups "

@@ -69,6 +69,29 @@ class Catalog(unittest.TestCase):
         }
         publish(self.root, state)
 
+    def test_conflicting_player_isolated_and_correctable(self):
+        from cricsheet_lakehouse.daily import figure_appearances
+        catalog.refresh(self.root, self.db)
+        with ZipFile(self.root / "source.zip") as archive:
+            doc = json.loads(archive.read("1.json"))
+        with closing(sqlite3.connect(self.db)) as db:
+            doc["info"]["players"]["B"].append("x")
+            catalog.save_lineups(db, "1", doc)
+            self.assertEqual(db.execute("SELECT * FROM lineup_conflicts").fetchall(), [("1", "1")])
+            self.assertEqual(db.execute("SELECT count(*) FROM lineups").fetchone(), (2,))
+            self.assertFalse(db.execute("SELECT * FROM boundaries").fetchall())
+            scope = (*db.execute("SELECT competition,gender,level,format,balls_per_over FROM matches").fetchone(), "2025-01-01")
+            db.execute("UPDATE matches SET competition='Cup'")
+            rows = db.execute(figure_appearances(db), ("Cup", *scope[1:])).fetchall()
+            self.assertTrue(rows)
+            self.assertNotIn("1", {row[0] for row in rows})
+            doc["info"]["players"]["B"].remove("x")
+            catalog.save_boundaries(db, "1", doc)
+            catalog.save_lineups(db, "1", doc)
+            self.assertFalse(db.execute("SELECT * FROM lineup_conflicts").fetchall())
+            self.assertEqual(db.execute("SELECT count(*) FROM lineups").fetchone(), (3,))
+            self.assertEqual(db.execute("SELECT fours FROM boundaries").fetchone(), (1,))
+
     def test_lineup_upgrade(self):
         catalog.refresh(self.root, self.db)
         with closing(sqlite3.connect(self.db)) as db:

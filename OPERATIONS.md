@@ -482,6 +482,10 @@ even when a player has no batting, bowling or fielding figures. Count each
 registry ID once per match. Each listed joint award winner receives one
 award. Missing lineups and unresolved players cannot contribute. Missing or
 unmatched award lists are marked unknown for that game's listed players.
+If one registry ID appears for both teams, lineup_conflicts records the
+match and ID. Milestone queries omit that player's figures, boundaries and
+lineup for that match only. Daily review lists affected match IDs across
+the catalog. Raw input and the underlying figures remain intact.
 Verify official appearance rules and awards before using these totals.
 Other alerts use matches with individual figures. Catches include caught
 and bowled. Dates are match start dates. These are
