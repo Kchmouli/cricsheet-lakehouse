@@ -146,6 +146,18 @@ class Review(unittest.TestCase):
         path.write_text(json.dumps(story))
         self.assertNotIn("<article ", self.page())
 
+    def test_nested_research_and_failed_exports(self):
+        with patch("cricsheet_lakehouse.review.validation", return_value=("blocked", ["Invalid evidence"])):
+            self.assertNotIn("<article ", build(self.root, self.db, verify=True).read_text(encoding="utf8"))
+        item = {"scope": {"level": "international", "fixtures": 3},
+                "story": {"id": "sample", "topic": "runs"}}
+        path = self.folder / "story.json"
+        path.write_text(json.dumps(dict(slides=[1], posts=["test"], evidence=[item])))
+        self.assertNotIn("<article ", self.page())
+        item["scope"]["fixtures"] = 1
+        path.write_text(json.dumps(dict(slides=[1], posts=["test"], evidence=[item])))
+        self.assertIn("<article ", self.page())
+
     def test_changed_during_check(self):
         with patch("cricsheet_lakehouse.review.check", return_value={"version": "other"}):
             html = build(self.root, self.db, verify=True).read_text(encoding="utf8")

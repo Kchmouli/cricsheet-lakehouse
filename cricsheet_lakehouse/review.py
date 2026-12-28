@@ -63,6 +63,14 @@ def validation(folder, platform, ledger, version, state):
     return level, issues
 
 
+def restricted_story(entry):
+    scope = entry.get("coverage") or entry.get("scope") or {}
+    story = entry.get("story") or {}
+    return scope.get("research_only") or (
+        story.get("topic") in METRICS and aggregate_restriction(scope)
+    )
+
+
 def tile(root, folder, day, db, inventory, verify_log=None):
     label = folder.relative_to(root).as_posix()
     url = quote(label)
@@ -74,10 +82,9 @@ def tile(root, folder, day, db, inventory, verify_log=None):
                 encoding="utf-8"
             )
         )
-        scope = data.get("coverage") or {}
-        story = data.get("story") or {}
-        if scope.get("research_only") or (
-            story.get("topic") in METRICS and aggregate_restriction(scope)
+        evidence = data.get("evidence")
+        if restricted_story(data) or (
+            isinstance(evidence, list) and any(restricted_story(entry) for entry in evidence)
         ):
             return ""
         images = sorted(folder.glob("*.png"))
@@ -130,6 +137,10 @@ def tile(root, folder, day, db, inventory, verify_log=None):
             checks[platform] = ("blocked", ["Over text budget", *notes])
         elif level == "blocked" and states[platform] == "approve":
             eligible[platform] = "blocked"
+    if all(level == "blocked" for level, _ in checks.values()) and not any(
+        "changed during review" in note for _, notes in checks.values() for note in notes
+    ):
+        return ""
     inventory[label] = (keys, eligible, assigned)
     artwork = "incomplete"
     modified = ""

@@ -130,7 +130,6 @@ const blank=document.createElement('div');blank.id='empty';blank.innerHTML='<b>N
 blank.querySelector('button').onclick=()=>reset('all');list.append(blank);
 const options=[...bucket.options].map(o=>o.text);
 const pane=c=>c.querySelector('.'+platform);
-const branded=cards.some(c=>c.dataset.art==='A2.2');
 function reference(){
  const edit=$('requestType').value==='edit';
  const target=edit&&selected?selected.querySelector('h2').textContent+' ['+selected.dataset.folder+' / '+(selected.dataset.version||'incomplete')+']':edit?'Select a draft first':'New post';
@@ -199,7 +198,7 @@ $('copyRequest').onclick=async()=>{
  catch{$('fallback').hidden=false;$('fallback').value=text;$('fallback').select();$('feedback').textContent='Copy the selected text and paste it into chat or Dot.'}
 };
 const group=c=>{
- if(branded&&c.dataset.art==='unverified'&&c.dataset[platform]!=='published')return 'archive';
+ if(c.dataset.art==='unverified'&&c.dataset[platform]!=='published')return 'archive';
  if(pane(c).dataset.check==='blocked'||c.dataset[platform]==='missing')return 'blocked';
  if(c.dataset[platform]==='approve')return 'approved';
  return ['pending','changed','changes'].includes(c.dataset[platform])?'review':'other';
@@ -255,6 +254,8 @@ function filter(keep=false){
  }
  for(const [i,o] of [...bucket.options].entries())o.text=options[i]+' ('+counts[o.value]+')';
  blank.hidden=!!visible.length;
+ blank.querySelector('b').textContent=bucket.value==='review'&&!counts.review?'No current drafts to review':'No matching drafts';
+ blank.querySelector('button').hidden=!cards.length;
  const filtered=visible.length!==counts[bucket.value];
  document.querySelector('output').textContent=filtered?visible.length+' matching drafts':'';
  if(keep===true&&selected&&!visible.includes(selected)){
@@ -266,7 +267,7 @@ function reset(value='review'){
  $('search').value=$('collection').value=$('state').value=$('checks').value='';
  $('filters').open=false;bucket.value=value;filter()
 }
-$('reset').onclick=()=>reset('all');
+$('reset').onclick=()=>reset('review');
 $('search').oninput=filter;
 $('collection').onchange=filter;
 bucket.onchange=()=>{$('state').value=$('checks').value='';filter()};
@@ -292,5 +293,5 @@ for(const jump of plan.querySelectorAll('[data-target]'))jump.onclick=()=>{
  const card=cards.find(c=>c.dataset.folder===jump.dataset.target);
  if(card){switchView(false);toggle.click();reset('all');show(card,true)}
 };
-reset(cards.some(c=>group(c)==='review')?'review':'all');
+reset('review');
 </script></html>

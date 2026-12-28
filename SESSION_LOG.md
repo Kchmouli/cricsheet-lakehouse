@@ -6,8 +6,7 @@ in Git history or linked reports. No private usage readings.
 
 ## 2026-12-29 | Review exclusions
 
-17 tests passed. Checked snapshot excludes 71 incomplete entries and eight
-unsupported totals, leaving 51 drafts. Both Rayudu examples are absent.
+30 tests and two Edge widths passed. Checked snapshot excludes 71 incomplete entries, eight unsupported totals and 21 additional blocked drafts. All 30 remaining exports have older artwork. Both Rayudu examples are absent.
 Replace January 3, 6 and 9 after refreshing the catalog and schedule.
 
 ## 2026-12-29 | Review desk

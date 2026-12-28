@@ -780,9 +780,9 @@ Run from the repository root so evidence
 checks use the local data directory. Omit `--check` for a quick snapshot
 with no evidence replay. The quick inventory counts existing decisions.
 
-Drafts excludes incomplete exports and research-only totals, including unverified international aggregates. Excluded launch slots need replacements. Source files and decisions stay intact. Select Drafts and choose X or Instagram. The queue starts with drafts to review when
+Checked review excludes drafts blocked on both platforms except for changes during review. Older artwork remains outside the default queue even when no current artwork exists. Drafts excludes incomplete exports and research-only totals, including unverified international aggregates. Excluded launch slots need replacements. Source files and decisions stay intact. Select Drafts and choose X or Instagram. The queue starts with drafts to review when
 available. Search by name, team or caption. Use the queue selector to see
-blocked, approved or all drafts. Reset filters shows all drafts for the
+blocked, approved or all drafts. Reset filters returns to current drafts awaiting review for the
 selected platform. More filters narrows by collection, decision or check.
 Choose a draft to see its artwork, caption and evidence. Previous and Next
 (or the left and right arrow keys) move between drafts. Use the controls
