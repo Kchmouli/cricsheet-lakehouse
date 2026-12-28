@@ -1,6 +1,6 @@
 # Project status
 
-**0.7.0 prepared locally on 28 December 2026.** All 243 pinned acceptance tests passed without skips. Both browser suites, the isolated wheel and the source package checks passed. The standalone source test run skipped 59 checks requiring optional inputs. Windows Delta logged checksum warnings. Docker and hosted CI remain unverified. No tag or publication.
+**0.7.0 prepared locally on 28 December 2026.** All 243 pinned acceptance tests passed without skips. Both browser suites, the isolated wheel and the source package checks passed. The standalone source test run skipped 59 checks requiring optional inputs. Windows Delta logged checksum warnings. Offline Docker tests passed with 59 skips. Spark and Delta persisted data across two offline containers. Hosted CI remains unverified. No tag or publication.
 
 [On-demand insights](OPERATIONS.md#on-demand-insights) reads one local snapshot per request and returns research without writing drafts, visuals or candidate history. [Explicit selection](OPERATIONS.md#export-one-selected-insight) can export one checked local draft. [Dot-ball and boundary responses](OPERATIONS.md#next-delivery-responses) use local archives on demand. League shortcuts and two-sided matchups are supported. A refresh with the insight store now builds the recap queue once.
 

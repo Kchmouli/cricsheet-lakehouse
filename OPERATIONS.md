@@ -166,7 +166,7 @@ build context excludes local data and virtual environments.
 ```sh
 docker build -t cricsheet-local .
 docker volume create cricsheet-data
-docker run --rm --network none cricsheet-local python -m unittest discover -s tests
+docker run --rm --network none --hostname localhost cricsheet-local python -m unittest discover -s tests
 docker run --rm -v cricsheet-data:/work/data cricsheet-local python -m cricsheet_lakehouse --feed full
 ```
 
@@ -178,7 +178,7 @@ provide sufficient memory for the 2 GiB Spark driver and Python process.
 
 ```sh
 docker run --rm -v cricsheet-data:/work/data cricsheet-local python -m cricsheet_lakehouse.operations run
-docker run --rm --network none -v cricsheet-data:/work/data cricsheet-local python -m cricsheet_lakehouse.operations health
+docker run --rm --network none --hostname localhost -v cricsheet-data:/work/data cricsheet-local python -m cricsheet_lakehouse.operations health
 ```
 
 The container runs one command and exits. Use a host scheduler for repeated

@@ -13,11 +13,11 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - run: docker build -t cricsheet-local .
-      - run: docker run --rm --network none cricsheet-local python -m unittest discover -s tests
+      - run: docker run --rm --network none --hostname localhost cricsheet-local python -m unittest discover -s tests
       - name: Verify packaged Spark, Delta and persistent state without a network
         run: |
           docker volume create cricsheet-data
-          docker run --rm --network none -v cricsheet-data:/work/data cricsheet-local python -c '
+          docker run --rm --network none --hostname localhost -v cricsheet-data:/work/data cricsheet-local python -c '
           from pathlib import Path
           from cricsheet_lakehouse.spark import session
           from cricsheet_lakehouse.incremental import publish
@@ -27,7 +27,7 @@ jobs:
           spark.range(3).write.format("delta").save("file:///work/data/test-delta")
           spark.stop()
           publish(Path("data/state"), {"version":0})'
-          docker run --rm --network none -v cricsheet-data:/work/data cricsheet-local python -c '
+          docker run --rm --network none --hostname localhost -v cricsheet-data:/work/data cricsheet-local python -c '
           from pathlib import Path
           from cricsheet_lakehouse.incremental import current, delta
           from cricsheet_lakehouse.spark import session

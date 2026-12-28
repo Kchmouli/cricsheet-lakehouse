@@ -4,6 +4,12 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-28 | Offline Docker verification
+
+184 tests passed and 59 skipped. Setting the offline hostname to localhost
+resolved the Java lookup error. Two containers verified dashboard rendering,
+Delta rows and saved state. Next check hosted CI after an approved push.
+
 ## 2026-12-28 | Local 0.7.0 release preparation
 
 Added missing public source fixtures and packaging CI. All 243 pinned
@@ -28,9 +34,3 @@ both platform checks in temporary folders. No real posts generated.
 Added two-sided matchups and league and edition shortcuts. Reused the
 queue built during insight synchronization. All 43 targeted tests passed,
 including corrections and late arrivals. No private exports created.
-
-## 2026-12-28 | On-demand research
-
-Added direct catalog queries for player, team, match and edition research.
-Verified late data, corrections and holds with temporary fixtures.
-Keep media generation separate until a story is selected.
