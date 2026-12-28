@@ -4,6 +4,12 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-28 | Cricsheet refresh
+
+All 23 added-2 records unchanged. Added-7 and added-30 probes found no
+changes across 60 and 269 records respectively. Recaps and insights synced.
+Seven-day lag remains. Next examine bowling milestone pace.
+
 ## 2026-12-28 | Batting milestone pace
 
 61 targeted tests passed. Replayed 1,242 IPL matches independently.
@@ -30,9 +36,3 @@ Upgraded the local catalog after staging and backup. Compared all 1,242 IPL
 matches against source boundaries and awards. Isolated conflicting IDs in
 1130677 and 1229824. 38 tests and daily review passed. Backup at
 data/schema7-check/before-schema7.sqlite. Next compare milestone speeds.
-
-## 2026-12-28 | Milestones reached
-
-Added dated before-and-after totals, first recorded centuries and five-fors,
-and all-rounder crossings. 56 targeted tests passed. Read-only schema 5
-query completed in 0.96 seconds. Upgrade needed for full coverage.
