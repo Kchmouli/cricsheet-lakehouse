@@ -471,6 +471,16 @@ coverage, current squads and official records before publishing. Missing
 boundary coverage disables those two measures. This section consumes
 no recommendation slots.
 
+For runs, fours and sixes, the daily review adds `batting_pace` rankings
+by batting innings and balls faced. It combines earlier catalog figures
+with a delivery replay through the crossing ball for each qualifier.
+Non-strikers count as having batted. Wides add no balls faced, no-balls
+count as faced, and super overs are excluded. A non-boundary four or six
+adds batter runs only. Supply repeated `--archive` paths for revisions or
+let daily review use local landing ZIPs. If any qualifier lacks a matching
+source digest or a replayable crossing, the review retains the appearance
+ranking and displays a warning instead of ranking a smaller group.
+
 The daily report also groups all-rounder targets by player under
 `all_rounder_milestones`. It checks 1,000 runs with 50 or 100 wickets,
 2,000 with 100 and 3,000 with 200. Both totals must be within reach

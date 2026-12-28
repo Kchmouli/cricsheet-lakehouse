@@ -370,6 +370,64 @@ class Store(unittest.TestCase):
         )
         self.assertFalse(daily.milestone_watch(self.db, [row], date(2025, 1, 5)))
 
+    def test_exact_crossing_ball(self):
+        from cricsheet_lakehouse.milestone_pace import crossing_ball
+
+        def ball(runs, extras=None, non_boundary=False):
+            return {"batter": "A", "non_striker": "B", "extras": extras or {},
+                    "runs": {"batter": runs, "non_boundary": non_boundary}}
+
+        doc = {"info": {"registry": {"people": {"A": "a", "B": "b"}}}, "innings": [
+            {"super_over": True, "overs": [{"deliveries": [ball(6)]}]},
+            {"overs": [{"deliveries": [ball(0, {"wides": 1}), ball(6, non_boundary=True)]}]},
+            {"overs": [{"deliveries": [ball(6, {"noballs": 1}), ball(4), ball(1)]}]},
+        ]}
+        self.assertEqual(crossing_ball(doc, "a", "runs", 5), (1, 1))
+        self.assertEqual(crossing_ball(doc, "a", "sixes", 1), (2, 2))
+        self.assertEqual(crossing_ball(doc, "a", "fours", 1), (2, 3))
+        self.assertIsNone(crossing_ball(doc, "a", "sixes", 2))
+
+    def test_batting_pace_requires_matching_sources(self):
+        import hashlib
+        from zipfile import ZipFile
+
+        archive = self.root / "matches.zip"
+        with ZipFile(archive, "w") as z:
+            for mid, pid, scores in (("a", "p", [1, 6]), ("b", "q", [0, 6, 4])):
+                raw = json.dumps({
+                    "info": {"registry": {"people": {"A": pid, "B": "other"}}},
+                    "innings": [{"overs": [{"deliveries": [
+                        {"batter": "A", "non_striker": "B", "runs": {"batter": score}}
+                        for score in scores
+                    ]}]}],
+                }).encode()
+                z.writestr(mid + ".json", raw)
+                self.db.execute("UPDATE matches SET sha256=? WHERE match_id=?",
+                                (hashlib.sha256(raw).hexdigest(), mid))
+                self.db.execute("INSERT INTO lineups VALUES (?,?,'A','A',0)", (mid, pid))
+                self.db.execute(
+                    "INSERT INTO figures VALUES(?,1,'A','B',?,'A',1,?,?,0,0,0,0,0,0,0)",
+                    (mid, pid, sum(scores), len(scores)),
+                )
+
+        def compare():
+            hits = [{"player_id": "q", "date": "2025-01-03", "match_id": "b",
+                     "crossings": [{"metric": "runs", "target": 6}]}]
+            daily.compare_speeds(self.db, ("Cup", "female", "club", "T20", 6), hits, [archive])
+            return hits[0]["crossings"][0]
+
+        pace = compare()["batting_pace"]
+        self.assertTrue(pace["balls"]["tied"])
+        self.assertEqual(pace["balls"]["count"], 2)
+        self.assertEqual(pace["innings"]["count"], 1)
+        self.db.execute("UPDATE matches SET sha256='revised' WHERE match_id='a'")
+        for _ in range(2):
+            result = compare()
+            self.assertIn("speed", result)
+            self.assertIn("pace_warning", result)
+            self.assertNotIn("batting_pace", result)
+            archive = self.root / "absent.zip"
+
     def test_speed_by_appearance_and_match_date(self):
         self.db.execute("BEGIN")
         self.add("later", 4)

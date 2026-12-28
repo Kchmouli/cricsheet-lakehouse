@@ -12,6 +12,7 @@ from zipfile import BadZipFile
 
 from .calendar import plan
 from .insight_rank import recent_facts, shortlist
+from .milestone_pace import add_batting_pace
 from .timing import away_option, eligible, india_today
 
 
@@ -148,6 +149,7 @@ def figure_appearances(db):
     return f"""
                 SELECT f.player_id, f.player, f.team, m.date, m.match_id,
                        sum(f.runs) AS runs, sum(f.wickets) AS wickets,
+                       sum(f.batted) AS batting_innings, sum(f.balls) AS balls,
                        max(f.batted OR f.legal_balls OR f.conceded OR f.wickets OR f.runs) AS active,
                        max(b.fours) AS fours, max(b.sixes) AS sixes,
                        sum(f.runs BETWEEN 50 AND 99) AS fifties,
@@ -286,7 +288,7 @@ def milestone_report(db, requests, today):
     return {"milestones": results, "all_rounder_milestones": doubles, "record_watch": records}
 
 
-def compare_speeds(db, scope, hits):
+def compare_speeds(db, scope, hits, archives=()):
     """Rank first crossings by listed appearances within one competition scope."""
     if not hits or not lineup_ready(db):
         return
@@ -309,15 +311,15 @@ def compare_speeds(db, scope, hits):
     rows = db.execute(f"""
         WITH stats AS ({figure_appearances(db)}), events AS (
             SELECT l.player_id, l.match_id, m.date, 1 AS listed,
-                   0 AS runs, 0 AS wickets, 0 AS fours, 0 AS sixes
+                   0 AS runs, 0 AS wickets, 0 AS fours, 0 AS sixes, 0 AS batting_innings, 0 AS balls
             FROM lineups l JOIN matches m USING(match_id)
             WHERE m.competition=? AND m.gender=? AND m.level=? AND m.format=?
               AND m.balls_per_over=? AND m.date<?
             UNION ALL
-            SELECT player_id, match_id, date, 0, runs, wickets, fours, sixes
+            SELECT player_id, match_id, date, 0, runs, wickets, fours, sixes, batting_innings, balls
             FROM stats WHERE active
             UNION ALL
-            SELECT x.player_id, x.match_id, m.date, 0, 0, 0, 0, 0
+            SELECT x.player_id, x.match_id, m.date, 0, 0, 0, 0, 0, 0, 0
             FROM lineup_conflicts x JOIN matches m USING(match_id)
             WHERE m.competition=? AND m.gender=? AND m.level=? AND m.format=?
               AND m.balls_per_over=? AND m.date<?
@@ -325,19 +327,23 @@ def compare_speeds(db, scope, hits):
         SELECT player_id, date, match_id, max(listed)=0 AS missing,
                count(*) OVER (PARTITION BY player_id,date) AS same_day,
                sum(runs) AS runs, sum(wickets) AS wickets,
-               sum(fours) AS fours, sum(sixes) AS sixes
+               sum(fours) AS fours, sum(sixes) AS sixes,
+               sum(batting_innings) AS batting_innings, sum(balls) AS balls
         FROM events GROUP BY player_id, date, match_id
         ORDER BY player_id, date, match_id
     """, (*scope, cutoff) * 3)
     rows.row_factory = sqlite3.Row
 
+    offsets = {}
     records = {key: {} for key in requests}
     for pid, games in groupby(rows, key=lambda r: r["player_id"]):
         totals = dict.fromkeys(("runs", "wickets", "fours", "sixes"), 0)
+        innings = balls = 0
         pending = set(requests)
         for count, row in enumerate(games, 1):
             if row["missing"] or not pending:
                 break
+            prior = totals.copy()
             for metric in totals:
                 totals[metric] += row[metric] or 0
             for key in tuple(pending):
@@ -345,6 +351,10 @@ def compare_speeds(db, scope, hits):
                     pending.remove(key)
                     if row["same_day"] == 1:
                         records[key][pid] = (row["date"], row["match_id"], count)
+                        metric, target = key[0]
+                        offsets[key, pid] = (innings, balls, target - prior[metric])
+            innings += row["batting_innings"]
+            balls += row["balls"]
     for key, comparisons in requests.items():
         for hit, crossing in comparisons:
             own = records[key].get(hit["player_id"])
@@ -359,8 +369,10 @@ def compare_speeds(db, scope, hits):
                 "fastest": min(sample),
             }
 
+    add_batting_pace(db, archives or (), requests, records, offsets)
 
-def achieved_milestones(db, today, queue):
+
+def achieved_milestones(db, today, queue, archives=()):
     """Replay dated competition totals for recent or newly delivered matches."""
     history = db.execute("SELECT history FROM checkpoint").fetchone()[0]
     batches = json.loads(history or "[]")
@@ -445,7 +457,7 @@ def achieved_milestones(db, today, queue):
                         "player": row["player"], "team": row["team"], "source": source,
                         "crossings": crossings,
                     })
-        compare_speeds(db, scope, found[start_index:])
+        compare_speeds(db, scope, found[start_index:], archives)
     return sorted(found, key=lambda r: (r["date"], r["match_id"], r["player_id"], r["source"]), reverse=True)
 
 
@@ -499,7 +511,10 @@ def daily(root, rows, day, limit=5, platform=None, away=(), archives=None):
             )
         ] if lineups_available else []
         milestones = milestone_report(db, requests, today)
-        achievements = achieved_milestones(db, today, queue)
+        replay_archives = archives or sorted(
+            (root / "landing").glob("*/source.zip"), key=lambda p: -p.stat().st_size
+        )
+        achievements = achieved_milestones(db, today, queue, replay_archives)
     scheduled = []
     for entry in schedule["drafts"]:
         row = entry["request"]
@@ -775,6 +790,15 @@ p{white-space:pre-wrap}strong{font: bold 1.5rem Georgia}em{color:#bf2313}</style
                         f"<small>{speed['appearances']} listed appearances. "
                         f"{rank} {speed['rank']} of {speed['players']} recorded qualifiers "
                         f"through {esc(m['date'])}. Fewest appearances: {speed['fastest']}.</small>"
+                    )
+                if c.get("pace_warning"):
+                    parts.append(f"<small>{esc(c['pace_warning'])}</small>")
+                for unit, pace in c.get("batting_pace", {}).items():
+                    label = "batting innings" if unit == "innings" else "balls faced"
+                    rank = "joint rank" if pace["tied"] else "rank"
+                    parts.append(
+                        f"<small>{pace['count']:,} {label} &middot; {rank} {pace['rank']} "
+                        f"of {pace['players']} &middot; fewest {pace['fastest']:,}</small>"
                     )
             parts.append("</article>")
     if report.get("boundaries_available") is False:
