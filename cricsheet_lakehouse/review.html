@@ -4,11 +4,11 @@
 *{box-sizing:border-box} [hidden]{display:none!important}
 :root{--ink:#211f1c;--line:#dedad1;--dim:#68645e;--red:#c32d16}
 body{margin:0;color:var(--ink);background:#f7f5ef;font:15px/1.5 "Segoe UI",Arial,sans-serif}
-header,.bar,.row,.badges,.pager,.switch{display:flex;align-items:center;gap:10px}
-header,.bar,.row{justify-content:space-between}
+header,.row,.badges,.pager,.switch{display:flex;align-items:center;gap:10px}
+header,.row{justify-content:space-between}
 header{padding:14px 4%;background:#fffdf7;border-bottom:1px solid var(--line)}
-.brand,h1,h2{font-family:Georgia,serif;font-weight:700;letter-spacing:-.035em;margin:0}
-.brand{font-size:26px}.brand i{color:var(--red)}h1{font-size:32px}h2{font-size:clamp(22px,2vw,30px);line-height:1.17;margin:5px 0 20px}
+.brand,h2{font-family:Georgia,serif;font-weight:700;letter-spacing:-.035em;margin:0}
+.brand{font-size:26px}.brand i{color:var(--red)}h2{font-size:clamp(22px,2vw,30px);line-height:1.17;margin:5px 0 20px}
 h3{font-size:14px;margin:18px 0 6px}small,footer,output{color:var(--dim);font-size:13px}
 button,input,select{font:inherit;color:inherit;background:white;border:1px solid var(--line);border-radius:8px;padding:8px 12px;min-width:0}
 button,summary,select{cursor:pointer}button:hover,select:hover{border-color:#827b71;background:#faf7ef}
@@ -50,15 +50,17 @@ footer{margin-top:20px;border-top:1px solid var(--line);padding-top:13px}a{color
 #back{display:none}.note{display:block;margin-top:14px}#plan:empty{display:none}
 @media(max-width:1050px){.spread{grid-template-columns:1fr}.images img{max-height:48vh}}
 @media(max-width:740px){
-.wrap{padding:14px}.layout{display:block;margin-top:12px}.brand{font-size:21px}h1{font-size:24px}
-header small{display:none}header{gap:4px}#planBtn{padding:7px;font-size:14px}.switch button{padding:7px 10px;font-size:14px}
+.wrap{padding:14px}.layout{display:block;margin-top:12px}.brand{font-size:21px}
+header{gap:4px}.switch button{padding:7px 10px;font-size:14px}
 #list{max-height:none}main{padding:14px}#tools{flex-wrap:wrap}#back{display:block}
 body:not(.reading) main,.reading aside{display:none}.reading #back{padding:8px}#tools{gap:6px}.switch button{min-height:40px}.slides button{min-width:42px;min-height:42px}
 #next,#prev{padding:8px 10px}.pager{margin-left:auto}#position{font-size:12px}
 }
 .art{font-size:13px;color:var(--dim);margin-bottom:8px}
 [data-art="unverified"] .art{color:#8d390f}
-#views{display:flex;align-items:center;gap:18px;border-bottom:1px solid var(--line);margin:12px 0 20px}
+#views{display:flex;align-items:center;gap:18px;border-bottom:1px solid var(--line);margin:0 0 18px}
+#planBtn{border:none;color:var(--dim);padding:6px 0 0;font-size:14px}
+header{flex-wrap:wrap}
 #views button{font-weight:600;font-size:15px}
 #views [aria-pressed]{border:0;border-bottom:3px solid transparent;border-radius:0;background:none;color:var(--dim);padding:14px 0}
 #views [aria-pressed=true]{color:var(--ink);border-color:var(--red)}
@@ -89,10 +91,8 @@ textarea{display:block;margin-top:6px;width:100%;padding:12px;border:1px solid v
 #copyRequest{color:white;background:var(--ink)}#feedback{display:block;margin-top:8px}
 #requestType{max-width:100%}
 </style>
-<header><div class="brand">Cric<i>By</i>Numbers</div><small>Read-only review</small><button id="planBtn" aria-expanded="false" hidden>Launch plan</button></header>
+<header><h1 class="brand">Cric<i>By</i>Numbers</h1><div class="switch" aria-label="Platform"><button id="x" aria-pressed="true">X</button><button id="instagram" aria-pressed="false">Instagram</button></div></header>
 <div class="wrap">
-<div id="plan" hidden>{{plan}}</div>
-<div class="bar"><h1>Review desk</h1><div class="switch" aria-label="Platform"><button id="x" aria-pressed="true">X</button><button id="instagram" aria-pressed="false">Instagram</button></div></div>
 <div id="views">
 <button id="ideaTab" aria-pressed="false" hidden>Ideas</button>
 <button id="draftTab" aria-pressed="true">Drafts</button>
@@ -106,6 +106,7 @@ textarea{display:block;margin-top:6px;width:100%;padding:12px;border:1px solid v
 <button id="copyRequest">Copy request</button>
 <small id="feedback" aria-live="polite">Paste the request into this chat or send it to Dot. This page does not submit requests or record decisions.</small>
 <textarea id="fallback" hidden readonly aria-label="Request to copy" rows="4"></textarea></dialog>
+<div id="draftArea"><div id="plan" hidden>{{plan}}</div>
 <div class="layout">
 <aside><nav>
 <input id="search" type="search" aria-label="Search drafts" placeholder="Search players, teams or captions">
@@ -114,12 +115,12 @@ textarea{display:block;margin-top:6px;width:100%;padding:12px;border:1px solid v
 <label>Collection<select id="collection"><option value="">All collections</option></select></label>
 <label>Decision<select id="state"><option value="">All decisions</option>{{options}}</select></label>
 <label>Check<select id="checks"><option value="">All checks</option><option value="blocked">Blocked</option><option value="warning">Review warning</option><option value="passed">Passed</option><option value="unchecked">Not checked</option></select></label></details>
-<div class="row"><output aria-live="polite"></output></div></nav>
+<div class="row"><output aria-live="polite"></output></div><button id="planBtn" aria-expanded="false" hidden>Launch plan</button></nav>
 <div id="list" aria-label="Drafts"></div></aside>
 <main>
 <div class="row" id="tools"><button id="back">&larr; List</button><small id="position" aria-live="polite"></small><div class="pager"><button id="prev">Previous</button><button id="next">Next &rarr;</button></div></div>
 {{cards}}
-</main></div>
+</main></div></div>
 <small class="note">Nothing is posted here. Rebuild after edits or decisions. <span>{{stamp}}</span></small></div>
 <script>
 const $=id=>document.getElementById(id), cards=[...document.querySelectorAll('main article')];
@@ -139,17 +140,17 @@ function reference(){
  $('feedback').textContent='Paste the request into this chat or send it to Dot. Nothing is submitted or approved here.';
 }
 $('requestType').onchange=reference;
-const ideas=$('ideas'),layout=document.querySelector('.layout');
+const ideas=$('ideas'),layout=$('draftArea');
 function switchView(research){
  layout.hidden=research;
  if(ideas)ideas.hidden=!research;
  $('ideaTab').setAttribute('aria-pressed',String(research));
  $('draftTab').setAttribute('aria-pressed',String(!research));
- $('requestBtn').textContent=research?'+ Request': 'Request edit';
+
 }
 $('draftTab').onclick=()=>switchView(false);
 $('ideaTab').onclick=()=>switchView(true);
-$('draftTab').textContent='Drafts ('+cards.length+')';
+
 if(ideas){
  const count=ideas.querySelectorAll('article').length;
  $('ideaTab').hidden=false;
@@ -174,6 +175,7 @@ if(ideas) ideas.onclick=e=>{
  if(button.dataset.action==='skip'){
   idea.hidden=true;
   $('restoreIdeas').hidden=false;
+  $('restoreIdeas').textContent='Restore skipped ideas ('+ideas.querySelectorAll('article[hidden]').length+')';
   return;
  }
  const prompt=button.dataset.action==='draft'?'Develop this idea':'Find a different angle on this subject';
@@ -253,7 +255,8 @@ function filter(keep=false){
  }
  for(const [i,o] of [...bucket.options].entries())o.text=options[i]+' ('+counts[o.value]+')';
  blank.hidden=!!visible.length;
- document.querySelector('output').textContent=visible.length+' of '+cards.length+' drafts';
+ const filtered=visible.length!==counts[bucket.value];
+ document.querySelector('output').textContent=filtered?visible.length+' matching drafts':'';
  if(keep===true&&selected&&!visible.includes(selected)){
   const previous=selected;reset('all');show(previous);return
  }
@@ -284,7 +287,7 @@ document.addEventListener('keydown',e=>{
 });
 const plan=$('plan'),toggle=$('planBtn');
 toggle.hidden=!plan.children.length;
-toggle.onclick=()=>{plan.hidden=!plan.hidden;toggle.setAttribute('aria-expanded',String(!plan.hidden))};
+toggle.onclick=()=>{plan.hidden=!plan.hidden;toggle.setAttribute('aria-expanded',String(!plan.hidden));if(!plan.hidden)plan.scrollIntoView()};
 for(const jump of plan.querySelectorAll('[data-target]'))jump.onclick=()=>{
  const card=cards.find(c=>c.dataset.folder===jump.dataset.target);
  if(card){switchView(false);toggle.click();reset('all');show(card,true)}

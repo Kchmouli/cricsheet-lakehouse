@@ -787,7 +787,7 @@ selected platform. More filters narrows by collection, decision or check.
 Choose a draft to see its artwork, caption and evidence. Previous and Next
 (or the left and right arrow keys) move between drafts. Use the controls
 under the artwork for individual slides. On a phone, tap List to return.
-Launch plan opens the optional weekly inventory.
+In the Drafts sidebar, Launch plan opens the optional weekly inventory. Expand Full plan for individual entries.
 
 The checked view
 replays each platform, shows evidence dates and surfaces stale evidence,

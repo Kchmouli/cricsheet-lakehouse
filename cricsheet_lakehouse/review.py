@@ -227,7 +227,7 @@ def readiness(plan, inventory):
     return (
         '<section class="launch"><h2>Draft inventory</h2>'
         + "<br>".join(summary)
-        + "<details open><summary>Full plan</summary><table><tr><th>Date</th><th>Draft</th><th>X</th><th>Instagram</th></tr>"
+        + "<details><summary>Full plan</summary><table><tr><th>Date</th><th>Draft</th><th>X</th><th>Instagram</th></tr>"
         + "".join(lines)
         + "</table></details></section>"
     )
@@ -240,7 +240,7 @@ def ideas_panel(report):
     parts = [
         f'<section id="ideas" hidden><div class="meta">Research for {escape(str(report["posting_day"]))} IST</div>',
         f'<p>Catalog through {escape(str(report["latest_catalog_date"]))}. '
-        'Verify coverage and fixtures before use. Skips reset on reload.</p>',
+        'Verify coverage and fixtures before use.</p>',
     ]
     if not report["queue_available"]:
         parts.append("<p>Recap queue unavailable. Saved matches are research only.</p>")
@@ -250,7 +250,7 @@ def ideas_panel(report):
             f'<article><div>{pick_html(index, item, compact=True)}</div><div class="actions">'
             '<button data-action="draft">Request draft</button> '
             '<button data-action="alternative">Request another angle</button> '
-            '<button data-action="skip">Skip</button></div></article>'
+            '<button data-action="skip" title="Hidden until restored or reloaded">Skip</button></div></article>'
         )
     parts.append('</div>')
     if not picks:

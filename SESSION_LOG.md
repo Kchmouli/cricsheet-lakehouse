@@ -6,7 +6,7 @@ in Git history or linked reports. No private usage readings.
 
 ## 2026-12-29 | Review desk
 
-Ideas and Drafts have separate views. Requests open in a dialog and retain
+Ideas and Drafts have separate views. Removed duplicate counts and moved launch planning to Drafts. All nine review tests passed. Requests open in a dialog and retain
 evidence even when scoring is collapsed. Edge checked navigation and
 requests at two widths. Next, recheck catalog and fixtures before launch.
 
