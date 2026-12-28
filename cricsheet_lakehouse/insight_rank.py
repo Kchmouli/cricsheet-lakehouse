@@ -348,6 +348,58 @@ def daily_story(data, lead):
     return lead["summary"] + " " + outcome, points
 
 
+def phase_angles(catalog, mid, pair, day, competition):
+    """Fixed over windows, independent of competition fielding restrictions."""
+    rows = catalog.execute(
+        """SELECT p.number,p.phase,p.player_id,f.player,f.team,f.opponent,
+                  p.legal_balls,p.conceded,p.wickets,i.legal_balls
+           FROM phases p JOIN figures f USING(match_id,number,player_id)
+           JOIN innings i USING(match_id,number)
+           JOIN chase_targets t USING(match_id)
+           JOIN innings a ON a.match_id=t.match_id AND a.number=1
+           WHERE p.match_id=? AND p.number IN (1,2) AND p.phase IN (1,3)
+             AND f.team=i.opponent AND f.opponent=i.team AND i.forfeited=0
+             AND a.forfeited=0 AND t.scheduled=20 AND t.target_overs=20
+             AND t.method IS NULL AND t.target_runs=a.runs+1
+             AND p.legal_balls<=f.legal_balls AND p.conceded<=f.conceded
+             AND p.wickets<=f.wickets
+           ORDER BY p.number,p.phase,p.player_id""", (mid,)
+    ).fetchall()
+    for number, phase, pid, name, team, opponent, balls, runs, wk, length in rows:
+        if not pid or not name or balls < 12 or balls > 18:
+            continue
+        peers = [r for r in rows if r[:2] == (number, phase) and r[2] != pid]
+        rest, charged, others = (sum(r[i] for r in peers) for i in (6, 7, 8))
+        if length > 120 or rest + balls != (36 if phase == 1 else 30) or length < (36 if phase == 1 else 120):
+            continue
+        if phase == 1:
+            if wk < 2 or wk < others or runs * rest > charged * balls:
+                continue
+            topic, window = "early_wickets", "overs 1-6"
+            summary = (f"In the first six overs against {opponent}, {name} took "
+                       f"{wk} for {runs} off {balls} legal balls for {team}.")
+            reason = (f"{wk} of the {wk + others} bowler-credited wickets came from "
+                      f"{balls} of the first 36 legal balls.")
+        else:
+            if runs > balls or charged == 0 or 2 * runs * rest > charged * balls:
+                continue
+            topic, window = "death_bowling", "overs 16-20"
+            summary = (f"In the final five overs against {opponent}, {name} conceded "
+                       f"{runs} off {balls} legal balls. The other {team} bowlers gave up "
+                       f"{charged} off {rest}.")
+            reason = (f"{name} conceded {6 * runs / balls:.2f} runs per over while teammates "
+                      f"conceded {6 * charged / rest:.2f} in the same phase.")
+        points = {"complete phase": 15, "wickets": min(30, 10 * wk),
+                  "economy gap": min(30, round(5 * (charged * 6 / rest - runs * 6 / balls)))}
+        yield dict(kind="bowling", category="Bowling research", topic=topic, window=window,
+                   subject=mid, team=team, player_id=pid, gender=pair[0], format=pair[1],
+                   competition=competition, date=day, matchup=pair, fixture_link=True,
+                   competition_link=False, rank=1, summary=summary, angle=reason, points=points,
+                   score=sum(points.values()), research_only=True, matches=[mid], first=day,
+                   spells=[dict(match=mid, innings=number, balls=balls, runs=runs, wickets=wk,
+                                other_balls=rest, other_runs=charged, other_wickets=others)])
+
+
 def bowling_angles(catalog, pairs, today):
     """Research only. Compare credited wickets and charged runs in matched innings."""
     groups = {}
@@ -366,6 +418,8 @@ def bowling_angles(catalog, pairs, today):
                  AND NOT EXISTS (SELECT 1 FROM lineup_conflicts WHERE match_id=m.match_id)
                ORDER BY f.number,f.player_id""", (mid, cutoff.isoformat())
         ).fetchall()
+        if rows:
+            yield from phase_angles(catalog, mid, pair, rows[0][0], rows[0][1])
         for day, competition, team, opponent, pid, name, legal, cost, wickets, total in rows:
             if not pid or not name or legal < 12 or total - legal < 36:
                 continue

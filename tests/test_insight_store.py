@@ -835,6 +835,41 @@ class Store(unittest.TestCase):
         self.assertEqual(insight_rank.match_story(dict(data, result="tie"), lead), ("", 0))
         self.assertIn("B still won", insight_rank.match_story(data, dict(lead, team="A", runs=100))[0])
 
+    def test_fixed_bowling_windows(self):
+        fixture = dict(team="B", opponent="A", gender="female", format="T20",
+                       competition="Cup", level="club", balls_per_over=6)
+        day = date(2025, 1, 5)
+        self.db.execute("INSERT INTO chase_targets VALUES('a',20,20,151,NULL)")
+        for pid, legal, runs, wickets in (("Pat", 24, 14, 2), ("Team", 96, 125, 4)):
+            self.db.execute(
+                "INSERT INTO figures VALUES('a',1,'B','A',?,?,0,0,0,0,?,?,?,0,0,0)",
+                (pid, pid, legal, runs, wickets),
+            )
+        self.db.executemany(
+            "INSERT INTO phases VALUES('a',1,?,?,0,0,?,?,?)",
+            [(1,"Pat",12,8,2), (1,"Team",24,26,1),
+             (3,"Pat",12,6,0), (3,"Team",18,24,2)],
+        )
+
+        def picks():
+            links = insight_rank.matchup_links(self.db, [fixture], day)
+            return {p["topic"]: p for p in insight_rank.bowling_angles(self.db, links, day)}
+
+        self.assertEqual(set(picks()), {"early_wickets", "death_bowling"})
+        early = picks()["early_wickets"]
+        self.assertIn("2 for 8", early["summary"])
+        self.assertNotIn("powerplay", early["summary"].lower())
+        death = picks()["death_bowling"]
+        self.assertIn("3.00 runs per over", death["angle"])
+        self.assertIn("overs 16-20", daily.pick_html(1, dict(death, why_selected=death["angle"],
+                                                            adjustments={}, selection_score=55)))
+        self.db.execute("UPDATE phases SET legal_balls=17 WHERE phase=3 AND player_id='Team'")
+        self.assertEqual(set(picks()), {"early_wickets"})
+        for field in ("method='D/L'", "target_overs=19", "target_runs=148", "scheduled=19"):
+            self.db.execute("UPDATE chase_targets SET scheduled=20, target_overs=20, target_runs=151, method=NULL")
+            self.db.execute("UPDATE chase_targets SET " + field)
+            self.assertFalse(picks())
+
     def test_daily_bowling_samples(self):
         day = date(2025, 1, 5)
         fixture = dict(team="B", opponent="A", gender="female", format="T20",

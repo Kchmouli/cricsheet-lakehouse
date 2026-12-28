@@ -586,7 +586,15 @@ points. Manual research and standalone calendar requests remain available.
 These weights and thresholds are provisional editorial choices.
 
 Daily bowling research uses recorded six-ball T20 meetings of scheduled
-opponents over five years. Require 12 legal balls by the bowler and 36
+opponents over five years. Fixed windows cover complete overs 1-6 and
+16-20 in scheduled 20-over matches with unadjusted targets. Fielding
+restrictions can differ. Require 12 to 18 legal balls by the bowler in
+that window. Early spells need two or more wickets, at least half of
+credited wickets and an economy no worse than teammates. Late spells
+must concede at most six per over and at most half the teammates' rate.
+Wickets are optional for late spells. Both are single-match research.
+
+For whole innings require 12 legal balls by the bowler and 36
 by teammates, reconciled innings totals and no lineup conflicts. A single
 spell needs three wickets, at least half the credited wickets and an
 economy no worse than teammates. Club samples need 54 balls, five wickets,

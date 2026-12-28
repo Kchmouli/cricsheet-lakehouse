@@ -4,6 +4,12 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-29 | Early and late bowling
+
+85 targeted tests passed. All six qualifying fixed-window spells matched
+raw deliveries for both bowler and teammates. Three of five ranked ideas
+feature bowling. Next, check publication overlap for bowling research.
+
 ## 2026-12-29 | Bowling research
 
 84 tests passed. Two of five daily ideas cover bowling. Independent raw
@@ -26,9 +32,3 @@ story angles and compare results across fixture days before tuning weights.
 
 30 tests and two Edge widths passed. Checked snapshot excludes 71 incomplete entries, eight unsupported totals and 21 additional blocked drafts. All 30 remaining exports have older artwork. Both Rayudu examples are absent.
 Replace January 3, 6 and 9 after refreshing the catalog and schedule.
-
-## 2026-12-29 | Review desk
-
-Ideas and Drafts have separate views. Removed duplicate counts and moved launch planning to Drafts. All nine review tests passed. Requests open in a dialog and retain
-evidence even when scoring is collapsed. Edge checked navigation and
-requests at two widths. Next, recheck catalog and fixtures before launch.

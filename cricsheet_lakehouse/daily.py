@@ -735,7 +735,12 @@ def pick_html(i, item, *, compact=False):
         f"<small>Selection score {item['selection_score']} &middot; "
         f"{esc(', '.join(factors) or 'No scoring factors')}</small>"
     )
-    if item["kind"] == "bowling":
+    if item.get("window") and item["kind"] == "bowling":
+        parts.append(
+            f"<small>Research only. Match {esc(item['subject'])}, innings {item['spells'][0]['innings']}, "
+            f"{esc(item['window'])}. Fixed over window in a standard T20. Check prior posts.</small>"
+        )
+    elif item["kind"] == "bowling":
         parts.append(
             f"<small>Research only. Recorded T20 meetings from {esc(item['first'])} to {esc(item['date'])}. "
             "Five-year window, at least 12 legal balls per spell and 36 by teammates. "
