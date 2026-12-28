@@ -34,6 +34,7 @@ def context(
     balls_per_over=None,
     team=None,
     opponent=None,
+    both_sides=False,
     player=None,
     season=None,
     last_seasons=None,
@@ -230,7 +231,11 @@ def context(
                 f"SELECT m.match_id,m.sha256 FROM matches m WHERE {selection}", values
             )
         )
-    if team:
+    if both_sides:
+        if not team or not opponent:
+            raise ValueError("Select two teams for a matchup")
+        scope["both_sides"] = True
+    elif team:
         selection += " AND f.team=? COLLATE NOCASE"
         values.append(team)
     if fourth_innings:

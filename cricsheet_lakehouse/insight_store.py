@@ -60,6 +60,13 @@ def signatures(db, today):
 
 
 def sync(db, store, editions, today):
+    stats, _ = sync_with_queue(db, store, editions, today, None, require_queue=False)
+    return stats
+
+
+def sync_with_queue(db, store, editions, today, previous, *, require_queue=True):
+    """Build one queue from the same transaction used for the revision index."""
+    queue = None
     store.executescript(SCHEMA)
     version = db.execute("SELECT version FROM checkpoint").fetchone()
     version = version[0] if version else None
@@ -104,9 +111,9 @@ def sync(db, store, editions, today):
             save("match", mid, sig, item)
             stats["computed"] += 1
 
-        if editions:
+        if editions or require_queue:
             queue = recaps.build(
-                db, editions, today, None, lookup=lambda mid: cached(store, mid)
+                db, editions, today, previous, lookup=lambda mid: cached(store, mid)
             )
             for key, entry in queue["tours"].items():
                 save("tour", key, encode([RULES, entry["state"]]), entry)
@@ -118,7 +125,7 @@ def sync(db, store, editions, today):
         store.execute(
             "INSERT OR REPLACE INTO checkpoint VALUES(1,?,?,?)", (stamp, version, RULES)
         )
-    return stats
+    return stats, queue
 
 
 def cached(store, mid):

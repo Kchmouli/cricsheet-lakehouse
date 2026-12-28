@@ -33,6 +33,78 @@ class Store(unittest.TestCase):
             "INSERT INTO partnerships VALUES(?,1,1,'Ann','Bea',85,66)", (mid,)
         )
 
+    def test_matchup_scope(self):
+        from cricsheet_lakehouse.on_demand import query
+
+        self.db.execute(
+            "UPDATE matches SET competition='Indian Premier League' WHERE competition='Cup'"
+        )
+        for side, opp in (("A", "B"), ("B", "A")):
+            self.db.execute(
+                "INSERT INTO figures VALUES('a',1,?,?,?,?,1,40,20,0,0,0,0,0,0,0)",
+                (side, opp, side, side),
+            )
+        self.db.execute("UPDATE matches SET team2='C' WHERE match_id='b'")
+        pair = query(self.root, competition="iPl", matchup=["A", "B"], metric="runs")
+        self.assertEqual(pair["scope"]["fixtures"], 1)
+        self.assertTrue(pair["scope"]["both_sides"])
+        self.assertEqual([p["player"] for p in pair["candidates"]], ["A", "B"])
+        single = query(
+            self.root, competition="IPL", team="A", opponent="B", metric="runs"
+        )
+        self.assertEqual([p["player"] for p in single["candidates"]], ["A"])
+        with self.assertRaises(ValueError):
+            query(self.root, matchup=["A", "B"], team="A")
+        with self.assertRaises(ValueError):
+            query(self.root, matchup=["A", "a"])
+
+    def test_refresh_builds_one_queue(self):
+        from cricsheet_lakehouse.on_demand import query
+
+        fixture = {
+            "date": "2025-01-01",
+            "team": "A",
+            "opponent": "B",
+            "format": "T20",
+            "competition": "Cup",
+            "level": "club",
+            "gender": "female",
+        }
+        cfg = [{"id": "Cup 2025", "complete": True, "fixtures": [fixture]}]
+        config = self.root / "recap-series.json"
+        config.write_text(json.dumps(cfg))
+        insight_store.refresh(self.root)
+
+        def run():
+            with patch.object(recaps, "build", wraps=recaps.build) as build:
+                report = recaps.refresh(self.root)
+                build.assert_called_once()
+                return report
+
+        run()
+        self.assertEqual(run()["changed_series"], 0)
+        self.db.execute("UPDATE matches SET sha256='v2' WHERE match_id='a'")
+        self.add("late", 2)
+        self.assertEqual(run()["changed_series"], 1)
+        queue = json.loads((self.root / "recap-queue.json").read_text())
+        self.assertEqual(set(queue["changed_matches"]), {"a", "late"})
+        with closing(sqlite3.connect(self.root / "insights.sqlite")) as store:
+            data = store.execute(
+                "SELECT payload FROM latest WHERE kind='series' AND subject='Cup 2025'"
+            ).fetchone()[0]
+        self.assertEqual(json.loads(data), queue["series"]["Cup 2025"])
+        self.assertEqual(
+            query(self.root, edition="cup")["scope"]["edition"], "Cup 2025"
+        )
+        config.write_text(json.dumps([*cfg, {**cfg[0], "id": "Cup 2024"}]))
+        with self.assertRaises(ValueError):
+            query(self.root, edition="cup")
+        config.write_text("[]")
+        self.assertEqual(run()["changed_matches"], 0)
+        self.assertEqual(
+            json.loads((self.root / "recap-queue.json").read_text())["series"], {}
+        )
+
     def test_on_demand_snapshot(self):
         from cricsheet_lakehouse.on_demand import query
 

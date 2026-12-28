@@ -8,6 +8,7 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from .context import METRICS, context
+from .fixtures import FEEDS
 from .insight_rank import score
 from .recaps import build
 from .timing import india_today
@@ -15,9 +16,16 @@ from .timing import india_today
 
 def edition_report(db, root, name, today, limit):
     config = json.loads((root / "recap-series.json").read_text(encoding="utf-8-sig"))
-    selected = [item for item in config if item["id"] == name]
+    term = name.strip().casefold()
+    if not term:
+        raise ValueError("Choose a nonempty edition ID")
+    selected = [item for item in config if item["id"].casefold() == term] or [
+        item for item in config if item["id"].casefold().startswith(term + " ")
+    ]
     if len(selected) != 1:
-        raise ValueError("Choose one configured edition ID")
+        options = [item["id"] for item in selected or config]
+        raise ValueError(f"Choose one configured edition ID from {options}")
+    name = selected[0]["id"]
     entry = build(db, selected, today, None)["series"][name]
     fixtures = entry["fixtures"]
     days = [f["date"] for f in fixtures if f["state"] == "ready"]
@@ -66,6 +74,22 @@ def query(root, *, edition=None, limit=5, **filters):
     filters = {k: v for k, v in filters.items() if v is not None}
     if edition is not None and filters:
         raise ValueError("Select an edition separately from scorecard filters")
+    if "matchup" in filters:
+        if "team" in filters or "opponent" in filters:
+            raise ValueError("Choose --matchup for both sides or --team for one side")
+        pair = filters.pop("matchup")
+        if (
+            not isinstance(pair, (list, tuple))
+            or len(pair) != 2
+            or not all(isinstance(t, str) and t.strip() for t in pair)
+        ):
+            raise ValueError("Supply two team names")
+        filters.update(team=pair[0].strip(), opponent=pair[1].strip(), both_sides=True)
+    if "competition" in filters:
+        aliases = {k: v[0] for k, v in FEEDS.items() if v[0]}
+        aliases.update(ilt20="International League T20", smat="Syed Mushtaq Ali Trophy")
+        name = filters["competition"].strip()
+        filters["competition"] = aliases.get(name.casefold(), name)
     if not edition and not any(
         filters.get(k) for k in ("competition", "match_id", "team", "player", "format")
     ):
@@ -114,6 +138,12 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path("data"))
     parser.add_argument("--limit", type=int, default=5)
+    parser.add_argument(
+        "--matchup",
+        nargs=2,
+        metavar=("TEAM", "OPPONENT"),
+        help="Include players from both teams in their head-to-head matches",
+    )
     for key in (
         "edition",
         "match-id",

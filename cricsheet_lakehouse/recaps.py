@@ -241,13 +241,10 @@ def refresh(root: Path):
         today = india_today()
         path_store = root / "insights.sqlite"
         if path_store.is_file():
-            from .insight_store import cached, sync
+            from .insight_store import sync_with_queue
 
             with closing(sqlite3.connect(path_store)) as store:
-                sync(db, store, editions, today)
-                queue = build(
-                    db, editions, today, previous, lookup=lambda mid: cached(store, mid)
-                )
+                _, queue = sync_with_queue(db, store, editions, today, previous)
         else:
             queue = build(db, editions, today, previous)
     save(path, queue)
