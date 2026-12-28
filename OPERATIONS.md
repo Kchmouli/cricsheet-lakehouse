@@ -429,6 +429,23 @@ that scope within the previous 180 days. Figures are grouped by Cricsheet
 player ID across teams and seasons in the same competition, gender, level,
 format and balls per over. The cutoff is yesterday in India.
 
+The read-only `achieved_milestones` section works without scheduled fixtures.
+It checks matches starting in the previous seven India calendar days plus
+older IDs in the latest catalog batch or changed recap list. An older match
+may appear again until those lists change. This is a rolling review, not
+a permanent history of alerts. A late correction can move a crossing to a
+different match outside this window. Recheck historical claims separately.
+
+The calculation uses all earlier recorded games in the same competition,
+gender, level, format and balls-per-over scope across teams and seasons.
+It compares totals before and after each match. It includes the first
+recorded century and five-wicket haul, recurring thresholds and doubles.
+Same-day appearances with ambiguous order are excluded from attribution.
+Today's games, unplayed games, held recaps and conflicting source hashes
+are excluded as candidates. Dates are match starts. Confirm completeness
+before treating a recorded crossing as an official record. Schema 5 lacks
+boundaries and schemas before 7 lack lineup and award coverage.
+
 The daily report also groups all-rounder targets by player under
 `all_rounder_milestones`. It checks 1,000 runs with 50 or 100 wickets,
 2,000 with 100 and 3,000 with 200. Both totals must be within reach

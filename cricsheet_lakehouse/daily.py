@@ -131,6 +131,29 @@ def nearby_doubles(runs, wickets):
             }
 
 
+def figure_appearances(db):
+    # A pre-upgrade catalog still supports non-boundary milestones.
+    boundary_join = (
+        "LEFT JOIN boundaries b ON b.match_id=f.match_id AND b.player_id=f.player_id"
+        if boundary_ready(db) else
+        "LEFT JOIN (SELECT NULL AS fours, NULL AS sixes) b ON 0"
+    )
+    return f"""
+                SELECT f.player_id, f.player, f.team, m.date, m.match_id,
+                       sum(f.runs) AS runs, sum(f.wickets) AS wickets,
+                       max(b.fours) AS fours, max(b.sixes) AS sixes,
+                       sum(f.runs BETWEEN 50 AND 99) AS fifties,
+                       sum(f.runs >= 100) AS centuries,
+                       sum(f.wickets >= 5) AS hauls,
+                       sum(f.catches) AS catches, sum(f.stumpings) AS stumpings
+                FROM matches m JOIN figures f USING(match_id)
+                {boundary_join}
+                WHERE m.competition=? AND m.gender=? AND m.level=? AND m.format=?
+                  AND m.balls_per_over=? AND m.date<? AND f.player_id<>''
+                GROUP BY f.player_id, m.match_id, f.team, f.player
+    """
+
+
 def milestone_watch(db, requests, today):
     """Return individual milestones for callers using the original list format."""
     return milestone_report(db, requests, today)["milestones"]
@@ -152,27 +175,11 @@ def milestone_report(db, requests, today):
 
     results = []
     since = (today - timedelta(days=180)).isoformat()
-    # A pre-upgrade catalog still supports non-boundary milestones.
-    boundary_join = (
-        "LEFT JOIN boundaries b ON b.match_id=f.match_id AND b.player_id=f.player_id"
-        if boundary_ready(db) else
-        "LEFT JOIN (SELECT NULL AS fours, NULL AS sixes) b ON 0"
-    )
+    appearances = figure_appearances(db)
     for scope, sides in scopes.items():
         rows = db.execute(
             f"""WITH appearances AS (
-                SELECT f.player_id, f.player, f.team, m.date, m.match_id,
-                       sum(f.runs) AS runs, sum(f.wickets) AS wickets,
-                       max(b.fours) AS fours, max(b.sixes) AS sixes,
-                       sum(f.runs BETWEEN 50 AND 99) AS fifties,
-                       sum(f.runs >= 100) AS centuries,
-                       sum(f.wickets >= 5) AS hauls,
-                       sum(f.catches) AS catches, sum(f.stumpings) AS stumpings
-                FROM matches m JOIN figures f USING(match_id)
-                {boundary_join}
-                WHERE m.competition=? AND m.gender=? AND m.level=? AND m.format=?
-                  AND m.balls_per_over=? AND m.date<? AND f.player_id<>''
-                GROUP BY f.player_id, m.match_id, f.team, f.player
+                {appearances}
             ), totals AS (
                 SELECT player_id, player, team, date,
                        sum(runs) OVER w AS runs, sum(wickets) OVER w AS wickets,
@@ -237,6 +244,99 @@ def milestone_report(db, requests, today):
     return {"milestones": results, "all_rounder_milestones": doubles}
 
 
+def achieved_milestones(db, today, queue):
+    """Replay dated competition totals for recent or newly delivered matches."""
+    history = db.execute("SELECT history FROM checkpoint").fetchone()[0]
+    batches = json.loads(history or "[]")
+    changed = set(queue.get("changed_matches", []))
+    if batches:
+        changed.update(batches[-1]["ids"])
+    since = (today - timedelta(days=7)).isoformat()
+    scopes = {}
+    for mid, digest, day, *scope in db.execute(
+        """SELECT match_id, sha256, date, competition, gender, level, format, balls_per_over
+           FROM matches m WHERE date<? AND competition IS NOT NULL
+           AND (date>=? OR match_id IN (SELECT value FROM json_each(?)))
+           AND (result IN ('tie','draw','no result')
+                OR (result='win' AND winner IN (team1,team2)))
+           AND EXISTS (SELECT 1 FROM innings i WHERE i.match_id=m.match_id AND legal_balls>0)""",
+        (today.isoformat(), since, json.dumps(sorted(changed))),
+    ):
+        tracked = queue.get("matches", {}).get(mid)
+        if tracked and (tracked["state"] != "ready" or tracked.get("sha256") != digest):
+            continue
+        scopes.setdefault(tuple(scope), {})[mid] = digest
+
+    found = []
+    sources = [("figures", figure_appearances(db), {
+        "runs": "runs", "wickets": "wickets", "fours": "fours", "sixes": "sixes",
+        "centuries": "centuries", "fifties": "fifties", "five-wicket hauls": "hauls",
+        "catches": "catches", "stumpings": "stumpings",
+    })]
+    if lineup_ready(db):
+        sources.append(("lineups", """
+            SELECT l.player_id, l.player, l.team, m.date, m.match_id, 1 AS games, l.award
+            FROM matches m JOIN lineups l USING(match_id)
+            WHERE m.competition=? AND m.gender=? AND m.level=? AND m.format=?
+              AND m.balls_per_over=? AND m.date<?
+        """, {"matches played": "games", "Player of the Match awards": "award"}))
+    for scope, targets in scopes.items():
+        for source, query, metrics in sources:
+            sums = ", ".join(
+                f"sum(coalesce({column},0)) OVER w AS total_{column}"
+                for column in metrics.values()
+            )
+            rows = db.execute(f"""
+                WITH games AS ({query}), running AS (
+                    SELECT *, {sums},
+                           count(*) OVER (PARTITION BY player_id,date) AS same_day
+                    FROM games WINDOW w AS (PARTITION BY player_id ORDER BY date)
+                )
+                SELECT * FROM running WHERE same_day=1
+                  AND match_id IN (SELECT value FROM json_each(?))
+                """, (*scope, today.isoformat(), json.dumps(list(targets))))
+            rows.row_factory = sqlite3.Row
+            for row in rows:
+                after = {k: row["total_" + v] for k, v in metrics.items()}
+                before = {k: after[k] - (row[v] or 0) for k, v in metrics.items()}
+                crossings = []
+                for metric, total in after.items():
+                    step = MILESTONES[metric][0]
+                    start = (before[metric] // step + 1) * step
+                    thresholds = list(range(start, total + 1, step))
+                    if metric in ("centuries", "five-wicket hauls") and not before[metric] and total:
+                        thresholds.insert(0, 1)
+                    for target in thresholds:
+                        crossings.append({"metric": metric, "target": target,
+                                          "before": before[metric], "after": total})
+                if source == "figures":
+                    for runs, wickets in DOUBLES:
+                        if (after["runs"] >= runs and after["wickets"] >= wickets
+                                and (before["runs"] < runs or before["wickets"] < wickets)):
+                            crossings.append({
+                                "metric": "all-rounder double",
+                                "target": {"runs": runs, "wickets": wickets},
+                                "before": {k: before[k] for k in ("runs", "wickets")},
+                                "after": {k: after[k] for k in ("runs", "wickets")},
+                            })
+                if crossings:
+                    found.append({
+                        "competition": scope[0], "gender": scope[1], "level": scope[2],
+                        "format": scope[3], "balls_per_over": scope[4],
+                        "match_id": row["match_id"], "sha256": targets[row["match_id"]],
+                        "date": row["date"], "player_id": row["player_id"],
+                        "player": row["player"], "team": row["team"], "source": source,
+                        "crossings": crossings,
+                    })
+    return sorted(found, key=lambda r: (r["date"], r["match_id"], r["player_id"], r["source"]), reverse=True)
+
+
+def milestone_value(value):
+    if isinstance(value, dict):
+        return f"{value['runs']:,} runs and {value['wickets']} wickets"
+    return f"{value:,}"
+
+
 def daily(root, rows, day, limit=5, platform=None, away=(), archives=None):
     today = india_today()
     if not eligible(day, today, away):
@@ -276,6 +376,7 @@ def daily(root, rows, day, limit=5, platform=None, away=(), archives=None):
         boundaries_available = boundary_ready(db)
         lineups_available = lineup_ready(db)
         milestones = milestone_report(db, requests, today)
+        achievements = achieved_milestones(db, today, queue)
     scheduled = []
     for entry in schedule["drafts"]:
         row = entry["request"]
@@ -326,6 +427,7 @@ def daily(root, rows, day, limit=5, platform=None, away=(), archives=None):
         **report,
         "posting_day": day.isoformat(),
         **milestones,
+        "achieved_milestones": achievements,
         "boundaries_available": boundaries_available,
         "lineups_available": lineups_available,
         "platform": platform or "both",
@@ -521,6 +623,23 @@ p{white-space:pre-wrap}strong{font: bold 1.5rem Georgia}em{color:#bf2313}</style
         if item.get("recent_publication"):
             parts.append("<small>Matching evidence logged as published in the last 14 days. Review before reuse.</small>")
         parts.append("</article>")
+    if report.get("achieved_milestones"):
+        parts.append("<h2>Milestones reached in recorded matches</h2>"
+                     "<p>Competition totals by match start date. Verify missing games, lineups "
+                     "and awards before making career or record claims.</p>")
+        for m in report["achieved_milestones"]:
+            parts.append(
+                f"<article><b>{esc(m['player'])} &middot; {esc(m['team'])}</b>"
+                f"<small>{esc(m['competition'])} &middot; {esc(m['gender'])} &middot; "
+                f"{esc(m['level'])} &middot; {esc(m['format'])} &middot; {m['balls_per_over']} balls per over</small>"
+                f"<small>{esc(m['date'])} &middot; Match {esc(m['match_id'])}</small>"
+            )
+            for c in m["crossings"]:
+                parts.append(
+                    f"<p>{esc(c['metric'])} &middot; target {milestone_value(c['target'])}"
+                    f" &middot; {milestone_value(c['before'])} to {milestone_value(c['after'])}</p>"
+                )
+            parts.append("</article>")
     if report.get("boundaries_available") is False:
         parts.append("<p>Refresh the catalog to enable fours and sixes milestones.</p>")
     if report.get("lineups_available") is False:

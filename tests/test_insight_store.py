@@ -370,6 +370,70 @@ class Store(unittest.TestCase):
         )
         self.assertFalse(daily.milestone_watch(self.db, [row], date(2025, 1, 5)))
 
+    def test_achieved_milestones_replay(self):
+        for mid, number, runs, wickets in (
+            ("a", 1, 980, 49), ("b", 1, 15, 0), ("b", 2, 10, 2),
+            ("c", 1, 30, 1),
+        ):
+            self.db.execute(
+                "INSERT INTO figures VALUES(?,?,'A','B','p','Ann',1,?,20,0,20,10,?,0,0,0)",
+                (mid, number, runs, wickets),
+            )
+        self.db.executemany("INSERT INTO boundaries VALUES (?,'p',?,?)",
+                            [("a", 99, 48), ("b", 2, 3)])
+        day = date(2025, 2, 1)
+        def replay(queue):
+            return daily.achieved_milestones(self.db, day, queue)
+
+        self.assertFalse(replay({}))
+        self.db.execute("UPDATE checkpoint SET history=?", (json.dumps([{"ids": ["b"]}]),))
+        match, = replay({})
+        self.assertEqual((match["date"], match["match_id"], match["sha256"]), ("2025-01-03", "b", "v1"))
+        hits = {c["metric"]: c for c in match["crossings"]}
+        self.assertEqual(set(hits), {"runs", "wickets", "sixes", "fours", "all-rounder double"})
+        self.assertEqual(hits["sixes"], {"metric": "sixes", "target": 50, "before": 48, "after": 51})
+        self.assertEqual(hits["all-rounder double"]["after"], {"runs": 1005, "wickets": 51})
+        self.assertEqual(replay({"changed_matches": ["b"]}), [match])
+        for state in ({"state": "hold"}, {"state": "ready", "sha256": "old"}):
+            self.assertFalse(replay({"matches": {"b": state}}))
+        self.db.execute("UPDATE checkpoint SET history='[]'")
+        self.assertEqual(replay({"changed_matches": ["b"]}), [match])
+        self.db.execute("UPDATE figures SET runs=5,wickets=0 WHERE match_id='b'")
+        self.db.execute("UPDATE boundaries SET fours=0,sixes=0 WHERE match_id='b'")
+        self.assertFalse(replay({"changed_matches": ["b"]}))
+
+    def test_achieved_lineups_and_dates(self):
+        self.db.execute("BEGIN")
+        for i in range(50):
+            mid = f"game-{i}"
+            self.add(mid, 1 if i < 49 else 4)
+            self.db.execute("INSERT INTO lineups VALUES (?, 'p', 'Ann', 'A', ?)",
+                            (mid, int(i < 4 or i == 49)))
+        self.assertFalse(daily.achieved_milestones(self.db, date(2025, 1, 4), {}))
+        hit, = daily.achieved_milestones(self.db, date(2025, 1, 11), {})
+        self.assertEqual([c["target"] for c in hit["crossings"]], [50, 5])
+        self.assertFalse(daily.achieved_milestones(self.db, date(2025, 1, 12), {}))
+        self.db.execute("UPDATE matches SET date='2025-01-04' WHERE match_id='game-48'")
+        self.assertFalse(daily.achieved_milestones(self.db, date(2025, 1, 11), {}))
+
+    def test_first_recorded_achievements(self):
+        self.db.execute(
+            "INSERT INTO figures VALUES('a',1,'A','B','p','<Ann>',1,101,20,0,20,10,5,0,0,0)"
+        )
+        insight_store.refresh(self.root)
+        day = date(2025, 1, 5)
+        with (
+            patch.object(daily, "india_today", return_value=day),
+            patch.object(insight_rank, "india_today", return_value=day),
+        ):
+            report = daily.daily(self.root, [], day)
+        hit, = report["achieved_milestones"]
+        self.assertEqual([c["metric"] for c in hit["crossings"]], ["centuries", "five-wicket hauls"])
+        html = daily.page(report)
+        self.assertIn("Milestones reached", html)
+        self.assertIn("&lt;Ann&gt;", html)
+        self.assertNotIn("<Ann>", html)
+
     def test_all_rounder_thresholds(self):
         for runs, wickets in ((1000, 50), (1000, 100), (2000, 100), (3000, 200)):
             for dr, dw in ((50, 3), (1, -10), (-20, 1), (0, 1), (1, 0)):

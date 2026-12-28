@@ -4,6 +4,12 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-28 | Milestones reached
+
+Added dated before-and-after totals, first recorded centuries and five-fors,
+and all-rounder crossings. 56 targeted tests passed. Read-only schema 5
+query completed in 0.96 seconds. Upgrade needed for full coverage.
+
 ## 2026-12-28 | All-rounder doubles
 
 Four targets share the existing competition figures. Overlapping goals
@@ -29,9 +35,3 @@ baseline by two matches. Production catalog unchanged.
 Expanded the watch to 11 metrics. Verified repeated targets through 4,000
 runs and 200 wickets with fixtures. All 29 targeted tests passed. Fours
 and sixes need separate boundary data.
-
-## 2026-12-28 | Player milestone watch
-
-Daily review now shows dated competition totals for scheduled sides.
-27 targeted tests passed with isolated data. Confirm official totals and
-squad selection separately. Next review the consolidated owner queue.
