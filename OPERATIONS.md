@@ -558,3 +558,22 @@ overall finishing ability. Team, venue and opposition may differ.
 Archive checks for 2026/27 found 23 comparable WBBL innings out of 35
 full innings and 25 out of 30 in ILT20. Expand the finishing section
 in daily review for match IDs, peer counts, medians and differences.
+
+## Chase pressure
+
+For ready T20 tournaments, select standard 20-over chases still live
+after 15 complete six-ball overs. Require the original target (first
+innings plus one), an unadjusted result and a consistent regulation
+score. Keep early finishes after the checkpoint. Exclude no-results,
+revised targets and chases already settled by the checkpoint.
+
+The daily review splits requirements at 50 runs off 30 balls (10 per
+over) and wickets in hand at six. Ties remain in the denominator and
+are shown separately, regardless of a Super Over. The draft uses the
+entire 50+ group with at least four observations and one win. It features
+the largest requirement successfully chased, breaking ties by match ID.
+These are historical counts, not predictions.
+
+Delivery replay across 77 games confirmed 34 eligible WBBL and 32 ILT20
+chases in 2026/27. At 50+ required, WBBL had two wins, ten losses and
+one tie. ILT20 had one win, fourteen losses and one tie.

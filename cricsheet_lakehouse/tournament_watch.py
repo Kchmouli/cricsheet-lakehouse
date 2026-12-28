@@ -329,3 +329,75 @@ def finishing_lead(sample):
             f"Median for {len(top['peers'])} similar full first innings: {top['median']:g}."
         ),
     }
+
+
+def chase_sample(db, entry):
+    """Regulation chases still live at the end of 15 full overs."""
+    if entry["state"] != "ready":
+        return None
+    games = {}
+    for fixture in entry["fixtures"]:
+        mid = fixture["match_id"]
+        rows = db.execute(
+            """
+            SELECT i.team,i.opponent,m.result,m.winner,t.target_runs,i.runs,
+                   i.legal_balls,p.over_number,p.score,p.fallen,p.legal
+            FROM progression p JOIN matches m USING(match_id)
+            JOIN innings i USING(match_id,number)
+            JOIN innings first ON first.match_id=m.match_id AND first.number=1
+            JOIN chase_targets t ON t.match_id=m.match_id
+            WHERE p.match_id=? AND m.format='T20' AND m.balls_per_over=6
+              AND i.number=2 AND i.forfeited=0 AND first.forfeited=0
+              AND t.target_runs=first.runs+1 AND t.scheduled=20
+              AND t.target_overs=20 AND t.method IS NULL
+              AND p.over_number<=15 AND i.legal_balls BETWEEN 90 AND 120
+            ORDER BY p.over_number""",
+            (mid,),
+        ).fetchall()
+        if len(rows) != 15 or any(
+            r[7] != n or r[10] != 6 * n for n, r in enumerate(rows, 1)
+        ):
+            continue
+        team, opp, result, winner, target, final, balls, _, score, down, _ = rows[-1]
+        if score >= target or down >= 10 or down < 0 or score > final:
+            continue
+        if result == "tie" and final == target - 1:
+            state = "tie"
+        elif result == "win" and winner == team and final >= target:
+            state = "won"
+        elif result == "win" and winner == opp and final < target - 1:
+            state = "lost"
+        else:
+            continue
+        games[mid] = {
+            "team": team,
+            "opponent": opp,
+            "need": target - score,
+            "left": 10 - down,
+            "state": state,
+            "unused": 120 - balls,
+            "target": target,
+        }
+    return games or None
+
+
+def chase_lead(games):
+    pool = {mid: g for mid, g in (games or {}).items() if g["need"] >= 50}
+    wins = [mid for mid, g in pool.items() if g["state"] == "won"]
+    if len(pool) < 4 or not wins:
+        return None
+    mid = min(wins, key=lambda k: (-pool[k]["need"], k))
+    g = pool[mid]
+    finish = f"with {g['unused']} balls spare" if g["unused"] else "on the last ball"
+    if g["unused"] == 1:
+        finish = "with one ball spare"
+    return {
+        "topic": "chase_pressure",
+        "team": g["team"],
+        "sample": pool,
+        "match_id": mid,
+        "summary": (
+            f"Chasing sides won {len(wins)}/{len(pool)} in regulation when needing 50+ off 30. "
+            f"{g['team']} needed {g['need']} with {g['left']} wickets left and won {finish}."
+        ),
+    }

@@ -165,6 +165,32 @@ def daily(root, rows, day, limit=5, platform=None, away=(), archives=None):
     }
 
 
+def chase_table(games):
+    yield "<h3>Chases after 15 overs</h3>"
+    yield "<small>Standard T20 targets with 30 balls left. Includes early finishes. Ties reflect regulation scores before any Super Over.</small>"
+    for high, label in ((True, "10+ runs per over"), (False, "Below 10 runs per over")):
+        pool = [(mid, g) for mid, g in games.items() if (g["need"] >= 50) == high]
+        if not pool:
+            continue
+        yield f"<h4>{label}</h4>"
+        for many, band in ((True, "6–10 wickets left"), (False, "1–5 wickets left")):
+            group = [g for _, g in pool if (g["left"] >= 6) == many]
+            if group:
+                counts = [
+                    sum(g["state"] == state for g in group)
+                    for state in ("won", "lost", "tie")
+                ]
+                yield f"<p>{band} · {counts[0]} wins, {counts[1]} losses, {counts[2]} ties</p>"
+        yield f"<details><summary>Review {len(pool)} chases</summary>"
+        for mid, g in sorted(pool, key=lambda pair: -pair[1]["need"]):
+            finish = f" · {g['unused']} balls spare" if g["state"] == "won" else ""
+            yield (
+                f"<p><b>{escape(g['team'])}</b> v {escape(g['opponent'])} · {escape(mid)}<br>"
+                f"Target {g['target']} · Needed {g['need']} off 30 ({g['need'] / 5:.1f} per over) · {g['left']} wickets left · {g['state']}{finish}</p>"
+            )
+        yield "</details>"
+
+
 def finishing_table(sample):
     games = sample["games"]
     ranked = sample["ranked"]
@@ -322,6 +348,8 @@ p{white-space:pre-wrap}strong{font: bold 1.5rem Georgia}em{color:#bf2313}</style
                 parts.append(f"<p>Champion · {esc(t['champion'])}</p>")
             if entry.get("champion_windows") and entry["state"] == "ready":
                 parts.extend(window_table(entry["champion_windows"]))
+            if entry.get("chases") and entry["state"] == "ready":
+                parts.extend(chase_table(entry["chases"]))
             if entry.get("finishing") and entry["state"] == "ready":
                 parts.extend(finishing_table(entry["finishing"]))
             if entry.get("recovery_sample") and entry["state"] == "ready":

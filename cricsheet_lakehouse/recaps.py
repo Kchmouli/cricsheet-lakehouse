@@ -13,6 +13,8 @@ from .timing import india_today
 from .tournament_watch import (
     champion_lead,
     champion_windows,
+    chase_lead,
+    chase_sample,
     finishing_lead,
     finishing_sample,
     monitor,
@@ -191,6 +193,10 @@ def build(db, editions, today, previous, *, lookup=None):
             finish = finishing_sample(db, entry)
             entry["finishing"] = finish
             if lead := finishing_lead(finish):
+                entry["insights"].append(lead)
+
+            entry["chases"] = chase_sample(db, entry)
+            if lead := chase_lead(entry["chases"]):
                 entry["insights"].append(lead)
 
     linked = tours(db, editions, series, matches)

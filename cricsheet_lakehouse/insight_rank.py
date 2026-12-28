@@ -46,6 +46,9 @@ def score(lead, age):
     elif topic == "tour_result":
         impact = 10
         support = min(15, len(lead["matches"]))
+    elif topic == "chase_pressure":
+        support = min(15, len(lead["sample"]))
+        impact = lead["sample"][lead["match_id"]]["need"] / 3
     elif topic == "finishing":
         top = lead["sample"]["ranked"][0]
         support = min(15, len(top["peers"]))

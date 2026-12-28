@@ -49,6 +49,52 @@ class Recaps(unittest.TestCase):
     def run_queue(self, old=None):
         return build(self.db, self.series, date(2025, 2, 20), old)
 
+    def test_chase_pressure(self):
+        from cricsheet_lakehouse.daily import chase_table
+        from cricsheet_lakehouse.insight_rank import score
+        from cricsheet_lakehouse.recap_draft import panel
+        from cricsheet_lakehouse.tournament_watch import chase_lead, chase_sample
+
+        entry = {"state": "ready", "fixtures": []}
+        for i in range(1, 10):
+            self.add(i)
+            entry["fixtures"].append({"match_id": str(i)})
+            self.db.execute(
+                "INSERT INTO chase_targets VALUES(?,20,20,151,?)",
+                (str(i), "D/L" if i == 6 else None),
+            )
+            for over in range(1, 16):
+                self.db.execute(
+                    "INSERT INTO progression VALUES(?,?,?,?,?,?)",
+                    (
+                        str(i),
+                        2,
+                        over,
+                        151 if i == 7 else 102 if i == 5 else 101,
+                        4 if i == 1 else 5,
+                        6 * over - int(i == 8 and over == 14),
+                    ),
+                )
+        self.db.execute(
+            "UPDATE innings SET runs=152,legal_balls=116 WHERE number=2 AND match_id IN ('1','7')"
+        )
+        self.db.execute("UPDATE matches SET winner='B' WHERE match_id IN ('1','7','9')")
+        self.db.execute("UPDATE innings SET runs=150 WHERE number=2 AND match_id='2'")
+        self.db.execute("UPDATE matches SET result='tie',winner='B' WHERE match_id='2'")
+        games = chase_sample(self.db, entry)
+        self.assertEqual(sorted(games), list("12345"))
+        self.assertEqual(games["1"]["unused"], 4)
+        self.assertEqual(games["2"]["state"], "tie")
+        self.assertIn("Below 10", "".join(chase_table(games)))
+        lead = chase_lead(games)
+        self.assertIn("1/4", lead["summary"])
+        self.assertEqual(panel(lead, "2025")["value"], "50 off 30")
+        self.assertEqual(score(lead, 1)["context"], 4)
+        del games["4"]
+        self.assertIsNone(chase_lead(games))
+        entry["state"] = "hold"
+        self.assertIsNone(chase_sample(self.db, entry))
+
     def test_finishing_sample(self):
         from cricsheet_lakehouse.daily import finishing_table
         from cricsheet_lakehouse.insight_rank import score
