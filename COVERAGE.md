@@ -679,7 +679,13 @@ to the folder. Changes to filenames, captions, graphics or evidence produce
 a different version. Check similar stories manually before posting.
 
 The log is stored in data/owner-decisions.sqlite and is separate from
-shortlist review history. The calendar does not yet filter on this log.
+shortlist review history. The daily planner and calendar prefer
+fixture and evergreen stories without matching evidence logged as published
+in the last 14 India calendar days. They preserve the fixture and evergreen
+slots and flag repeats when no fresh alternative qualifies. Use --platform x
+or --platform instagram to consider only that platform. By default both
+count. The calendar reads owner-decisions.sqlite beside the catalog.
+Older posts without fingerprints still require manual comparison.
 
 The confirmation prompt is a local safeguard. Anyone with terminal or
 database access could impersonate the owner. Keep the decision database

@@ -91,6 +91,8 @@ def score(lead, age):
 def recent_facts(root, today, platform):
     """Read the last 14 India calendar days of indexed publication records."""
     path = root / "owner-decisions.sqlite"
+    if not path.is_file():
+        return set()
     with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
         if not db.execute(
             "SELECT 1 FROM sqlite_master WHERE type='table' AND name='published_insights'"
@@ -106,7 +108,7 @@ def recent_facts(root, today, platform):
 
 
 def shortlist(
-    root, limit=5, term="", platform=None, days=None, *, mix=False, fixtures=()
+    root, limit=5, term="", platform=None, days=None, *, mix=False, fixtures=(), recent=None
 ):
     if not 1 <= limit <= 10:
         raise ValueError("Choose 1 to 10 leads")
@@ -122,6 +124,8 @@ def shortlist(
         else {}
     )
     reviewed = (root / "owner-decisions.sqlite").is_file()
+    if recent is None:
+        recent = recent_facts(root, today, platform)
     teams = {
         (r["gender"], r["format"], team.casefold())
         for r in fixtures
@@ -220,7 +224,7 @@ def shortlist(
                         }
                         if history
                         else None,
-                        "_lead": lead if reviewed else None,
+                        "_lead": lead if reviewed or recent else None,
                         "past_exports": [],
                     }
                 )
@@ -233,7 +237,6 @@ def shortlist(
             platform is None or a["platform"] == platform for a in c["past_exports"]
         )
     ]
-    recent = recent_facts(root, today, platform) if reviewed else set()
     if recent:
         from .approval import claim_keys
 

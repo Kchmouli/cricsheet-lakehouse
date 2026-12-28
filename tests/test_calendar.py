@@ -53,6 +53,34 @@ class Calendar(unittest.TestCase):
             away=[date(2026, 2, 3)],
         )
 
+    def test_recent_fixture_and_evergreen(self):
+        from cricsheet_lakehouse.approval import claim_keys
+
+        for kind in ("fixture", "evergreen"):
+            row = self.row(1)
+            if kind == "evergreen":
+                row["kind"] = kind
+
+            def choose(recent):
+                return plan(
+                    self.db, [row], date(2026, 2, 1), 1, 1,
+                    self.path / "history", recent=recent,
+                )[0]["drafts"][0]
+
+            first = choose(set())
+            recent = claim_keys([first["story"]])
+            alternative = choose(recent)
+            self.assertNotEqual(first["story"], alternative["story"])
+            self.assertNotIn("recent_publication", alternative)
+            from cricsheet_lakehouse.preview import preview
+
+            report = preview(
+                self.db, row, date(2026, 2, 1), None, 30, self.path / "history", fresh=True
+            )
+            alternative = choose(claim_keys(report["candidates"]))
+            self.assertTrue(alternative["recent_publication"])
+            self.assertEqual(first["story"], alternative["story"])
+
     def test_match_day_history(self):
         fixture = self.row(1)
         history = {**self.row(1, "female"), "kind": "evergreen"}

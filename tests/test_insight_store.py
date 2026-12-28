@@ -285,6 +285,18 @@ class Store(unittest.TestCase):
                 ["Fixture preview", "Historical research"],
             )
             self.assertTrue(report["picks"][1]["fixture_link"])
+            from cricsheet_lakehouse.approval import claim_keys
+            from cricsheet_lakehouse.preview import preview
+
+            cards = preview(
+                self.db, fixture, day, None, 30, self.root / "story-reviews.sqlite", fresh=True
+            )["candidates"]
+            with patch.object(daily, "recent_facts", return_value=claim_keys(cards)) as lookup:
+                repeat = daily.daily(self.root, [fixture], day, 1, platform="x")
+                lookup.assert_called_once_with(self.root, day, "x")
+            self.assertTrue(repeat["picks"][0]["recent_publication"])
+            self.assertIn("Review before reuse", daily.page(repeat))
+            self.assertNotIn("Review before reuse", daily.page(report))
             self.assertEqual(
                 daily.daily(self.root, [fixture], day, 1)["picks"][0]["category"],
                 "Fixture preview",

@@ -4,6 +4,12 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-28 | Scheduled and evergreen recommendations
+
+Shared platform publication history across daily selections. Prefer fresh
+fixture and evergreen stories within their slots and flag fallback repeats.
+37 targeted tests passed. Next review tournament and milestone suggestions.
+
 ## 2026-12-28 | Daily recap ranking
 
 Discount recently published evidence by 12 selection points and flag it
@@ -27,10 +33,3 @@ stories with edited captions still require manual comparison.
 Identical copied and restored exports retain same-platform publication
 status. Six isolated review tests passed. Next check how the manual
 handoff displays duplicate and stale evidence warnings.
-
-## 2026-12-28 | Published v0.7.0
-
-Pushed 14 commits. Both GitHub workflows passed at 177482a. Rebuilt from
-that commit and checked wheel hashes and source changes. Verified the public
-tag and all three GitHub asset hashes. Next review the approval queue and
-manual publishing fallback. No social publishing authorized.

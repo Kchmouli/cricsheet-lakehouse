@@ -10,7 +10,7 @@ from pathlib import Path
 from zipfile import BadZipFile
 
 from .calendar import plan
-from .insight_rank import shortlist
+from .insight_rank import recent_facts, shortlist
 from .timing import away_option, eligible, india_today
 
 
@@ -75,6 +75,7 @@ def daily(root, rows, day, limit=5, platform=None, away=(), archives=None):
     # Limit the calendar to the requested day. Evidence always stops before today.
     if not isinstance(rows, list) or any(not isinstance(r, dict) for r in rows):
         raise ValueError("Expected a schedule array of objects")
+    recent = recent_facts(root, today, platform)
     requests = [r for r in rows if date.fromisoformat(r["date"]) == day]
     with closing(
         sqlite3.connect(
@@ -99,6 +100,7 @@ def daily(root, rows, day, limit=5, platform=None, away=(), archives=None):
             root / "story-reviews.sqlite",
             archives,
             away=away,
+            recent=recent,
         )[-1]
     scheduled = []
     for entry in schedule["drafts"]:
@@ -116,10 +118,11 @@ def daily(root, rows, day, limit=5, platform=None, away=(), archives=None):
                 "slot": entry["slot"],
                 "evidence_matches": entry["evidence_matches"],
                 "story_id": entry["story"]["id"],
+                "recent_publication": entry.get("recent_publication", False),
             }
         )
     report = shortlist(
-        root, limit=limit, platform=platform, mix=True, fixtures=requests
+        root, limit=limit, platform=platform, mix=True, fixtures=requests, recent=recent
     )
     if version != report["catalog_version"] or report["as_of"] != today.isoformat():
         raise ValueError("Date or catalog changed during selection. Retry.")
@@ -333,6 +336,8 @@ p{white-space:pre-wrap}strong{font: bold 1.5rem Georgia}em{color:#bf2313}</style
             parts.append(
                 f"<small>{item['evidence_matches']} source matches · calendar slot {item['slot']}</small>"
             )
+        if item.get("recent_publication"):
+            parts.append("<small>Matching evidence logged as published in the last 14 days. Review before reuse.</small>")
         parts.append("</article>")
     if report["tour_status"]:
         parts.append("<h2>Tour reviews</h2>")

@@ -11,6 +11,8 @@ from pathlib import Path
 from zipfile import BadZipFile
 
 from . import brand
+from .approval import claim_keys
+from .insight_rank import recent_facts
 from .preview import preview, schedule
 from .social import CREDIT, render, scoped_story
 from .timing import away_option, india_today, window
@@ -35,7 +37,7 @@ def subjects(c):
     return {"team:" + c["team"].casefold()}
 
 
-def plan(db, rows, today, days, capacity, history, archives=None, *, away=()):
+def plan(db, rows, today, days, capacity, history, archives=None, *, away=(), recent=()):
     if capacity < 1:
         raise ValueError("Use a positive daily limit")
     dates = dict(db.execute("SELECT match_id,date FROM matches"))
@@ -65,16 +67,18 @@ def plan(db, rows, today, days, capacity, history, archives=None, *, away=()):
                 sample = len({e["match_id"] for e in c["evidence"]})
                 latest = max(dates[e["match_id"]] for e in c["evidence"])
                 historic = (today - date.fromisoformat(latest)).days > 365
-                options.append((entry, report, c, rank, sample, latest, historic))
+                repeated = bool(recent and claim_keys([c]).intersection(recent))
+                options.append((entry, report, c, rank, sample, latest, historic, repeated))
         chosen = []
         covered = set()
         daily = Counter()
         evergreen_used = False
 
         def priority(option, daily=daily):
-            entry, _, c, rank, sample, _, historic = option
+            entry, _, c, rank, sample, _, historic, repeated = option
             row = entry["request"]
             return (
+                repeated,
                 genders[row["gender"]],
                 not bool(row.get("profile") or row.get("player")),
                 sample < 3,
@@ -103,7 +107,7 @@ def plan(db, rows, today, days, capacity, history, archives=None, *, away=()):
                 for o in allowed
                 if (o[0]["request"].get("kind") == "evergreen") == bool(chosen)
             ]
-            entry, report, c, rank, sample, latest, historic = min(
+            entry, report, c, rank, sample, latest, historic, repeated = min(
                 preferred or allowed, key=priority
             )
             row = entry["request"]
@@ -131,6 +135,8 @@ def plan(db, rows, today, days, capacity, history, archives=None, *, away=()):
                 scope=report["scope"],
                 catalog_version=report["catalog_version"],
             )
+            if repeated:
+                entry["recent_publication"] = True
             chosen.append(entry)
         skipped = []
         for e in entries:
@@ -166,6 +172,8 @@ def publish_local(calendar, out, cards, channel, *, brand_dir=None):
             html.append(
                 f"<article><b>{e['slot']} / {escape(c['topic'])}</b> &middot; {e['evidence_matches']} source matches &middot; latest {escape(e['latest_evidence'])}<p>{escape(e['caption'])}</p>"
             )
+            if e.get("recent_publication"):
+                html.append("<p>Matching evidence logged as published in the last 14 days. Review before reuse.</p>")
             if cards:
                 folder = f"{day['date']}-{e['slot']}"
                 report = {
@@ -226,6 +234,7 @@ def main():
     )
     parser.add_argument("--archive", action="append", type=Path)
     parser.add_argument("--out", type=Path, required=True)
+    parser.add_argument("--platform", choices=("x", "instagram"))
     parser.add_argument("--cards", action="store_true")
     parser.add_argument("--channel", default="msedge")
     brand.option(parser)
@@ -258,6 +267,7 @@ def main():
                 args.history,
                 args.archive,
                 away=args.away_date,
+                recent=recent_facts(args.db.parent, args.today, args.platform),
             )
         publish_local(
             calendar, args.out, args.cards, args.channel, brand_dir=args.brand_dir
