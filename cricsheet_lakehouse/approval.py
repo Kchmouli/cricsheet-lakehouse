@@ -61,6 +61,13 @@ def ledger(db):
 
 
 def status(db, folder, platform, version):
+    # Publication follows the exact export. Approval stays folder-specific.
+    if db.execute(
+        "SELECT 1 FROM decisions WHERE platform=? AND version=? "
+        "AND action='published' LIMIT 1",
+        (platform, version),
+    ).fetchone():
+        return "published"
     last = db.execute(
         "SELECT version,action FROM decisions WHERE folder=? AND platform=? ORDER BY id DESC LIMIT 1",
         (str(folder.resolve()), platform),

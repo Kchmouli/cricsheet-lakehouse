@@ -56,6 +56,32 @@ class Approval(unittest.TestCase):
             self.db.execute("SELECT count(*) FROM decisions").fetchone()[0], 7
         )
 
+    def test_copied_export(self):
+        copy = self.folder / "copy"
+        copy.mkdir()
+        for path in self.folder.glob("01-*"):
+            (copy / path.name).write_bytes(path.read_bytes())
+        version = snapshot(copy, "x")[0]
+        self.decide("approve")
+        self.assertEqual(status(self.db, copy, "x", version), "pending")
+        record(self.db, copy, "x", version, "approve")
+        self.decide("published", "ref")
+        self.assertEqual(status(self.db, copy, "x", version), "published")
+        self.assertEqual(status(self.db, copy, "instagram", version), "pending")
+        for action in ("approve", "published"):
+            with self.assertRaisesRegex(ValueError, "Already recorded"):
+                record(self.db, copy, "x", version, action, "ref2")
+
+    def test_restored_publication(self):
+        self.decide("approve")
+        self.decide("published", "ref")
+        caption = self.folder / "01-runs.txt"
+        caption.write_bytes(b"revision")
+        self.assertEqual(self.state(), "changed")
+        record(self.db, self.folder, "x", snapshot(self.folder, "x")[0], "defer")
+        caption.write_bytes(b"draft")
+        self.assertEqual(self.state(), "published")
+
     def test_change(self):
         self.decide("approve")
         (self.folder / "01-runs-square.png").write_bytes(b"edited")

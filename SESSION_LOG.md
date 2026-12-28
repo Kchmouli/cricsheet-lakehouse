@@ -4,6 +4,12 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-28 | Duplicate publication checks
+
+Identical copied and restored exports retain same-platform publication
+status. Six isolated review tests passed. Next check how the manual
+handoff displays duplicate and stale evidence warnings.
+
 ## 2026-12-28 | Published v0.7.0
 
 Pushed 14 commits. Both GitHub workflows passed at 177482a. Rebuilt from
@@ -29,9 +35,3 @@ publishing remain pending.
 Connected both response measures to on-demand queries and selected
 exports. Checked the 1,242-match IPL archive and temporary synthetic
 exports for both platforms. No real graphics or captions saved.
-
-## 2026-12-28 | Selected exports
-
-Added evidence-bound selection keys and preflight replay. All 49 targeted
-tests passed. Synthetic scorecard, aggregate and tournament exports passed
-both platform checks in temporary folders. No real posts generated.

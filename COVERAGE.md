@@ -673,6 +673,11 @@ Decisions are keyed by the local directory and platform. A digest covers
 the ordered filenames and bytes of all exported PNG, TXT and JSON files.
 Changing even one of these files makes the current export differ from
 the reviewed version on both platforms. Use new folders for revisions.
+Publication status follows an identical export across folders on the same
+platform. Copying a draft never transfers approval. History remains specific
+to the folder. Changes to filenames, captions, graphics or evidence produce
+a different version. Check similar stories manually before posting.
+
 The log is stored in data/owner-decisions.sqlite and is separate from
 shortlist review history. The calendar does not yet filter on this log.
 
