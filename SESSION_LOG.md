@@ -4,6 +4,12 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-28 | On-demand research
+
+Added direct catalog queries for player, team, match and edition research.
+Verified late data, corrections and holds with temporary fixtures.
+Keep media generation separate until a story is selected.
+
 ## 2026-12-28 | Repeated first innings finishes
 
 Verified 533 player lines and 192 within-innings comparisons from raw
@@ -26,9 +32,3 @@ to successful finishes while retaining the team target context.
 
 Verified 65 full innings and 48 comparisons from archived deliveries.
 Keep chase analysis separate to account for targets and early finishes.
-
-## 2026-12-27 | Five-over responses
-
-Verified 50 selected pairs and 21 eligible responses against raw deliveries.
-Checked both tournament drafts and expanded mobile and desktop views.
-Next focus on finishing comparisons with equal scoring opportunities.

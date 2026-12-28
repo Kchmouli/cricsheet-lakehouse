@@ -1,5 +1,7 @@
 # Project status
 
+[On-demand insights](OPERATIONS.md#on-demand-insights) reads one local snapshot per request and returns research without writing drafts, visuals or candidate history.
+
 [Domestic tournament tracking](OPERATIONS.md#domestic-and-franchise-tournament-tracking) linked 218 matches across BBL, WBBL, ILT20 and two SMAT divisions. Four finals verified. WBBL and ILT20 have complete match numbering. [SMAT checks](COVERAGE.md#202627-tournament-check) found seven abandonments without play and one played match awaiting data (Vidarbha v Gujarat). [WBBL and ILT20](COVERAGE.md#champion-comparisons) are ready for historical review. [Five-over responses](OPERATIONS.md#five-over-responses) verified against 77 games. [Death-over review](OPERATIONS.md#first-innings-finishes) covers 48 matched finishes. [Chase review](OPERATIONS.md#chase-pressure) verified 66 live chases after 15 overs. [Chase contributions](OPERATIONS.md#chase-contributions) verified 494 player lines. [First-innings player comparisons](OPERATIONS.md#repeated-first-innings-finishes) verified 533 lines and 192 comparisons. SMAT and BBL remain on hold.
 
 [Competition discovery](OPERATIONS.md#competition-discovery-and-drawn-tests) caught the missing women's Test. Daily refresh and seven-day check found no changes. Current claims remain on hold through the 21 December catalog cutoff.

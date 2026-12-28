@@ -8,6 +8,9 @@ Independent community project for reproducible cricket analytics.
 The pipeline builds [16 Silver tables](SILVER.md) from a validated
 local snapshot. Landing uses only the Python 3.11+ standard library.
 
+[On-demand insights](OPERATIONS.md#on-demand-insights) queries the latest
+local catalog for player, match and competition research without saving drafts.
+
 **[Cricket coverage and contextual drafts](COVERAGE.md)** lists available formats,
 source gaps and local player, team and tournament filters.
 

@@ -620,3 +620,37 @@ over assignments limit interpretation. These are descriptive examples.
 Archive checks for 2026/27 verified 283 WBBL and 250 ILT20 player lines.
 The 192 comparisons cover 13 batting and 35 bowling samples. The same
 player may qualify in both roles.
+
+## On-demand insights
+
+Run from the repository root with a populated local analytics catalog.
+These commands return JSON to the terminal. They do not download data,
+use the saved insight shortlist, change review history or render media.
+
+```sh
+python -m cricsheet_lakehouse.on_demand --competition "Indian Premier League" --player Kohli --metric runs --last-seasons 5
+python -m cricsheet_lakehouse.on_demand --team India --opponent Australia --gender female --level international --format T20 --balls-per-over 6 --since 2024-01-01 --highlights
+python -m cricsheet_lakehouse.on_demand --match-id 1543970
+python -m cricsheet_lakehouse.on_demand --edition "ILT20 2026/27" --limit 3
+```
+
+Each call reads one consistent snapshot. New and corrected records appear
+on the next call after local ingestion. Check latest_catalog_date and
+catalog_lag_days as well as the selected scope's last match date. The
+catalog date alone cannot establish fixture completeness. The default
+cutoff excludes today in India. Use --as-of for an earlier scorecard cutoff.
+
+Use one compatible format, gender, level and balls-per-over combination.
+Player searches accept a unique name fragment or a registry ID. Use
+--metric for aggregate figures or --highlights for individual performances.
+Scorecard results describe recorded matches only, including partial seasons.
+source_matches counts contributing matches for that candidate.
+
+Use --edition alone with an exact ID in data/recap-series.json for a
+verified series or tournament review. This reruns membership and result
+checks and returns no candidates on hold. Results sort by editorial score.
+recap_rank is the underlying selection number for this snapshot. Refresh
+and compare candidates before using the separate draft workflow, since
+corrections can change ranks. Research does not check prior publication or
+grant posting approval. The existing scheduled refresh and saved shortlist
+remain separate from this command.

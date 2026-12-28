@@ -33,6 +33,78 @@ class Store(unittest.TestCase):
             "INSERT INTO partnerships VALUES(?,1,1,'Ann','Bea',85,66)", (mid,)
         )
 
+    def test_on_demand_snapshot(self):
+        from cricsheet_lakehouse.on_demand import query
+
+        def add_runs(mid, runs):
+            self.db.execute(
+                "INSERT INTO figures VALUES(?,1,'A','B','pid','A Example',1,?,10,0,0,0,0,0,0,0)",
+                (mid, runs),
+            )
+
+        add_runs("a", 50)
+        add_runs("b", 35)
+        stale = self.root / "insights.sqlite"
+        stale.write_bytes(b"not a database")
+        queue = self.root / "recap-queue.json"
+        queue.write_text("not a valid queue")
+        before = set(self.root.iterdir())
+
+        def runs(**kwargs):
+            return query(
+                self.root, competition="Cup", player="Example", metric="runs", **kwargs
+            )["candidates"][0]["total"]
+
+        with patch(
+            "cricsheet_lakehouse.on_demand.india_today", return_value=date(2025, 1, 5)
+        ):
+            self.assertEqual(runs(), 85)
+            self.db.execute("UPDATE figures SET runs=51 WHERE match_id='a'")
+            self.assertEqual(runs(), 86)
+            self.add("late", 2)
+            add_runs("late", 12)
+            self.add("today", 5)
+            add_runs("today", 100)
+            self.assertEqual(runs(), 98)
+            self.assertEqual(runs(as_of="2025-01-02"), 63)
+            with self.assertRaises(ValueError):
+                runs(as_of="2025-01-05")
+            self.assertEqual(
+                query(self.root, match_id="a", limit=1)["candidates"][0]["match_id"],
+                "a",
+            )
+            self.assertEqual(set(self.root.iterdir()), before)
+            self.assertEqual(stale.read_bytes(), b"not a database")
+            self.assertEqual(queue.read_text(), "not a valid queue")
+
+    def test_on_demand_edition(self):
+        from cricsheet_lakehouse.on_demand import query
+
+        fixture = {
+            "date": "2025-01-01",
+            "team": "A",
+            "opponent": "B",
+            "format": "T20",
+            "competition": "Cup",
+            "level": "club",
+            "gender": "female",
+        }
+        config = self.root / "recap-series.json"
+        config.write_text(
+            json.dumps([{"id": "series", "complete": True, "fixtures": [fixture]}])
+        )
+        with patch(
+            "cricsheet_lakehouse.on_demand.india_today", return_value=date(2025, 1, 5)
+        ):
+            self.assertEqual(query(self.root, edition="series")["state"], "ready")
+            self.db.execute("DELETE FROM matches WHERE match_id='a'")
+            held = query(self.root, edition="series")
+            self.assertEqual(held["state"], "hold")
+            self.assertEqual(held["candidates"], [])
+            self.assertFalse((self.root / "recap-queue.json").exists())
+            with self.assertRaises(ValueError):
+                query(self.root, edition="series", player="A")
+
     def test_discovery_extends_active_season(self):
         self.db.execute(
             "UPDATE matches SET date='2024-11-01',format='ODI' WHERE match_id='a'"
