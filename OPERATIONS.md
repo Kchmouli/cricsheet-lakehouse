@@ -460,6 +460,17 @@ ranking. Fielding alone by an unlisted substitute adds no appearance. Gaps in th
 comparisons describe recorded matches, and require independent verification
 before claiming an official fastest performance.
 
+The daily `record_watch` compares scheduled sides with the highest recorded
+competition totals across all teams and seasons, including former players.
+Only challengers with figures in the previous 180 days are shown. The
+window for tying the lead is 50 runs, three wickets, five fours or three
+sixes. Joint leaders need one more to lead outright. Sole leaders are
+omitted. Gaps assume the existing high stays unchanged. The same scope
+and evidence cutoff apply as for the milestone watch. Verify archive
+coverage, current squads and official records before publishing. Missing
+boundary coverage disables those two measures. This section consumes
+no recommendation slots.
+
 The daily report also groups all-rounder targets by player under
 `all_rounder_milestones`. It checks 1,000 runs with 50 or 100 wickets,
 2,000 with 100 and 3,000 with 200. Both totals must be within reach

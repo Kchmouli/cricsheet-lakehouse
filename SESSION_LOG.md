@@ -4,6 +4,13 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-28 | Competition record watch
+
+Added scheduled-side proximity to four historical competition highs.
+58 tests passed. Independent checks covered four leagues and six positive
+historical sixes snapshots across IPL and WPL. Next assess milestone
+comparisons by innings and balls.
+
 ## 2026-12-28 | Milestone speed
 
 Added as-of rankings with ties. Unlisted substitute fielding does not
@@ -29,10 +36,3 @@ query completed in 0.96 seconds. Upgrade needed for full coverage.
 Four targets share the existing competition figures. Overlapping goals
 appear together. 33 targeted tests passed. Next detect milestones reached
 in newly available matches.
-
-## 2026-12-28 | Lineups and awards
-
-Schema 7 supports recurring listed appearances and shared Player of the
-Match awards. Missing award data is flagged. 42 tests passed with fixtures
-and the pinned baseline. Production catalog unchanged. Next consider
-all-rounder combinations.

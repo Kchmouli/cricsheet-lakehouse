@@ -168,9 +168,23 @@ def milestone_watch(db, requests, today):
     return milestone_report(db, requests, today)["milestones"]
 
 
+def record_leaders(rows):
+    """Include historical players even when their teams are not scheduled."""
+    leaders = {}
+    for metric in ("runs", "wickets", "sixes", "fours"):
+        best = max((r[metric] or 0 for r in rows), default=0)
+        if best:
+            holders = sorted(
+                ((r["player_id"], r["player"]) for r in rows if r[metric] == best)
+            )
+            leaders[metric] = (best, holders)
+    return leaders
+
+
 def milestone_report(db, requests, today):
     """Calculate individual and combined targets from the same catalog snapshot."""
     doubles = []
+    records = []
     scopes = {}
     for row in requests:
         if row.get("kind") == "evergreen" or row["competition"] == "International head-to-head":
@@ -203,8 +217,8 @@ def milestone_report(db, requests, today):
                 FROM appearances WINDOW w AS (PARTITION BY player_id)
             )
             SELECT *
-            FROM totals WHERE position=1 AND date>=?""",
-            (*scope, today.isoformat(), since),
+            FROM totals WHERE position=1""",
+            (*scope, today.isoformat()),
         )
         sources = [("figures", rows)]
         if lineup_ready(db):
@@ -212,8 +226,11 @@ def milestone_report(db, requests, today):
         for source, rows in sources:
             rows.row_factory = sqlite3.Row
             columns = {col[0] for col in rows.description}
+            if source == "figures":
+                rows = rows.fetchall()
+                leaders = record_leaders(rows)
             for row in rows:
-                if row["team"].casefold() not in sides:
+                if row["date"] < since or row["team"].casefold() not in sides:
                     continue
                 identity = {
                     "competition": scope[0], "gender": scope[1], "level": scope[2],
@@ -222,6 +239,18 @@ def milestone_report(db, requests, today):
                     "first": row["first_seen"], "last": row["date"], "matches": row["games"],
                 }
                 if source == "figures":
+                    for metric, (best, holders) in leaders.items():
+                        total = row[metric] or 0
+                        gap = best - total
+                        if not total or gap > MILESTONES[metric][1]:
+                            continue
+                        if not gap and len(holders) == 1:
+                            continue
+                        records.append({
+                            **identity, "metric": metric, "total": total, "record": best,
+                            "to_equal": gap, "to_lead": gap + 1,
+                            "holders": [{"player_id": pid, "player": name} for pid, name in holders],
+                        })
                     targets = list(nearby_doubles(row["runs"], row["wickets"]))
                     if targets:
                         doubles.append({
@@ -250,7 +279,11 @@ def milestone_report(db, requests, today):
         r["competition"], r["gender"], r["level"], r["format"], r["balls_per_over"],
         r["player_id"],
     ))
-    return {"milestones": results, "all_rounder_milestones": doubles}
+    records.sort(key=lambda r: (
+        r["to_equal"] / MILESTONES[r["metric"]][1], r["competition"], r["gender"],
+        r["level"], r["format"], r["balls_per_over"], r["metric"], r["player_id"],
+    ))
+    return {"milestones": results, "all_rounder_milestones": doubles, "record_watch": records}
 
 
 def compare_speeds(db, scope, hits):
@@ -748,6 +781,24 @@ p{white-space:pre-wrap}strong{font: bold 1.5rem Georgia}em{color:#bf2313}</style
         parts.append("<p>Refresh the catalog to enable fours and sixes milestones.</p>")
     if report.get("lineups_available") is False:
         parts.append("<p>Refresh the catalog to enable lineup and award milestones.</p>")
+    if report.get("record_watch"):
+        parts.append("<h2>Competition records in reach</h2>"
+                     "<p>Recorded totals across teams and seasons. Verify missing games, "
+                     "official records and squad selection. Gaps assume the lead stays unchanged.</p>")
+        for item in report["record_watch"]:
+            holders = ", ".join(esc(h["player"]) for h in item["holders"])
+            gap = item["to_equal"]
+            status = f"{gap} to tie" if gap else "Joint leader"
+            parts.append(
+                f"<article><b>{esc(item['player'])} &middot; {esc(item['team'])}</b>"
+                f"<p>{item['total']:,} {esc(item['metric'])} &middot; {status} &middot; "
+                f"{item['to_lead']} to lead outright</p>"
+                f"<p>Recorded high: {item['record']:,} &middot; {holders}</p>"
+                f"<small>{esc(item['competition'])} &middot; {esc(item['gender'])} &middot; "
+                f"{esc(item['level'])} &middot; {esc(item['format'])} &middot; "
+                f"{item['balls_per_over']} balls per over &middot; "
+                f"Player figures through {esc(item['last'])}</small></article>"
+            )
     if report.get("all_rounder_milestones"):
         parts.append("<h2>All-rounder doubles</h2><p>Recorded figures only. Check delayed matches and squad selection.</p>")
         for m in report["all_rounder_milestones"]:

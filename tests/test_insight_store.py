@@ -482,6 +482,40 @@ class Store(unittest.TestCase):
         self.assertIn("&lt;Ann&gt;", html)
         self.assertNotIn("<Ann>", html)
 
+    def test_record_watch(self):
+        fixture = dict(competition="Cup", gender="female", level="club", format="T20",
+                       balls_per_over=6, team="A")
+        self.db.execute("UPDATE matches SET date='2020-01-01' WHERE match_id='a'")
+        self.add("today", 5)
+        for mid, team, pid, runs, wickets, fours, sixes in (
+            ("a", "B", "former", 500, 20, 50, 30),
+            ("a", "B", "active", 200, 10, 15, 10),
+            ("b", "A", "active", 250, 10, 30, 17),
+            ("b", "A", "outside", 449, 16, 44, 26),
+            ("c", "A", "other", 600, 30, 70, 40),
+            ("today", "A", "future", 700, 40, 80, 50),
+        ):
+            self.db.execute(
+                "INSERT INTO figures VALUES(?,1,?,'B',?,?,1,?,20,0,20,10,?,0,0,0)",
+                (mid, team, pid, pid, runs, wickets),
+            )
+            self.db.execute("INSERT INTO boundaries VALUES (?,?,?,?)", (mid, pid, fours, sixes))
+
+        def watch():
+            return daily.milestone_report(self.db, [fixture, fixture], date(2025, 1, 5))["record_watch"]
+
+        records = watch()
+        self.assertEqual(len(records), 4)
+        self.assertEqual({r["player_id"] for r in records}, {"active"})
+        self.assertEqual({r["metric"]: (r["to_equal"], r["to_lead"]) for r in records}, {
+            "runs": (50, 51), "wickets": (0, 1), "fours": (5, 6), "sixes": (3, 4),
+        })
+        self.assertEqual([h["player_id"] for h in records[0]["holders"]], ["active", "former"])
+        self.db.execute("UPDATE figures SET runs=301 WHERE match_id='b' AND player_id='active'")
+        self.assertNotIn("runs", [r["metric"] for r in watch()])
+        self.db.execute("DROP TABLE boundaries")
+        self.assertEqual([r["metric"] for r in watch()], ["wickets"])
+
     def test_all_rounder_thresholds(self):
         for runs, wickets in ((1000, 50), (1000, 100), (2000, 100), (3000, 200)):
             for dr, dw in ((50, 3), (1, -10), (-20, 1), (0, 1), (1, 0)):
@@ -557,6 +591,9 @@ class Store(unittest.TestCase):
         html = daily.page(report)
         self.assertIn("&lt;Ann&gt;", html)
         self.assertIn("50 short of 1,000", html)
+        self.assertIn("Competition records in reach", html)
+        self.assertIn("50 to tie", html)
+        self.assertIn("51 to lead outright", html)
         report["milestones"] = [{**watch[0], "source": "lineups",
                                  "metric": "Player of the Match awards", "missing_awards": 2}]
         self.assertIn("Award unconfirmed in 2 listed matches", daily.page(report))
