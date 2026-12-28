@@ -238,24 +238,26 @@ def ideas_panel(report):
 
     picks = report["picks"]
     parts = [
-        f'<details id="ideas"><summary>Ranked ideas ({len(picks)}) &middot; {escape(str(report["posting_day"]))} IST</summary>',
-        f'<p>Research only. Catalog through {escape(str(report["latest_catalog_date"]))}. '
+        f'<section id="ideas" hidden><div class="meta">Research for {escape(str(report["posting_day"]))} IST</div>',
+        f'<p>Catalog through {escape(str(report["latest_catalog_date"]))}. '
         'Verify coverage and fixtures before use. Skips reset on reload.</p>',
     ]
     if not report["queue_available"]:
         parts.append("<p>Recap queue unavailable. Saved matches are research only.</p>")
+    parts.append('<div id="ideaGrid">')
     for index, item in enumerate(picks, 1):
         parts.append(
-            f'<article><div>{pick_html(index, item)}</div>'
+            f'<article><div>{pick_html(index, item, compact=True)}</div><div class="actions">'
             '<button data-action="draft">Request draft</button> '
             '<button data-action="alternative">Request another angle</button> '
-            '<button data-action="skip">Skip</button></article>'
+            '<button data-action="skip">Skip</button></div></article>'
         )
+    parts.append('</div>')
     if not picks:
         parts.append("<p>No eligible recommendations.</p>")
     else:
         parts.append('<button id="restoreIdeas" hidden>Restore skipped ideas</button>')
-    return "".join(parts) + "</details>"
+    return "".join(parts) + "</section>"
 
 
 def build(root, ledger=Path("data/owner-decisions.sqlite"), *, verify=False, ideas=None):

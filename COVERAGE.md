@@ -770,7 +770,7 @@ python -m cricsheet_lakehouse.review data/social --check
 Open `data/social/review.html` locally. To include ranked ideas, run
 `python -m cricsheet_lakehouse.review data/social --check --ideas data/fixture-week.json`
 with your updated schedule. The snapshot uses the current India date.
-Rebuild after data or schedule changes. Expand Ranked ideas, choose a
+Rebuild after data or schedule changes. Open Ideas, expand Evidence and scoring if needed, choose a
 platform and request a draft or a different angle. Edit the request and
 copy it to chat. Skip hides an idea until restore or reload. These actions
 leave approvals unchanged. The separate daily report includes additional
@@ -780,7 +780,7 @@ Run from the repository root so evidence
 checks use the local data directory. Omit `--check` for a quick snapshot
 with no evidence replay. The quick inventory counts existing decisions.
 
-Choose X or Instagram. The queue starts with drafts to review when
+Select Drafts and choose X or Instagram. The queue starts with drafts to review when
 available. Search by name, team or caption. Use the queue selector to see
 blocked, approved or all drafts. Reset filters shows all drafts for the
 selected platform. More filters narrows by collection, decision or check.

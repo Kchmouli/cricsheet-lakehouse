@@ -58,14 +58,32 @@ body:not(.reading) main,.reading aside{display:none}.reading #back{padding:8px}#
 }
 .art{font-size:13px;color:var(--dim);margin-bottom:8px}
 [data-art="unverified"] .art{color:#8d390f}
-#ideas{background:white;margin-top:16px;padding:14px 18px;border:1px solid var(--line);border-radius:12px}
-#ideas summary{font-weight:600}
-#ideas article{padding:16px 0;border-top:1px solid var(--line)}
-#ideas small{display:block}
-#ideas button{margin-top:8px}
-#ideas button[data-action=draft]{background:var(--red);color:white}
-#requestBox{background:white;border:1px solid var(--line);padding:14px 18px;border-radius:12px;margin-top:16px}
-#requestBox summary{font-weight:600;color:var(--red)}
+#views{display:flex;align-items:center;gap:18px;border-bottom:1px solid var(--line);margin:12px 0 20px}
+#views button{font-weight:600;font-size:15px}
+#views [aria-pressed]{border:0;border-bottom:3px solid transparent;border-radius:0;background:none;color:var(--dim);padding:14px 0}
+#views [aria-pressed=true]{color:var(--ink);border-color:var(--red)}
+#requestBtn{margin-left:auto}
+#ideas>p{color:var(--dim);font-size:14px;margin:4px 0 16px}
+#ideaGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px;align-items:stretch}
+#ideas article{display:flex;flex-direction:column;justify-content:space-between;background:#fffdf8;border:1px solid var(--line);border-radius:14px;padding:clamp(16px,2vw,30px)}
+#ideas article>div>b{color:var(--red);font-size:12px;text-transform:uppercase;letter-spacing:.1em}
+#ideas h2{font-size:19px;font-family:inherit;letter-spacing:0;margin:6px 0 14px}
+#ideas article p:first-of-type{font:600 clamp(22px,2vw,30px)/1.22 Georgia,serif;letter-spacing:-.02em}
+#ideas small{display:block;margin-top:7px}
+#ideas small+p{background:#f5f1e8;border-left:3px solid var(--red);padding:10px 14px;margin:16px 0}
+#ideas summary{font-weight:600;font-size:14px}
+.actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.actions button{font-size:14px}
+#ideas button[data-action=draft],#copyRequest{background:var(--ink);color:white}
+#ideas button[data-action=skip]{border:none;background:none;color:var(--dim)}
+#restoreIdeas{margin-top:12px}
+#requestBox{background:white;color:inherit;border:1px solid var(--line);padding:24px;border-radius:14px;width:min(94vw,580px);overflow-wrap:anywhere}
+#requestBox::backdrop{background:#211f1c80}
+#requestBox h2{margin:0}
+#requestBox textarea{min-height:150px}
+#feedback{display:block;margin-top:10px}
+@media(max-width:980px){#ideaGrid{grid-template-columns:1fr}}
+@media(max-width:540px){#views{gap:12px;flex-wrap:wrap}#views button{font-size:14px}#requestBtn{padding:6px}#ideas .actions button{padding:9px}}
 #requestBox label{display:block;margin:10px 0}
 textarea{display:block;margin-top:6px;width:100%;padding:12px;border:1px solid var(--line);border-radius:6px;font:inherit;resize:vertical}
 #copyRequest{color:white;background:var(--ink)}#feedback{display:block;margin-top:8px}
@@ -74,15 +92,20 @@ textarea{display:block;margin-top:6px;width:100%;padding:12px;border:1px solid v
 <header><div class="brand">Cric<i>By</i>Numbers</div><small>Read-only review</small><button id="planBtn" aria-expanded="false" hidden>Launch plan</button></header>
 <div class="wrap">
 <div id="plan" hidden>{{plan}}</div>
-<div class="bar"><h1>Draft review</h1><div class="switch" aria-label="Platform"><button id="x" aria-pressed="true">X</button><button id="instagram" aria-pressed="false">Instagram</button></div></div>
+<div class="bar"><h1>Review desk</h1><div class="switch" aria-label="Platform"><button id="x" aria-pressed="true">X</button><button id="instagram" aria-pressed="false">Instagram</button></div></div>
+<div id="views">
+<button id="ideaTab" aria-pressed="false" hidden>Ideas</button>
+<button id="draftTab" aria-pressed="true">Drafts</button>
+<button id="requestBtn" aria-haspopup="dialog">+ Request</button>
+</div>
 {{ideas}}
-<details id="requestBox"><summary>Request a change or a new post</summary>
+<dialog id="requestBox" aria-labelledby="requestTitle"><div class="row"><h2 id="requestTitle">Post request</h2><button id="closeRequest">Close</button></div>
 <label>Request <select id="requestType"><option value="edit">Revise selected draft</option><option value="new">New post</option></select></label>
 <small id="reference"></small>
 <label>What would you like?<textarea rows="2" id="brief" placeholder="Example: Compare Kohli's IPL sixes in the last five seasons. Use three slides."></textarea></label>
 <button id="copyRequest">Copy request</button>
 <small id="feedback" aria-live="polite">Paste the request into this chat or send it to Dot. This page does not submit requests or record decisions.</small>
-<textarea id="fallback" hidden readonly aria-label="Request to copy" rows="4"></textarea></details>
+<textarea id="fallback" hidden readonly aria-label="Request to copy" rows="4"></textarea></dialog>
 <div class="layout">
 <aside><nav>
 <input id="search" type="search" aria-label="Search drafts" placeholder="Search players, teams or captions">
@@ -116,7 +139,30 @@ function reference(){
  $('feedback').textContent='Paste the request into this chat or send it to Dot. Nothing is submitted or approved here.';
 }
 $('requestType').onchange=reference;
-if($('ideas')) $('ideas').onclick=e=>{
+const ideas=$('ideas'),layout=document.querySelector('.layout');
+function switchView(research){
+ layout.hidden=research;
+ if(ideas)ideas.hidden=!research;
+ $('ideaTab').setAttribute('aria-pressed',String(research));
+ $('draftTab').setAttribute('aria-pressed',String(!research));
+ $('requestBtn').textContent=research?'+ Request': 'Request edit';
+}
+$('draftTab').onclick=()=>switchView(false);
+$('ideaTab').onclick=()=>switchView(true);
+$('draftTab').textContent='Drafts ('+cards.length+')';
+if(ideas){
+ const count=ideas.querySelectorAll('article').length;
+ $('ideaTab').hidden=false;
+ $('ideaTab').textContent='Ideas ('+count+')';
+ switchView(count>0||!cards.length);
+}
+$('requestBtn').onclick=()=>{
+ if(!$('brief').value.trim())$('requestType').value=layout.hidden||!selected?'new':'edit';
+ reference();
+ $('requestBox').showModal();
+};
+$('closeRequest').onclick=()=>$('requestBox').close();
+if(ideas) ideas.onclick=e=>{
  const button=e.target.closest('button');
  if(!button)return;
  if(button.id==='restoreIdeas'){
@@ -134,9 +180,13 @@ if($('ideas')) $('ideas').onclick=e=>{
  const brief=$('brief');
  if(brief.value.trim()&&!confirm('Replace the current request text?'))return;
  $('requestType').value='new';
- $('requestBox').open=true;
- reference();
+ const evidence=idea.querySelector('details');
+ const wasOpen=evidence.open;
+ evidence.open=true;
  brief.value=prompt+' after verifying the latest data.\n'+idea.firstElementChild.innerText;
+ evidence.open=wasOpen;
+ reference();
+ $('requestBox').showModal();
  brief.focus();
 };
 $('copyRequest').onclick=async()=>{
@@ -225,6 +275,7 @@ $('prev').onclick=()=>show(visible[visible.indexOf(selected)-1],true);
 $('next').onclick=()=>show(visible[visible.indexOf(selected)+1],true);
 $('back').onclick=()=>{document.body.classList.remove('reading');selected.pick.focus()};
 document.addEventListener('keydown',e=>{
+ if($('requestBox').open||layout.hidden)return;
  if(e.altKey||e.ctrlKey||e.metaKey||['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName))return;
  if(e.key==='Escape'&&mobile.matches&&selected&&document.body.classList.contains('reading'))$('back').click();
  if(!selected||document.querySelector('main').offsetParent===null)return;
@@ -236,7 +287,7 @@ toggle.hidden=!plan.children.length;
 toggle.onclick=()=>{plan.hidden=!plan.hidden;toggle.setAttribute('aria-expanded',String(!plan.hidden))};
 for(const jump of plan.querySelectorAll('[data-target]'))jump.onclick=()=>{
  const card=cards.find(c=>c.dataset.folder===jump.dataset.target);
- if(card){toggle.click();reset('all');show(card,true)}
+ if(card){switchView(false);toggle.click();reset('all');show(card,true)}
 };
 reset(cards.some(c=>group(c)==='review')?'review':'all');
 </script></html>

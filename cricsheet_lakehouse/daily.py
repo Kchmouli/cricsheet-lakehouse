@@ -716,7 +716,7 @@ def window_table(sample):
         )
 
 
-def pick_html(i, item):
+def pick_html(i, item, *, compact=False):
     def esc(value):
         return escape(str(value))
 
@@ -725,6 +725,8 @@ def pick_html(i, item):
         f"<b>{i} / {esc(item['category'])}</b><h2>{esc(item['competition'] or item['topic'])} · {esc(item['topic'].replace('_', ' '))}</h2><p>{esc(item['summary'])}</p><small>Evidence date {esc(item['date'])}</small>"
     )
     parts.append(f"<p><b>Why this pick</b> &middot; {esc(item['why_selected'])}</p>")
+    if compact:
+        parts.append("<details><summary>Evidence and scoring</summary>")
     factors = [
         f"{key} {value:+}" for group in (item["points"], item["adjustments"])
         for key, value in group.items() if value
@@ -765,6 +767,8 @@ def pick_html(i, item):
         )
     if item.get("recent_publication"):
         parts.append("<small>Matching evidence logged as published in the last 14 days. Review before reuse.</small>")
+    if compact:
+        parts.append("</details>")
     return "".join(parts)
 
 

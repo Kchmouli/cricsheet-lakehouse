@@ -4,6 +4,12 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-29 | Review desk
+
+Ideas and Drafts have separate views. Requests open in a dialog and retain
+evidence even when scoring is collapsed. Edge checked navigation and
+requests at two widths. Next, recheck catalog and fixtures before launch.
+
 ## 2026-12-29 | Ranked ideas in owner review
 
 Optional live ranking shares daily evidence and explanations. Draft and
@@ -31,11 +37,3 @@ Replaced fixed daily category order with score-based selection including
 scheduled and evergreen candidates. Verified 124 targeted tests and a local
 December 29 schedule in memory. No exports or decisions. Next, assess
 milestone eligibility and calibrate selection against reviewed examples.
-
-## 2026-12-29 | Comparable match conditions
-
-Rebuilt the derived recap queue and insight store with rules v2. All 48,240
-match leads retained. Verified 13,041 comparison samples covering 603,226
-observations and replayed three example comparisons in memory. Passed 98
-targeted checks and reran 23 after wording edits. No social exports or
-approval changes. Next, unify fixture and historical candidate scoring.

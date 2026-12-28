@@ -39,6 +39,9 @@ class Review(unittest.TestCase):
         self.assertIn("&lt;script&gt;invalid", html)
         self.assertIn("Top three", html.split("<main>")[0])
         self.assertIn("Request another angle", html)
+        self.assertIn('id="ideaTab"', html)
+        self.assertIn('<dialog id="requestBox"', html)
+        self.assertIn('Evidence and scoring', html)
         self.assertFalse(self.db.exists())
         self.assertNotIn('id="ideas"', build(self.root, self.db).read_text(encoding="utf8"))
 
