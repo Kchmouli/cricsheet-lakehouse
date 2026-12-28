@@ -12,7 +12,7 @@ from zipfile import BadZipFile
 
 from .calendar import plan
 from .eligibility import team_key
-from .insight_rank import recent_facts, shortlist
+from .insight_rank import preview_score, recent_facts, shortlist
 from .milestone_pace import add_delivery_pace
 from .timing import away_option, eligible, india_today
 
@@ -506,9 +506,10 @@ def daily(root, rows, day, limit=5, platform=None, away=(), archives=None):
             requests,
             today,
             (day - today).days + 1,
-            limit,
+            max(1, len(requests)),
             root / "story-reviews.sqlite",
             archives,
+            ranked=True,
             away=away,
             recent=recent,
         )[-1]
@@ -527,11 +528,21 @@ def daily(root, rows, day, limit=5, platform=None, away=(), archives=None):
     scheduled = []
     for entry in schedule["drafts"]:
         row = entry["request"]
+        points = preview_score(entry["story"], entry["evidence_matches"], entry["latest_evidence"], today)
+        evergreen = row.get("kind") == "evergreen"
         scheduled.append(
             {
-                "category": "Evergreen"
-                if row.get("kind") == "evergreen"
-                else "Fixture preview",
+                "points": points,
+                "score": sum(points.values()),
+                "kind": "evergreen" if evergreen else "fixture",
+                "subject": entry["story"]["id"],
+                "rank": entry["rank"],
+                "fixture_link": not evergreen and bool(row.get("team") or row.get("opponent")),
+                "competition_link": False,
+                "team": row.get("team") or entry["story"].get("team"),
+                "gender": row["gender"],
+                "recent_publication_penalty": 12 if entry.get("recent_publication") else 0,
+                "category": "Evergreen" if evergreen else "Fixture preview",
                 "request": row,
                 "topic": entry["story"]["topic"],
                 "summary": entry["caption"],
@@ -544,30 +555,15 @@ def daily(root, rows, day, limit=5, platform=None, away=(), archives=None):
             }
         )
     report = shortlist(
-        root, limit=limit, platform=platform, mix=True, fixtures=requests, recent=recent
+        root, limit=limit, platform=platform, mix=True, fixtures=requests, recent=recent,
+        scheduled=scheduled,
     )
     if version != report["catalog_version"] or report["as_of"] != today.isoformat():
         raise ValueError("Date or catalog changed during selection. Retry.")
-    saved = report.pop("picks")
-    for item in saved:
-        item["category"] = category(item)
-    picks = []
-
-    def take(pool, label):
-        for i, item in enumerate(pool):
-            if item["category"] == label and len(picks) < limit:
-                picks.append(pool.pop(i))
-                return
-
-    take(scheduled, "Fixture preview")
-    take(scheduled, "Evergreen")
-    take(saved, "Match review")
-    take(saved, "Series review")
-    take(saved, "Tour review")
-    if not any(p["category"] == "Evergreen" for p in picks):
-        take(saved, "Historical research")
-    for pool in (scheduled, saved):
-        picks.extend(pool[: limit - len(picks)])
+    picks = report.pop("picks")
+    for item in picks:
+        if "category" not in item:
+            item["category"] = category(item)
 
     held = [k for k, v in queue.get("series", {}).items() if v["state"] != "ready"]
     return {
@@ -587,7 +583,7 @@ def daily(root, rows, day, limit=5, platform=None, away=(), archives=None):
         "requests": len(requests),
         "skipped": schedule["skipped"]
         + [
-            {"request": e["request"], "reason": "Daily mix limit"}
+            {"request": e["request"], "reason": "Outside the ranked daily shortlist"}
             for e in scheduled
             if e not in picks
         ],
@@ -743,7 +739,15 @@ p{white-space:pre-wrap}strong{font: bold 1.5rem Georgia}em{color:#bf2313}</style
         parts.append(
             f"<article><b>{i} / {esc(item['category'])}</b><h2>{esc(item['competition'] or item['topic'])} · {esc(item['topic'].replace('_', ' '))}</h2><p>{esc(item['summary'])}</p><small>Evidence date {esc(item['date'])}</small>"
         )
-        if "score" in item:
+        factors = [
+            f"{key} {value:+}" for group in (item["points"], item["adjustments"])
+            for key, value in group.items() if value
+        ]
+        parts.append(
+            f"<small>Selection score {item['selection_score']} &middot; "
+            f"{esc(', '.join(factors) or 'No scoring factors')}</small>"
+        )
+        if "slot" not in item:
             parts.append(
                 f"<small>Editorial score {item['score']}/100 · {esc(item['suggested_format'])} · {esc(item['kind'])} {esc(item['subject'])} · rank {item['rank']}</small>"
             )
@@ -766,7 +770,7 @@ p{white-space:pre-wrap}strong{font: bold 1.5rem Georgia}em{color:#bf2313}</style
                 )
         else:
             parts.append(
-                f"<small>{item['evidence_matches']} source matches · calendar slot {item['slot']}</small>"
+                f"<small>Editorial score {item['score']}/100 &middot; {item['evidence_matches']} source matches · calendar slot {item['slot']}</small>"
             )
         if item.get("recent_publication"):
             parts.append("<small>Matching evidence logged as published in the last 14 days. Review before reuse.</small>")

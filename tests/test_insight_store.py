@@ -710,6 +710,16 @@ class Store(unittest.TestCase):
                                  "metric": "Player of the Match awards", "missing_awards": 2}]
         self.assertIn("Award unconfirmed in 2 listed matches", daily.page(report))
 
+    def test_preview_weights(self):
+        day = date(2025, 1, 5)
+        def points(story):
+            return insight_rank.preview_score(story, 50, "2025-01-04", day)
+        self.assertEqual(points({"total": 10000}), {"context": 15, "recency": 24})
+        self.assertEqual(points({"priority": 80})["specialist ranking"], 24)
+        self.assertEqual(points({"edition_lead": {"leaders": 2}})["checked season lead"], 30)
+        with self.assertRaises(ValueError):
+            insight_rank.preview_score({}, 1, day.isoformat(), day)
+
     def test_daily_mix(self):
         for mid in ("a", "b", "c"):
             self.db.execute(
@@ -738,13 +748,27 @@ class Store(unittest.TestCase):
             self.assertTrue(
                 all(p["category"] == "Historical research" for p in quiet["picks"])
             )
-            report = daily.daily(self.root, [fixture], day, 2)
+            report = daily.daily(self.root, [fixture], day, 3)
             self.assertEqual(
                 [p["category"] for p in report["picks"]],
-                ["Fixture preview", "Historical research"],
+                ["Historical research", "Historical research", "Fixture preview"],
             )
-            self.assertTrue(report["picks"][1]["fixture_link"])
+            self.assertTrue(report["picks"][0]["fixture_link"])
+            self.assertIn("Selection score", daily.page(report))
+            for item in report["picks"]:
+                self.assertEqual(item["score"], sum(item["points"].values()))
+                self.assertEqual(item["selection_score"], item["score"] + sum(item["adjustments"].values()))
             self.assertIn("Historical match only", daily.page(report))
+            self.assertGreater(report["picks"][0]["selection_score"],
+                               report["picks"][-1]["selection_score"])
+            # A high-scoring preview can still win without a reserved slot.
+            with patch.object(daily, "preview_score", return_value={"specialist": 75}):
+                first = daily.daily(self.root, [fixture], day, 1)["picks"][0]
+                self.assertEqual(first["category"], "Fixture preview")
+                self.assertEqual(first["selection_score"], 87)
+                evergreen = daily.daily(self.root, [dict(fixture, kind="evergreen")], day, 1)
+                self.assertEqual(evergreen["picks"][0]["category"], "Evergreen")
+                self.assertEqual(evergreen["picks"][0]["selection_score"], 75)
             from cricsheet_lakehouse.approval import claim_keys
             from cricsheet_lakehouse.preview import preview
 
@@ -752,14 +776,16 @@ class Store(unittest.TestCase):
                 self.db, fixture, day, None, 30, self.root / "story-reviews.sqlite", fresh=True
             )["candidates"]
             with patch.object(daily, "recent_facts", return_value=claim_keys(cards)) as lookup:
-                repeat = daily.daily(self.root, [fixture], day, 1, platform="x")
+                repeat = daily.daily(self.root, [fixture], day, 3, platform="x")
                 lookup.assert_called_once_with(self.root, day, "x")
-            self.assertTrue(repeat["picks"][0]["recent_publication"])
+            preview_pick = next(p for p in repeat["picks"] if "slot" in p)
+            self.assertTrue(preview_pick["recent_publication"])
+            self.assertEqual(preview_pick["adjustments"]["recent publication"], -12)
             self.assertIn("Review before reuse", daily.page(repeat))
             self.assertNotIn("Review before reuse", daily.page(report))
             self.assertEqual(
                 daily.daily(self.root, [fixture], day, 1)["picks"][0]["category"],
-                "Fixture preview",
+                "Historical research",
             )
             with self.assertRaises(ValueError):
                 daily.daily(self.root, [], date(2025, 1, 7))
@@ -775,7 +801,7 @@ class Store(unittest.TestCase):
             report = daily.daily(self.root, [], day, 2)
             self.assertEqual(
                 [p["category"] for p in report["picks"]],
-                ["Match review", "Historical research"],
+                ["Historical research", "Match review"],
             )
             self.assertIn("&lt;test&gt;", daily.page(report))
             self.assertIn("Series completion unconfirmed", daily.page(report))
@@ -812,9 +838,9 @@ class Store(unittest.TestCase):
         picks = daily.daily(self.root, [], daily.india_today(), 3)["picks"]
         self.assertEqual(
             [p["category"] for p in picks],
-            ["Match review", "Series review", "Historical research"],
+            ["Series review", "Historical research", "Match review"],
         )
-        self.assertEqual(picks[1]["subject"], "Cup 2025")
+        self.assertEqual(picks[0]["subject"], "Cup 2025")
 
         import hashlib
         from zipfile import ZipFile

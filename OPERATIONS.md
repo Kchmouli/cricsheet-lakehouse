@@ -556,14 +556,25 @@ for advanced profiles. The default is today in IST. Use --day YYYY-MM-DD
 for tomorrow or pair it with --away-date for an explicit absence. Use
 --platform x or --platform instagram for platform-specific recap filtering.
 
-The default limit is five ideas. Select an eligible preview, a requested
-evergreen story, a ready match review, a ready series review and, without
-an explicit evergreen selection, historical research. Fill remaining
-slots from scheduled requests then ranked leads. A subject can appear once
-in the saved pool. A scheduled team match in the same format and gender
-adds 12 selection points without changing the editorial score. Scores
-apply only to saved leads. Historical research outside the queue needs
-separate evidence checks and preparation before use.
+The default limit is five ideas. Daily review scores calendar candidates
+before choosing a representative per matchup, then compares them directly
+with stored leads. No category gets first place automatically. The separate
+calendar export keeps its schedule-first layout.
+
+Preview and evergreen ideas earn up to 15 points for contributing matches
+and up to 25 for recency. A checked edition lead adds 30 points. Otherwise
+a specialist priority contributes up to 30 points (30% of priority), or a
+performance headline adds 10. A plain statistical total earns no rarity
+points. These are provisional editorial weights, not confidence levels.
+
+In daily review a scheduled team adds 12 selection points. Evergreen
+requests receive no schedule bonus. A recent same-competition link adds
+6 for stored matches. Recent publication costs 12 points. Alongside the
+topic, team, competition and gender adjustments above, each earlier daily
+pick in the same category costs 12 points. Recalculate after each pick.
+The selection score can exceed 100 or go below zero. Read the breakdown
+in HTML or the JSON points and adjustments fields. Verify historical
+research outside the recap queue separately before use.
 
 The page shows the catalog cutoff and holds. It does not fetch fixtures,
 refresh data, approve drafts or publish. Confirm schedules independently.

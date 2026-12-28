@@ -13,6 +13,21 @@ from .insight_store import RULES, past_actions
 from .timing import india_today
 
 
+def preview_score(story, matches, latest, today):
+    """Reward evidence, never infer rarity from a position in a totals table."""
+    age = (today - date.fromisoformat(latest)).days
+    if age < 1 or matches < 1:
+        raise ValueError("Preview needs completed historical evidence")
+    points = {"recency": max(0, 25 - age), "context": min(15, matches)}
+    if story.get("edition_lead"):
+        points["checked season lead"] = 30
+    elif "priority" in story:
+        points["specialist ranking"] = round(0.3 * min(100, max(0, story["priority"])))
+    elif "headline" in story:
+        points["performance detail"] = 10
+    return points
+
+
 def score(lead, age):
     """Editorial weights only. No inference about significance or causation."""
     topic = lead["topic"]
@@ -135,7 +150,7 @@ def competition_links(catalog, fixtures, today):
 
 
 def shortlist(
-    root, limit=5, term="", platform=None, days=None, *, mix=False, fixtures=(), recent=None
+    root, limit=5, term="", platform=None, days=None, *, mix=False, fixtures=(), recent=None, scheduled=()
 ):
     if not 1 <= limit <= 10:
         raise ValueError("Choose 1 to 10 leads")
@@ -278,50 +293,48 @@ def shortlist(
                 variants.append({k: v for k, v in lead.items() if k != "comparison"})
             if recent.intersection(claim_keys(variants)):
                 candidate["recent_publication_penalty"] = 12
+    # Publication history for calendar stories was checked during planning.
+    pool.extend(scheduled)
     eligible = len(pool)
     selected = []
     counts = Counter()
 
-    def penalty(c):
-        overlap = c.get("recent_publication_penalty", 0)
-        bonus = 12 if c["fixture_link"] else 0
-        if c["competition_link"]:
-            bonus += 6
-        return overlap - bonus + sum(
-            weight * counts[k, c[k]]
-            for k, weight in (
-                ("topic", 12),
-                ("team", 10),
-                ("competition", 6),
-                ("gender", 3),
-            )
-            if c[k]
-        )
+    def source(c):
+        return c["kind"], c.get("in_recap_queue")
 
-    # Keep an eligible lead from each source available to the daily planner.
-    groups = (
-        [("match", True), ("series", True), ("tour", True), ("match", False)]
-        if mix
-        else []
-    )
+    def adjustments(c):
+        result = {}
+        if c.get("recent_publication_penalty"):
+            result["recent publication"] = -c["recent_publication_penalty"]
+        if c["fixture_link"]:
+            result["scheduled team"] = 12
+        if c["competition_link"]:
+            result["recent competition"] = 6
+        for k, weight in (("topic", 12), ("team", 10), ("competition", 6), ("gender", 3)):
+            value = team_key(c["competition"], c[k]) if k == "team" else c[k]
+            if value and counts[k, value]:
+                result["repeated " + k] = -weight * counts[k, value]
+        if mix and counts["source", source(c)]:
+            result["repeated category"] = -12 * counts["source", source(c)]
+        return result
+
     while pool and len(selected) < limit:
-        options = []
-        while groups and not options:
-            group = groups.pop(0)
-            options = [c for c in pool if (c["kind"], c["in_recap_queue"]) == group]
         best = min(
-            options or pool,
+            pool,
             key=lambda c: (
-                penalty(c) - c["score"],
+                -c["score"] - sum(adjustments(c).values()),
                 -date.fromisoformat(c["date"]).toordinal(),
                 c["kind"],
                 c["subject"],
                 c["rank"],
             ),
         )
-        best["selection_score"] = best["score"] - penalty(best)
+        best["adjustments"] = adjustments(best)
+        best["selection_score"] = best["score"] + sum(best["adjustments"].values())
         for k in ("topic", "team", "competition", "gender"):
-            counts[k, best[k]] += 1
+            value = team_key(best["competition"], best[k]) if k == "team" else best[k]
+            counts[k, value] += 1
+        counts["source", source(best)] += 1
         selected.append(best)
         pool = [
             c
@@ -329,7 +342,7 @@ def shortlist(
             if (c["kind"], c["subject"]) != (best["kind"], best["subject"])
         ]
     for c in selected:
-        del c["_lead"]
+        c.pop("_lead", None)
     return {
         "latest_catalog_date": latest,
         "catalog_lag_days": (today - date.fromisoformat(latest)).days
@@ -339,7 +352,7 @@ def shortlist(
         "synced": sync[0],
         "catalog_version": sync[1],
         "as_of": today.isoformat(),
-        "candidates": len(candidates),
+        "candidates": len(candidates) + len(scheduled),
         "picks": selected,
     }
 

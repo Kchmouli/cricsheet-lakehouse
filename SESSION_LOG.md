@@ -4,6 +4,13 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-29 | Daily ranking
+
+Replaced fixed daily category order with score-based selection including
+scheduled and evergreen candidates. Verified 124 targeted tests and a local
+December 29 schedule in memory. No exports or decisions. Next, assess
+milestone eligibility and calibrate selection against reviewed examples.
+
 ## 2026-12-29 | Comparable match conditions
 
 Rebuilt the derived recap queue and insight store with rules v2. All 48,240
@@ -35,8 +42,3 @@ Verified 135 targeted checks on the historical catalog plus the separate Spark
 team test. Live BBL has 670 fixtures against the pinned 668. Live Kohli, Rayudu,
 World Cup and WPL checks matched expectations. Next, verify coverage per metric
 and edition before lifting holds. No exports or approval changes.
-
-## 2026-12-28 | Artwork and revision requests
-
-Configured the private A2.2 default locally. Re-rendered one historical Rayudu preview separately.
-Verified desktop and mobile request copying and access to 58 older exports. No decisions or publishing.

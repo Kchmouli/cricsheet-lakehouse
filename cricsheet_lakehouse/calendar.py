@@ -13,7 +13,7 @@ from zipfile import BadZipFile
 from . import brand
 from .approval import claim_keys
 from .eligibility import team_key
-from .insight_rank import recent_facts
+from .insight_rank import preview_score, recent_facts
 from .preview import preview, schedule
 from .social import CREDIT, render, scoped_story
 from .timing import away_option, india_today, window
@@ -38,7 +38,7 @@ def subjects(c):
     return {"team:" + c["team"].casefold()}
 
 
-def plan(db, rows, today, days, capacity, history, archives=None, *, away=(), recent=()):
+def plan(db, rows, today, days, capacity, history, archives=None, *, away=(), recent=(), ranked=False):
     if capacity < 1:
         raise ValueError("Use a positive daily limit")
     dates = dict(db.execute("SELECT match_id,date FROM matches"))
@@ -76,7 +76,10 @@ def plan(db, rows, today, days, capacity, history, archives=None, *, away=(), re
         evergreen_used = False
 
         def priority(option, daily=daily):
-            entry, _, c, rank, sample, _, historic, repeated = option
+            entry, _, c, rank, sample, latest, historic, repeated = option
+            if ranked:
+                points = preview_score(c, sample, latest, today)
+                return (12 * repeated - sum(points.values()), rank, c["id"])
             row = entry["request"]
             return (
                 repeated,
@@ -109,7 +112,7 @@ def plan(db, rows, today, days, capacity, history, archives=None, *, away=(), re
                 if (o[0]["request"].get("kind") == "evergreen") == bool(chosen)
             ]
             entry, report, c, rank, sample, latest, historic, repeated = min(
-                preferred or allowed, key=priority
+                allowed if ranked else (preferred or allowed), key=priority
             )
             row = entry["request"]
             if row.get("kind") == "evergreen":
