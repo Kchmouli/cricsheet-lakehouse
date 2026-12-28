@@ -272,6 +272,53 @@ class Store(unittest.TestCase):
         links = insight_rank.competition_links(self.db, [fixture], date(2025, 2, 2))
         self.assertEqual(set(links), {"b"})
 
+    def test_recurring_milestones(self):
+        self.db.execute("BEGIN")
+        row = dict(competition="Cup", gender="female", level="club", format="T20",
+                   balls_per_over=6, team="A")
+        for n in range(1, 5):
+            for index in range(25 * n):
+                mid = f"game-{n}-{index}"
+                self.add(mid, 1)
+                self.db.execute(
+                    "INSERT INTO figures VALUES(?,1,'A','B',?,'Player',1,?,30,0,24,20,?,0,0,0)",
+                    (mid, str(n), 39 if index < 10 else 40, 1 if index == 0 else 2),
+                )
+        watch = daily.milestone_watch(self.db, [row], date(2025, 1, 5))
+        for metric, step, gap in (("runs", 1000, 10), ("wickets", 50, 1)):
+            self.assertEqual(
+                [(m["target"], m["gap"]) for m in watch if m["metric"] == metric],
+                [(n * step, gap) for n in range(1, 5)],
+            )
+
+    def test_batting_bowling_fielding_milestones(self):
+        self.db.execute("BEGIN")
+        row = dict(competition="Cup", gender="female", level="club", format="T20",
+                   balls_per_over=6, team="A")
+        for i in range(49):
+            mid = f"match-{i}"
+            self.add(mid, 1)
+            runs = 100 if i < 4 else 50 if i < 13 else 0
+            self.db.execute(
+                "INSERT INTO figures VALUES(?,1,'A','B','p','Player',1,?,20,0,20,10,?,?,?,?)",
+                (mid, runs, 5 if i < 4 else 0, int(i < 23), int(i < 9), int(i < 19)),
+            )
+        watch = daily.milestone_watch(self.db, [row], date(2025, 1, 5))
+        self.assertEqual({m["metric"]: (m["total"], m["target"]) for m in watch}, {
+            "batting innings": (49, 50), "balls faced": (980, 1000),
+            "fifties": (9, 10), "centuries": (4, 5),
+            "legal balls bowled": (980, 1000), "five-wicket hauls": (4, 5),
+            "catches": (23, 25), "stumpings": (9, 10), "run-out involvements": (19, 20),
+        })
+        self.add("next", 2)
+        self.db.execute(
+            "INSERT INTO figures VALUES('next',1,'A','B','p','Player',1,50,20,0,20,10,5,2,1,1)"
+        )
+        self.db.execute(
+            "INSERT INTO figures VALUES('next',2,'A','B','p','Player',1,100,20,0,20,10,0,0,0,0)"
+        )
+        self.assertFalse(daily.milestone_watch(self.db, [row], date(2025, 1, 5)))
+
     def test_milestone_watch(self):
         day = date(2025, 1, 5)
         fixture = dict(date=day.isoformat(), competition="Cup", team="A", opponent="B",

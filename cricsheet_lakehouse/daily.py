@@ -66,6 +66,22 @@ def category(item):
     return "Series review" if item["kind"] == "series" else "Match review"
 
 
+# Metric -> (recurring interval, inclusive warning distance).
+MILESTONES = {
+    "runs": (1000, 50),
+    "wickets": (50, 3),
+    "batting innings": (50, 1),
+    "balls faced": (1000, 30),
+    "fifties": (10, 1),
+    "centuries": (5, 1),
+    "legal balls bowled": (1000, 24),
+    "five-wicket hauls": (5, 1),
+    "catches": (25, 2),
+    "stumpings": (10, 1),
+    "run-out involvements": (10, 1),
+}
+
+
 def milestone_watch(db, requests, today):
     """Find nearby thresholds in recorded competition figures, across seasons."""
     scopes = {}
@@ -85,40 +101,53 @@ def milestone_watch(db, requests, today):
         rows = db.execute(
             """WITH appearances AS (
                 SELECT f.player_id, f.player, f.team, m.date, m.match_id,
-                       sum(f.runs) AS runs, sum(f.wickets) AS wickets
+                       sum(f.runs) AS runs, sum(f.wickets) AS wickets,
+                       sum(f.batted) AS batting, sum(f.balls) AS faced,
+                       sum(f.runs BETWEEN 50 AND 99) AS fifties,
+                       sum(f.runs >= 100) AS centuries,
+                       sum(f.legal_balls) AS bowled, sum(f.wickets >= 5) AS hauls,
+                       sum(f.catches) AS catches, sum(f.stumpings) AS stumpings,
+                       sum(f.run_outs) AS involvements
                 FROM matches m JOIN figures f USING(match_id)
                 WHERE m.competition=? AND m.gender=? AND m.level=? AND m.format=?
                   AND m.balls_per_over=? AND m.date<? AND f.player_id<>''
                 GROUP BY f.player_id, m.match_id, f.team, f.player
             ), totals AS (
-                SELECT *, sum(runs) OVER w AS total_runs, sum(wickets) OVER w AS total_wickets,
+                SELECT player_id, player, team, date,
+                       sum(runs) OVER w AS runs, sum(wickets) OVER w AS wickets,
+                       sum(batting) OVER w AS "batting innings", sum(faced) OVER w AS "balls faced",
+                       sum(fifties) OVER w AS fifties, sum(centuries) OVER w AS centuries,
+                       sum(bowled) OVER w AS "legal balls bowled",
+                       sum(hauls) OVER w AS "five-wicket hauls",
+                       sum(catches) OVER w AS catches, sum(stumpings) OVER w AS stumpings,
+                       sum(involvements) OVER w AS "run-out involvements",
                        min(date) OVER w AS first_seen, count(*) OVER w AS games,
                        row_number() OVER (
                            PARTITION BY player_id ORDER BY date DESC, match_id DESC
                        ) AS position
                 FROM appearances WINDOW w AS (PARTITION BY player_id)
             )
-            SELECT player_id, player, team, date, total_runs, total_wickets, first_seen, games
+            SELECT *
             FROM totals WHERE position=1 AND date>=?""",
             (*scope, today.isoformat(), since),
         )
-        for pid, name, team, last, runs, wickets, first, games in rows:
-            if team.casefold() not in sides:
+        rows.row_factory = sqlite3.Row
+        for row in rows:
+            if row["team"].casefold() not in sides:
                 continue
-            for metric, total, step, margin in (
-                ("runs", runs, 1000, 50), ("wickets", wickets, 50, 3)
-            ):
+            for metric, (step, margin) in MILESTONES.items():
+                total = row[metric]
                 gap = step - total % step
                 if gap <= margin:
                     results.append({
                         "competition": scope[0], "gender": scope[1], "level": scope[2],
                         "format": scope[3], "balls_per_over": scope[4],
-                        "player_id": pid, "player": name, "team": team,
+                        "player_id": row["player_id"], "player": row["player"], "team": row["team"],
                         "metric": metric, "total": total, "target": total + gap,
-                        "gap": gap, "first": first, "last": last, "matches": games,
+                        "gap": gap, "first": row["first_seen"], "last": row["date"], "matches": row["games"],
                     })
     return sorted(results, key=lambda r: (
-        r["gap"] / (50 if r["metric"] == "runs" else 3),
+        r["gap"] / MILESTONES[r["metric"]][1],
         r["competition"], r["player_id"], r["metric"], r["gender"], r["level"],
         r["format"], r["balls_per_over"],
     ))
@@ -412,12 +441,12 @@ p{white-space:pre-wrap}strong{font: bold 1.5rem Georgia}em{color:#bf2313}</style
         )
         for m in report["milestones"]:
             parts.append(
-                f"<article><b>{esc(m['player'])} ? {esc(m['team'])}</b>"
-                f"<p>{m['total']:,} {esc(m['metric'])} recorded ? "
+                f"<article><b>{esc(m['player'])} &middot; {esc(m['team'])}</b>"
+                f"<p>{m['total']:,} {esc(m['metric'])} recorded &middot; "
                 f"{m['gap']} short of {m['target']:,}</p>"
-                f"<small>{esc(m['competition'])} ? {esc(m['gender'])} ? "
-                f"{esc(m['level'])} ? {esc(m['format'])} ? {m['balls_per_over']} balls per over</small>"
-                f"<small>{m['matches']} matches with figures ? {esc(m['first'])} to {esc(m['last'])}</small></article>"
+                f"<small>{esc(m['competition'])} &middot; {esc(m['gender'])} &middot; "
+                f"{esc(m['level'])} &middot; {esc(m['format'])} &middot; {m['balls_per_over']} balls per over</small>"
+                f"<small>{m['matches']} matches with figures &middot; {esc(m['first'])} to {esc(m['last'])}</small></article>"
             )
     if report["tour_status"]:
         parts.append("<h2>Tour reviews</h2>")

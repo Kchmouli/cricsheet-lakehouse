@@ -429,8 +429,25 @@ that scope within the previous 180 days. Figures are grouped by Cricsheet
 player ID across teams and seasons in the same competition, gender, level,
 format and balls per over. The cutoff is yesterday in India.
 
-Review players within 50 runs of the next multiple of 1,000 or three
-bowler wickets of the next multiple of 50. Match counts include only games
+The watch tracks the next multiple of each interval. A player on 2,000
+runs has already reached that mark and next appears at 2,950.
+
+| Competition statistic | Interval | Alert when short by |
+| --- | ---: | ---: |
+| Runs | 1,000 | 1?50 |
+| Bowler wickets | 50 | 1?3 |
+| Batting innings | 50 | 1 |
+| Balls faced | 1,000 | 1?30 |
+| Fifties (50?99 per innings) | 10 | 1 |
+| Centuries (100 or more per innings) | 5 | 1 |
+| Legal balls bowled | 1,000 | 1?24 |
+| Five-wicket hauls (at least five in one innings) | 5 | 1 |
+| Catches | 25 | 1?2 |
+| Stumpings | 10 | 1 |
+| Run-out involvements | 10 | 1 |
+
+Catches include caught and bowled. A shared run-out can credit multiple
+named fielders. Super overs are excluded. Match counts include only games
 with figures for that player. Dates are match start dates. These are
 catalog totals. Check delayed files, official totals and current squads
 before making claims. The watch never creates drafts or consumes pick slots.
