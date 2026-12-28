@@ -533,7 +533,7 @@ and bowled. Dates are match start dates. These are
 catalog totals. Check delayed files, official totals and current squads
 before making claims. The watch never creates drafts or consumes pick slots.
 
-Run `python -m cricsheet_lakehouse.daily --schedule data/week.json --html data/social/review.html`
+Run `python -m cricsheet_lakehouse.daily --schedule data/week.json --html data/social/daily-ideas.html`
 with a checked calendar schedule and a new HTML path. JSON goes to standard
 output. Omit the schedule for a quiet day. Supply matching --archive paths
 for advanced profiles. The default is today in IST. Use --day YYYY-MM-DD

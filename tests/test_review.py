@@ -1,8 +1,10 @@
+import json
 import sqlite3
 import unittest
 from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from cricsheet_lakehouse.approval import ledger, snapshot
 from cricsheet_lakehouse.review import build, readiness
@@ -54,6 +56,53 @@ class Review(unittest.TestCase):
         (self.root / "review.html").write_text("user page")
         with self.assertRaises(ValueError):
             self.page()
+
+    def test_checked_recap_and_launch_counts(self):
+        (self.folder / "story.json").write_text(json.dumps({
+            "slides": [1], "posts": ["test"], "recap": {"id": "cup"},
+            "evidence": {"leads": [{"topic": "runs", "runs": 54}]},
+            "date": "2026-12-01",
+        }))
+        (self.root / "launch-plan.json").write_text(json.dumps({
+            "start": "2026-12-28", "days": {"2026-12-28": self.folder.name}, "reserves": [],
+        }))
+        version = snapshot(self.folder, "x")[0]
+        with closing(sqlite3.connect(self.db)) as db, db:
+            ledger(db)
+            db.execute("INSERT INTO decisions(folder,platform,version,action) VALUES (?,'x',?,'approve')",
+                       (str(self.folder.resolve()), version))
+        before = self.db.read_bytes()
+        with patch("cricsheet_lakehouse.approval.preflight", side_effect=[
+            ValueError("Stale <source>"), {"warnings": ["Verify wording"], "evidence_dates": ["2026-12-01"]},
+        ]):
+            html = build(self.root, self.db, verify=True).read_text(encoding="utf8")
+        self.assertIn('class="x" data-check="blocked"', html)
+        self.assertIn('class="instagram" data-check="warning"', html)
+        self.assertIn("Stale &lt;source&gt;", html)
+        self.assertIn("Evidence dates: 2026-12-01", html)
+        self.assertIn("X &middot; 0 days approved", html)
+        self.assertIn("Check blocked", html)
+        self.assertEqual(self.db.read_bytes(), before)
+
+    def test_standalone_card_and_malformed_recap(self):
+        (self.folder / "story.json").write_text('{"slides":[1],"posts":[1],"recap":{}}')
+        single = self.root / "selected"
+        single.mkdir()
+        for suffix in (".txt", "-portrait.png", "-square.png"):
+            (single / ("01" + suffix)).write_bytes(b"draft")
+        (single / "01.json").write_text('{"story":{"id":"card"}}')
+        with patch("cricsheet_lakehouse.approval.preflight", return_value={}):
+            html = build(self.root, self.db, verify=True).read_text(encoding="utf8")
+        self.assertIn('data-folder="selected"', html)
+        self.assertIn('data-check="passed"', html)
+        self.assertIn('data-check="blocked"', html)
+        self.assertFalse(self.db.exists())
+
+    def test_changed_during_check(self):
+        with patch("cricsheet_lakehouse.review.check", return_value={"version": "other"}):
+            html = build(self.root, self.db, verify=True).read_text(encoding="utf8")
+        self.assertIn("changed during review", html)
+        self.assertFalse(self.db.exists())
 
     def test_readiness(self):
         approved = {"x": "approve", "instagram": "changed"}

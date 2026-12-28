@@ -4,6 +4,13 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-28 | Unified owner queue
+
+Review --check combines per-platform replay and publication warnings with
+decisions for recaps, standalone cards and calendar exports. 57 tests passed.
+Edge checks passed at 375 and 1280 px with temporary drafts. Next review
+the manual handoff for X and Instagram.
+
 ## 2026-12-28 | Bowling milestone pace
 
 63 targeted tests passed. Independent replay of 1,242 IPL matches agreed
@@ -28,10 +35,3 @@ Added scheduled-side proximity to four historical competition highs.
 58 tests passed. Independent checks covered four leagues and six positive
 historical sixes snapshots across IPL and WPL. Next assess milestone
 comparisons by innings and balls.
-
-## 2026-12-28 | Milestone speed
-
-Added as-of rankings with ties. Unlisted substitute fielding does not
-count as a match. 58 tests passed. Independent SQL across 93 IPL players
-with 50 sixes found no remaining ranking discrepancies. Next review
-proximity to competition records.

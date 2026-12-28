@@ -715,11 +715,23 @@ and opens the local review snapshot. From a terminal, use the following
 command and open the resulting HTML file.
 
 ```sh
-python -m cricsheet_lakehouse.review data/social
+python -m cricsheet_lakehouse.review data/social --check
 ```
 
-Filter by collection, platform and status. Selecting Both matches a status
-on either platform. Expand platform names to read captions, scroll the images
+Open `data/social/review.html` locally. Keep daily research in a separate
+file such as `daily-ideas.html`. Run from the repository root so evidence
+checks use the local data directory. Omit `--check` for a quick snapshot
+with no evidence replay. The quick inventory counts existing decisions.
+
+Filter by collection, platform, owner decision and check result. With Both
+selected, a single platform must satisfy both filters. The checked view
+replays each platform, shows evidence dates and surfaces stale evidence,
+publication history and overlap warnings. Blocked approvals are excluded
+from the checked inventory count. Warnings need manual review. A passed
+check never grants approval. Rebuild after source refreshes and run the
+individual final check again before manual posting.
+
+Recaps, standalone rendered cards and calendar exports share this queue. Expand platform names to read captions, scroll the images
 for other sizes or slides, and follow Evidence to check the source. Calendar
 slots without rendered media appear as incomplete. Standalone series and
 reserve exports with story.json are included.
