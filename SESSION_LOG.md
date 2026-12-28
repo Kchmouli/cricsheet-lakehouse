@@ -4,6 +4,13 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-28 | Milestone speed
+
+Added as-of rankings with ties. Unlisted substitute fielding does not
+count as a match. 58 tests passed. Independent SQL across 93 IPL players
+with 50 sixes found no remaining ranking discrepancies. Next review
+proximity to competition records.
+
 ## 2026-12-28 | Schema 7 verified
 
 Upgraded the local catalog after staging and backup. Compared all 1,242 IPL
@@ -29,10 +36,3 @@ Schema 7 supports recurring listed appearances and shared Player of the
 Match awards. Missing award data is flagged. 42 tests passed with fixtures
 and the pinned baseline. Production catalog unchanged. Next consider
 all-rounder combinations.
-
-## 2026-12-28 | Boundary milestones
-
-Schema 6 backfills batter boundaries on catalog refresh. Sixes recur every
-50, fours every 100. Removed four routine activity alerts. 36 tests passed
-using pinned historical data after the moving catalog exceeded the BBL
-baseline by two matches. Production catalog unchanged.

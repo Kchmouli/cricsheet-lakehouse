@@ -6,6 +6,7 @@ import sqlite3
 from contextlib import closing
 from datetime import date, timedelta
 from html import escape
+from itertools import groupby
 from pathlib import Path
 from zipfile import BadZipFile
 
@@ -147,6 +148,7 @@ def figure_appearances(db):
     return f"""
                 SELECT f.player_id, f.player, f.team, m.date, m.match_id,
                        sum(f.runs) AS runs, sum(f.wickets) AS wickets,
+                       max(f.batted OR f.legal_balls OR f.conceded OR f.wickets OR f.runs) AS active,
                        max(b.fours) AS fours, max(b.sixes) AS sixes,
                        sum(f.runs BETWEEN 50 AND 99) AS fifties,
                        sum(f.runs >= 100) AS centuries,
@@ -251,6 +253,80 @@ def milestone_report(db, requests, today):
     return {"milestones": results, "all_rounder_milestones": doubles}
 
 
+def compare_speeds(db, scope, hits):
+    """Rank first crossings by listed appearances within one competition scope."""
+    if not hits or not lineup_ready(db):
+        return
+    requests = {}
+    for hit in hits:
+        for crossing in hit["crossings"]:
+            metric, target = crossing["metric"], crossing["target"]
+            if metric == "all-rounder double":
+                key = tuple(sorted(target.items()))
+            elif metric in ("runs", "wickets", "fours", "sixes"):
+                key = ((metric, target),)
+            else:
+                continue
+            requests.setdefault(key, []).append((hit, crossing))
+    if not requests:
+        return
+    cutoff = (date.fromisoformat(max(h["date"] for h in hits)) + timedelta(days=1)).isoformat()
+    # Unlisted substitute fielders can take catches without an appearance.
+    # Unlisted batting/bowling activity instead makes the count uncertain.
+    rows = db.execute(f"""
+        WITH stats AS ({figure_appearances(db)}), events AS (
+            SELECT l.player_id, l.match_id, m.date, 1 AS listed,
+                   0 AS runs, 0 AS wickets, 0 AS fours, 0 AS sixes
+            FROM lineups l JOIN matches m USING(match_id)
+            WHERE m.competition=? AND m.gender=? AND m.level=? AND m.format=?
+              AND m.balls_per_over=? AND m.date<?
+            UNION ALL
+            SELECT player_id, match_id, date, 0, runs, wickets, fours, sixes
+            FROM stats WHERE active
+            UNION ALL
+            SELECT x.player_id, x.match_id, m.date, 0, 0, 0, 0, 0
+            FROM lineup_conflicts x JOIN matches m USING(match_id)
+            WHERE m.competition=? AND m.gender=? AND m.level=? AND m.format=?
+              AND m.balls_per_over=? AND m.date<?
+        )
+        SELECT player_id, date, match_id, max(listed)=0 AS missing,
+               count(*) OVER (PARTITION BY player_id,date) AS same_day,
+               sum(runs) AS runs, sum(wickets) AS wickets,
+               sum(fours) AS fours, sum(sixes) AS sixes
+        FROM events GROUP BY player_id, date, match_id
+        ORDER BY player_id, date, match_id
+    """, (*scope, cutoff) * 3)
+    rows.row_factory = sqlite3.Row
+
+    records = {key: {} for key in requests}
+    for pid, games in groupby(rows, key=lambda r: r["player_id"]):
+        totals = dict.fromkeys(("runs", "wickets", "fours", "sixes"), 0)
+        pending = set(requests)
+        for count, row in enumerate(games, 1):
+            if row["missing"] or not pending:
+                break
+            for metric in totals:
+                totals[metric] += row[metric] or 0
+            for key in tuple(pending):
+                if all(totals[metric] >= threshold for metric, threshold in key):
+                    pending.remove(key)
+                    if row["same_day"] == 1:
+                        records[key][pid] = (row["date"], row["match_id"], count)
+    for key, comparisons in requests.items():
+        for hit, crossing in comparisons:
+            own = records[key].get(hit["player_id"])
+            if not own or own[1] != hit["match_id"]:
+                continue
+            sample = [n for day, _, n in records[key].values() if day <= hit["date"]]
+            if len(sample) < 2:
+                continue
+            crossing["speed"] = {
+                "appearances": own[2], "rank": 1 + sum(n < own[2] for n in sample),
+                "tied": sample.count(own[2]) > 1, "players": len(sample),
+                "fastest": min(sample),
+            }
+
+
 def achieved_milestones(db, today, queue):
     """Replay dated competition totals for recent or newly delivered matches."""
     history = db.execute("SELECT history FROM checkpoint").fetchone()[0]
@@ -288,6 +364,7 @@ def achieved_milestones(db, today, queue):
               AND m.balls_per_over=? AND m.date<?
         """, {"matches played": "games", "Player of the Match awards": "award"}))
     for scope, targets in scopes.items():
+        start_index = len(found)
         for source, query, metrics in sources:
             sums = ", ".join(
                 f"sum(coalesce({column},0)) OVER w AS total_{column}"
@@ -335,6 +412,7 @@ def achieved_milestones(db, today, queue):
                         "player": row["player"], "team": row["team"], "source": source,
                         "crossings": crossings,
                     })
+        compare_speeds(db, scope, found[start_index:])
     return sorted(found, key=lambda r: (r["date"], r["match_id"], r["player_id"], r["source"]), reverse=True)
 
 
@@ -658,6 +736,13 @@ p{white-space:pre-wrap}strong{font: bold 1.5rem Georgia}em{color:#bf2313}</style
                     f"<p>{esc(c['metric'])} &middot; target {milestone_value(c['target'])}"
                     f" &middot; {milestone_value(c['before'])} to {milestone_value(c['after'])}</p>"
                 )
+                if speed := c.get("speed"):
+                    rank = "Joint rank" if speed["tied"] else "Rank"
+                    parts.append(
+                        f"<small>{speed['appearances']} listed appearances. "
+                        f"{rank} {speed['rank']} of {speed['players']} recorded qualifiers "
+                        f"through {esc(m['date'])}. Fewest appearances: {speed['fastest']}.</small>"
+                    )
             parts.append("</article>")
     if report.get("boundaries_available") is False:
         parts.append("<p>Refresh the catalog to enable fours and sixes milestones.</p>")

@@ -446,6 +446,20 @@ are excluded as candidates. Dates are match starts. Confirm completeness
 before treating a recorded crossing as an official record. Schema 5 lacks
 boundaries and schemas before 7 lack lineup and award coverage.
 
+The optional `speed` field compares the number of listed appearances
+needed to reach runs, wickets, fours, sixes or an all-rounder double.
+Appearances include games without individual figures. Each comparison uses
+first crossings through the match start date, across teams in the same
+competition, gender, level, format and balls-per-over scope. Rank is one
+plus the number of faster players. Equal counts share a rank. At least
+two recorded qualifiers are required.
+
+An unresolved appearance count (missing player lineup despite batting or bowling activity,
+conflicting team IDs or two appearances on the crossing date) prevents
+ranking. Fielding alone by an unlisted substitute adds no appearance. Gaps in the source archives can still affect the sample. These
+comparisons describe recorded matches, and require independent verification
+before claiming an official fastest performance.
+
 The daily report also groups all-rounder targets by player under
 `all_rounder_milestones`. It checks 1,000 runs with 50 or 100 wickets,
 2,000 with 100 and 3,000 with 200. Both totals must be within reach

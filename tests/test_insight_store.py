@@ -370,6 +370,48 @@ class Store(unittest.TestCase):
         )
         self.assertFalse(daily.milestone_watch(self.db, [row], date(2025, 1, 5)))
 
+    def test_speed_by_appearance_and_match_date(self):
+        self.db.execute("BEGIN")
+        self.add("later", 4)
+        self.add("same", 3)
+        for pid, mids in {
+            "p": ["a", "b"], "tie": ["a", "b"], "fast": ["a"],
+            "future": ["later"], "other": ["c"], "missing": ["a", "b"],
+            "ambiguous": ["b", "same"], "conflict": ["a", "b"],
+        }.items():
+            for mid in mids:
+                if pid == "conflict" and mid == "a":
+                    self.db.execute("INSERT INTO lineup_conflicts VALUES (?,?)", (mid, pid))
+                    continue
+                if pid != "missing" or mid != "a":
+                    self.db.execute("INSERT INTO lineups VALUES (?,?,?,'A',0)", (mid, pid, pid))
+                if mid != mids[-1] and pid != "missing":
+                    continue  # Listed but did not bat or bowl.
+                score = 1000 if mid == mids[-1] else 1
+                self.db.execute(
+                    "INSERT INTO figures VALUES(?,1,'A','B',?,?,1,?,10,0,10,0,50,0,0,0)",
+                    (mid, pid, pid, score),
+                )
+                self.db.execute("INSERT INTO boundaries VALUES (?,?,100,50)", (mid, pid))
+        # A catch as an unlisted substitute does not invalidate the later crossing.
+        self.db.execute(
+            "INSERT INTO figures VALUES('a',1,'A','B','future','future',0,0,0,0,0,0,0,1,0,0)"
+        )
+        hits = daily.achieved_milestones(self.db, date(2025, 1, 6), {})
+        players = {h["player_id"]: h for h in hits}
+        for metric in ("runs", "wickets", "sixes", "fours", "all-rounder double"):
+            crossing = next(c for c in players["p"]["crossings"] if c["metric"] == metric)
+            self.assertEqual(crossing["speed"], {
+                "appearances": 2, "rank": 2, "tied": True, "players": 3, "fastest": 1,
+            })
+        for pid in ("missing", "conflict", "fast", "other", "ambiguous"):
+            self.assertFalse(any("speed" in c for c in players[pid]["crossings"]))
+        self.assertEqual(players["future"]["crossings"][0]["speed"]["players"], 4)
+        self.db.execute("DROP TABLE lineups")
+        legacy = daily.achieved_milestones(self.db, date(2025, 1, 6), {})
+        self.assertTrue(legacy)
+        self.assertFalse(any("speed" in c for h in legacy for c in h["crossings"]))
+
     def test_achieved_milestones_replay(self):
         for mid, number, runs, wickets in (
             ("a", 1, 980, 49), ("b", 1, 15, 0), ("b", 2, 10, 2),
@@ -432,6 +474,10 @@ class Store(unittest.TestCase):
         self.assertEqual([c["metric"] for c in hit["crossings"]], ["centuries", "five-wicket hauls"])
         html = daily.page(report)
         self.assertIn("Milestones reached", html)
+        hit["crossings"][0]["speed"] = {
+            "rank": 2, "appearances": 5, "players": 4, "fastest": 3, "tied": True
+        }
+        self.assertIn("Joint rank 2 of 4", daily.page(report))
         self.assertIn("these matches only: a.", html)
         self.assertIn("&lt;Ann&gt;", html)
         self.assertNotIn("<Ann>", html)
