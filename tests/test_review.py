@@ -33,6 +33,9 @@ class Review(unittest.TestCase):
         self.assertIn("&lt;script&gt;caption", page)
         self.assertIn("Folder%20%26%20one/01.png", page)
         self.assertIn("IG draft", page)
+        self.assertIn('data-art="unverified"', page)
+        self.assertIn("Revise selected draft", page)
+        self.assertIn("Copy request", page)
 
     def test_decision_and_revision(self):
         version = snapshot(self.folder, "x")[0]

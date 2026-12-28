@@ -4,6 +4,11 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-28 | Artwork and revision requests
+
+Configured the private A2.2 default locally. Re-rendered one historical Rayudu preview separately.
+Verified desktop and mobile request copying and access to 58 older exports. No decisions or publishing.
+
 ## 2026-12-28 | Simpler draft review
 
 Rebuilt the checked owner page with a list, preview and optional launch
@@ -28,9 +33,3 @@ review the unified owner approval queue.
 All 23 added-2 records unchanged. Added-7 and added-30 probes found no
 changes across 60 and 269 records respectively. Recaps and insights synced.
 Seven-day lag remains. Next examine bowling milestone pace.
-
-## 2026-12-28 | Batting milestone pace
-
-61 targeted tests passed. Replayed 1,242 IPL matches independently.
-All 298 eligible comparisons agreed across 50 sixes, 100 fours and
-1,000 runs. Next refresh Cricsheet data.

@@ -256,7 +256,7 @@ def export_caption(parts, label, dates, c, scope):
 
 
 def render(report, period, out, channel, *, brand_dir=None):
-    theme = brand.Brand(brand_dir) if brand_dir else None
+    theme = brand.local_theme(brand_dir)
     from playwright.sync_api import sync_playwright
 
     if not report["candidates"]:
@@ -330,6 +330,7 @@ def render(report, period, out, channel, *, brand_dir=None):
             <a href="{stem}-portrait.png">Portrait</a> <a href="{stem}.txt">Caption</a> <a href="{stem}.json">Evidence</a></nav>
             <p>{escape(caption)}</p><code>{escape(c["review_key"])}</code></article>""")
         browser.close()
+    brand.mark_export(out, theme)
     (out / "index.html").write_text(
         """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Cricket draft review</title>
 <style>body{font:16px/1.45 Arial;background:#edf2eb;color:#092a30;margin:4vw}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,350px),1fr));gap:24px}article{background:white;padding:18px;border-radius:14px;overflow-wrap:anywhere}img{width:100%}p{white-space:pre-line}nav{display:flex;flex-wrap:wrap;gap:14px}a{color:#00635e;font-weight:bold}code{color:#546965}</style>

@@ -289,7 +289,7 @@ def slide(data, f, index):
 
 
 def export(data, out, channel, *, brand_dir=None):
-    theme = brand.Brand(brand_dir) if brand_dir else None
+    theme = brand.local_theme(brand_dir)
     from playwright.sync_api import sync_playwright
 
     out.mkdir(parents=True, exist_ok=False)
@@ -316,6 +316,7 @@ def export(data, out, channel, *, brand_dir=None):
         browser.close()
     (out / "instagram.txt").write_text(data["instagram"], encoding="utf-8")
     (out / "story.json").write_text(json.dumps(data, indent=2), encoding="utf-8")
+    brand.mark_export(out, theme)
     (out / "index.html").write_text(
         """<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Story review</title>
     <style>body{font:18px/1.5 Arial;margin:4vw;background:#edf2eb;color:#092a30}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,330px),1fr));gap:20px}article{background:white;padding:16px}img{width:100%}p{white-space:pre-wrap;overflow-wrap:anywhere}</style>

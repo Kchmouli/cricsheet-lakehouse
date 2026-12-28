@@ -56,15 +56,30 @@ header small{display:none}header{gap:4px}#planBtn{padding:7px;font-size:14px}.sw
 body:not(.reading) main,.reading aside{display:none}.reading #back{padding:8px}#tools{gap:6px}.switch button{min-height:40px}.slides button{min-width:42px;min-height:42px}
 #next,#prev{padding:8px 10px}.pager{margin-left:auto}#position{font-size:12px}
 }
+.art{font-size:13px;color:var(--dim);margin-bottom:8px}
+[data-art="unverified"] .art{color:#8d390f}
+#requestBox{background:white;border:1px solid var(--line);padding:14px 18px;border-radius:12px;margin-top:16px}
+#requestBox summary{font-weight:600;color:var(--red)}
+#requestBox label{display:block;margin:10px 0}
+textarea{display:block;margin-top:6px;width:100%;padding:12px;border:1px solid var(--line);border-radius:6px;font:inherit;resize:vertical}
+#copyRequest{color:white;background:var(--ink)}#feedback{display:block;margin-top:8px}
+#requestType{max-width:100%}
 </style>
 <header><div class="brand">Cric<i>By</i>Numbers</div><small>Read-only review</small><button id="planBtn" aria-expanded="false" hidden>Launch plan</button></header>
 <div class="wrap">
 <div id="plan" hidden>{{plan}}</div>
 <div class="bar"><h1>Draft review</h1><div class="switch" aria-label="Platform"><button id="x" aria-pressed="true">X</button><button id="instagram" aria-pressed="false">Instagram</button></div></div>
+<details id="requestBox"><summary>Request a change or a new post</summary>
+<label>Request <select id="requestType"><option value="edit">Revise selected draft</option><option value="new">New post</option></select></label>
+<small id="reference"></small>
+<label>What would you like?<textarea rows="2" id="brief" placeholder="Example: Compare Kohli's IPL sixes in the last five seasons. Use three slides."></textarea></label>
+<button id="copyRequest">Copy request</button>
+<small id="feedback" aria-live="polite">Paste the request into this chat or send it to Dot. This page does not submit requests or record decisions.</small>
+<textarea id="fallback" hidden readonly aria-label="Request to copy" rows="4"></textarea></details>
 <div class="layout">
 <aside><nav>
 <input id="search" type="search" aria-label="Search drafts" placeholder="Search players, teams or captions">
-<div class="row"><select id="bucket" aria-label="Queue"><option value="review">To review</option><option value="blocked">Blocked</option><option value="approved">Approved</option><option value="all">All drafts</option></select><button id="reset">Reset filters</button></div>
+<div class="row"><select id="bucket" aria-label="Queue"><option value="review">To review</option><option value="blocked">Blocked</option><option value="approved">Approved</option><option value="archive">Older artwork</option><option value="all">All drafts</option></select><button id="reset">Reset filters</button></div>
 <details id="filters"><summary>More filters</summary>
 <label>Collection<select id="collection"><option value="">All collections</option></select></label>
 <label>Decision<select id="state"><option value="">All decisions</option>{{options}}</select></label>
@@ -84,7 +99,25 @@ const blank=document.createElement('div');blank.id='empty';blank.innerHTML='<b>N
 blank.querySelector('button').onclick=()=>reset('all');list.append(blank);
 const options=[...bucket.options].map(o=>o.text);
 const pane=c=>c.querySelector('.'+platform);
+const branded=cards.some(c=>c.dataset.art==='A2.2');
+function reference(){
+ const edit=$('requestType').value==='edit';
+ const target=edit&&selected?selected.querySelector('h2').textContent+' ['+selected.dataset.folder+' / '+(selected.dataset.version||'incomplete')+']':edit?'Select a draft first':'New post';
+ $('reference').textContent=(platform==='x'?'X':'Instagram')+' / '+target;
+ $('copyRequest').disabled=edit&&!selected;
+ $('fallback').hidden=true;
+ $('feedback').textContent='Paste the request into this chat or send it to Dot. Nothing is submitted or approved here.';
+}
+$('requestType').onchange=reference;
+$('copyRequest').onclick=async()=>{
+ const brief=$('brief').value.trim();
+ if(!brief){$('brief').focus();$('feedback').textContent='Describe what you want first.';return}
+ const text=[$('reference').textContent,brief,'Use CricByNumbers A2.2 and recheck the evidence. Create a separate local draft for my review. Do not publish.'].join('\n');
+ try{await navigator.clipboard.writeText(text);$('feedback').textContent='Copied. Paste into chat or send to Dot. No approval recorded.'}
+ catch{$('fallback').hidden=false;$('fallback').value=text;$('fallback').select();$('feedback').textContent='Copy the selected text and paste it into chat or Dot.'}
+};
 const group=c=>{
+ if(branded&&c.dataset.art==='unverified'&&c.dataset[platform]!=='published')return 'archive';
  if(pane(c).dataset.check==='blocked'||c.dataset[platform]==='missing')return 'blocked';
  if(c.dataset[platform]==='approve')return 'approved';
  return ['pending','changed','changes'].includes(c.dataset[platform])?'review':'other';
@@ -109,7 +142,7 @@ for(const c of cards){
 }
 function show(c,move=false){
  if(selected){selected.hidden=true;selected.pick.removeAttribute('aria-current')}
- selected=c;const i=visible.indexOf(c);
+ selected=c;reference();const i=visible.indexOf(c);
  $('tools').hidden=!c;document.querySelector('main').hidden=!c;
  if(!c){document.body.classList.remove('reading');return}
  c.hidden=false;c.pick.setAttribute('aria-current','true');
@@ -124,7 +157,7 @@ function show(c,move=false){
  if(move)window.scrollTo(0,0);
 }
 function filter(keep=false){
- const counts={review:0,blocked:0,approved:0,all:cards.length},term=$('search').value.trim().toLowerCase();
+ const counts={review:0,archive:0,blocked:0,approved:0,all:cards.length},term=$('search').value.trim().toLowerCase();
  visible=[];
  for(const c of cards){
   const section=pane(c),kind=group(c);if(kind!=='other')counts[kind]++;
@@ -135,7 +168,7 @@ function filter(keep=false){
    (!$('checks').value||$('checks').value===section.dataset.check)&&
    [c.dataset.folder,c.querySelector('h2').textContent,c.querySelector('.meta').textContent,section.textContent].join(' ').toLowerCase().includes(term);
   c.pick.hidden=!match;
-  c.pick.querySelector('small').textContent=section.querySelector('span').textContent+' / '+section.querySelector('small').textContent;
+  c.pick.querySelector('small').textContent=(kind==='archive'?'Older artwork / ':'')+section.querySelector('span').textContent+' / '+section.querySelector('small').textContent;
   if(match)visible.push(c);
  }
  for(const [i,o] of [...bucket.options].entries())o.text=options[i]+' ('+counts[o.value]+')';
@@ -162,7 +195,7 @@ $('prev').onclick=()=>show(visible[visible.indexOf(selected)-1],true);
 $('next').onclick=()=>show(visible[visible.indexOf(selected)+1],true);
 $('back').onclick=()=>{document.body.classList.remove('reading');selected.pick.focus()};
 document.addEventListener('keydown',e=>{
- if(e.altKey||e.ctrlKey||e.metaKey||['INPUT','SELECT'].includes(e.target.tagName))return;
+ if(e.altKey||e.ctrlKey||e.metaKey||['INPUT','SELECT','TEXTAREA'].includes(e.target.tagName))return;
  if(e.key==='Escape'&&mobile.matches&&selected&&document.body.classList.contains('reading'))$('back').click();
  if(!selected||document.querySelector('main').offsetParent===null)return;
  if(e.key==='ArrowRight')$('next').click();

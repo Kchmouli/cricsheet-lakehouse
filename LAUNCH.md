@@ -5,7 +5,18 @@
 Append `--brand-dir "<path to extracted A2.2 pack>"` to a local social,
 context, preview, calendar (with `--cards`), series or turning_point export.
 Use a new output directory. For turning_point, omit the custom `--brand`
-label when selecting the pack. Omit the directory to use the original style.
+label when selecting the pack. For a persistent default, put the absolute pack path on
+one line in the ignored file `data/brand-dir.txt` and run from the project root.
+An explicit directory takes precedence. With neither setting the original style applies.
+
+Keep the local `.a2-images` file with its PNGs. Review uses matching image
+hashes to identify branded exports. The artwork date says when the image
+changed. Check the evidence separately for match coverage.
+
+To request a revision, choose X or Instagram and open the draft. Expand
+**Request a change or a new post**, choose a revision or a new post, describe
+the change, then **Copy request** and paste it into chat or Dot. This step
+does not start generation, record approval or publish anything.
 
 Use only trusted local packs. Keep brand-tokens.json, brand.css, fonts and
 logos together outside Git. The browser loads embedded assets and checks

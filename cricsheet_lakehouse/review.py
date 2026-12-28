@@ -10,6 +10,7 @@ from html import escape
 from pathlib import Path
 from urllib.parse import quote
 
+from .brand import has_brand
 from .approval import REVIEW_ERRORS, check, claim_keys, snapshot, status
 
 LABELS = {
@@ -126,6 +127,11 @@ def tile(root, folder, day, db, inventory, verify_log=None):
             elif level == "blocked" and states[platform] == "approve":
                 eligible[platform] = "blocked"
         inventory[label] = (keys, eligible, assigned)
+    artwork = "incomplete"
+    modified = ""
+    if images:
+        artwork = "A2.2" if has_brand(folder) else "unverified"
+        modified = datetime.fromtimestamp(max(p.stat().st_mtime for p in images)).date().isoformat()
     title = label.replace("/", " / ").replace("-", " ")
     subtitle = day or "Incomplete export"
     if version:
@@ -138,10 +144,12 @@ def tile(root, folder, day, db, inventory, verify_log=None):
             title = f"{story['player']} / {story.get('topic', '').replace('_', ' ').title()}"
         subtitle = ("Planned for " + day) if day else data.get("competition") or data.get("date") or label.partition("/")[0]
     parts = [
-        f'<article hidden data-folder="{escape(label)}" data-group="{group}" data-x="{states["x"]}" data-instagram="{states["instagram"]}">'
+        f'<article hidden data-art="{artwork}" data-modified="{modified}" data-version="{version[:12]}" data-folder="{escape(label)}" data-group="{group}" data-x="{states["x"]}" data-instagram="{states["instagram"]}">'
         f'<small class="meta">{escape(str(subtitle))}</small><h2>{escape(str(title))}</h2><div class="spread"><section>'
     ]
     if images:
+        label_art = "CricByNumbers A2.2" if artwork == "A2.2" else "Older or unverified artwork"
+        parts.append(f'<div class="art">{label_art} &middot; Image modified {modified}</div>')
         parts.append('<div class="images">')
         for img in images:
             link = f"{url}/{quote(img.name)}"

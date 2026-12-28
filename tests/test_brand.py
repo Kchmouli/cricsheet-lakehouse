@@ -11,6 +11,27 @@ from cricsheet_lakehouse import brand
 
 
 class BrandTest(unittest.TestCase):
+    def test_local_pack_and_export_tracking(self):
+        from unittest.mock import patch
+
+        with TemporaryDirectory() as temp:
+            folder = Path(temp).resolve()
+            config = folder / "brand-dir.txt"
+            with patch.object(brand, "Path", wraps=Path) as paths, patch.object(brand, "Brand") as theme:
+                paths.side_effect = lambda path: config if path == "data/brand-dir.txt" else Path(path)
+                self.assertIsNone(brand.local_theme())
+                config.write_text(str(folder), encoding="utf8")
+                brand.local_theme()
+                theme.assert_called_with(folder)
+                brand.local_theme(folder / "other")
+                theme.assert_called_with(folder / "other")
+            image = folder / "post.png"
+            image.write_bytes(b"original")
+            brand.mark_export(folder, theme)
+            self.assertTrue(brand.has_brand(folder))
+            image.write_bytes(b"changed")
+            self.assertFalse(brand.has_brand(folder))
+
     def test_opt_in(self):
         parser = argparse.ArgumentParser()
         brand.option(parser)

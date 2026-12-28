@@ -2,8 +2,38 @@
 
 import base64
 import json
+import hashlib
 from html import escape
 from pathlib import Path
+
+
+def local_theme(explicit=None):
+    config = Path("data/brand-dir.txt")
+    if explicit is None and config.exists():
+        explicit = Path(config.read_text(encoding="utf-8-sig").strip())
+        if not explicit.is_absolute():
+            raise ValueError("Expected an absolute path in data/brand-dir.txt")
+    return Brand(explicit) if explicit is not None else None
+
+
+def image_hashes(folder):
+    return {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in folder.glob("*.png")}
+
+
+def mark_export(folder, theme):
+    if theme:
+        (folder / ".a2-images").write_text(json.dumps(image_hashes(folder)), encoding="utf8")
+
+
+def has_brand(folder):
+    marker = folder / ".a2-images"
+    if not marker.is_file() or marker.is_symlink():
+        return False
+    try:
+        expected = json.loads(marker.read_text(encoding="utf8"))
+        return bool(expected) and expected == image_hashes(folder)
+    except (ValueError, OSError):
+        return False
 
 
 def option(parser):

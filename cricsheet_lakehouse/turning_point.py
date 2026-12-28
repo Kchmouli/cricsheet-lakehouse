@@ -128,11 +128,11 @@ def main():
     p.add_argument("--archive", type=Path, action="append", required=True)
     group = p.add_mutually_exclusive_group()
     brand.option(group)
-    group.add_argument("--brand", default="CRICKET / IN NUMBERS")
+    group.add_argument("--brand")
     p.add_argument("--out", type=Path, required=True)
     args = p.parse_args()
     try:
-        theme = brand.Brand(args.brand_dir) if args.brand_dir else None
+        theme = brand.local_theme(args.brand_dir) if args.brand is None else None
         if not all(mid.isdecimal() for mid in args.matches):
             raise ValueError("Use numeric catalog IDs")
         with closing(
@@ -176,11 +176,12 @@ def main():
                 if theme:
                     brand.show(page, theme.match(data))
                 else:
-                    page.set_content(render(data, args.brand))
+                    page.set_content(render(data, args.brand or "CRICKET / IN NUMBERS"))
                     page.evaluate(
                         """() => {for(const el of document.querySelectorAll('.row b,h1')){let n=parseFloat(getComputedStyle(el).fontSize);while((el.scrollWidth>el.clientWidth||el.clientHeight>(el.tagName=='H1'?420:110))&&n>28)el.style.fontSize=(--n)+'px'}if(document.body.scrollHeight>1350||document.body.scrollWidth>1080)throw Error('overflow')}"""
                     )
                 page.screenshot(path=folder / "01.png")
+                brand.mark_export(folder, theme)
                 (folder / "story.json").write_text(
                     json.dumps(data, indent=2), encoding="utf-8"
                 )
