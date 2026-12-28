@@ -588,9 +588,11 @@ These weights and thresholds are provisional editorial choices.
 Daily review awards 25 points for both opponents from one scheduled fixture
 or 12 for one side. Matchups require matching gender, level, format and balls
 per over. Club meetings also require the same competition. Each earlier pick
-from the same matchup costs 25 points. Daily match ranking discounts rarity
-by one third and adds 8 to 12 points for a major share of the innings with
-a known outcome or an unbeaten stand covering the entire winning chase.
+from the same matchup costs 12 points. Daily match ranking discounts rarity
+by one third and adds 8 to 12 points for result context, a wicketless
+economy comparison or a recovery in a losing chase. Once one of these
+stories is picked, other match leads on that topic sit out this shortlist.
+Review summaries use the recorded innings and leave source leads unchanged.
 On fixture days, stored match, series, tour and milestone ideas older than
 seven days need 60 adjusted points unless the match links both opponents.
 Explicit evergreen requests stay eligible under their own rules. Evergreen

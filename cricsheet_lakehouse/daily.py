@@ -754,6 +754,8 @@ def pick_html(i, item, *, compact=False):
                 "<small>Scheduled team in the same competition within the past 30 days. "
                 "Historical match only. Confirm the current fixture and edition.</small>"
             )
+        elif item.get("matchup"):
+            parts.append("<small>Both sides in the scheduled fixture</small>")
         elif item["fixture_link"]:
             parts.append("<small>Team in the selected schedule</small>")
         c = item["comparison"]

@@ -835,6 +835,29 @@ class Store(unittest.TestCase):
         self.assertEqual(insight_rank.match_story(dict(data, result="tie"), lead), ("", 0))
         self.assertIn("B still won", insight_rank.match_story(data, dict(lead, team="A", runs=100))[0])
 
+    def test_daily_wording(self):
+        data = dict(teams=["A", "B"], result="win", winner="B", innings=[
+            dict(team="A", runs=158, wickets=7, balls=120),
+            dict(team="B", runs=161, wickets=4, balls=115)])
+        def render(topic, team, summary="", **lead):
+            return insight_rank.daily_story(data, dict(topic=topic, team=team, summary=summary, **lead))[0]
+        share = render("batting_share", "B", "Ann scored 81", runs=81, balls_faced=45, team_runs=161)
+        self.assertIn("including extras, added 80", share)
+        self.assertEqual(share.count("Ann"), 1)
+        stand = render("partnership", "A", runs=120, team_runs=158, batters=["One", "Two"])
+        self.assertIn("B still won", stand)
+        bowl = render("wicketless_control", "A", "Pat took no wickets", legal_balls=18,
+                      conceded=12, other_conceded=149, other_balls=102)
+        self.assertIn("4.00 runs versus 8.76", bowl)
+        data["winner"] = "A"
+        data["innings"][1].update(runs=70, wickets=10)
+        recovery = render("wicket_cluster", "B", first_over=6, last_over=7, runs=2,
+                          wickets=3, recovery={"runs": 33})
+        self.assertIn("33 without loss", recovery)
+        self.assertIn("70 all out", recovery)
+        data["result"] = "tie"
+        self.assertEqual(render("batting_share", "A", "Original"), "Original")
+
     def test_daily_mix(self):
         for mid in ("a", "b", "c"):
             self.db.execute(

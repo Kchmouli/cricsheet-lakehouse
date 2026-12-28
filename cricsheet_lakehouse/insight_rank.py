@@ -97,11 +97,14 @@ def selection_reason(item):
         benchmark = {
             "partnership": "had a partnership at least this large",
             "batting_share": "had a batter contribute at least this share",
-            "wicketless_control": "conceded this few runs or fewer over the same number of legal balls",
-        }[item["topic"]]
-        unit = "wicketless performances" if item["topic"] == "wicketless_control" else "innings"
+        }.get(item["topic"])
+        if item["topic"] == "wicketless_control":
+            return (f"Across {history['sample']} previous wicketless spells of the same length, "
+                    f"{history['hits']} conceded as few runs or fewer.")
+        if item["topic"] == "batting_share" and not history["hits"]:
+            return f"No batter matched that share of the total in the previous {history['sample']} comparable innings."
         hits = history["hits"] or "None"
-        return f"{hits} of {history['sample']} earlier comparable {unit} {benchmark}."
+        return f"{hits} of {history['sample']} earlier comparable innings {benchmark}."
     lead = item["_lead"]
     topic = item["topic"]
     if topic == "partnership":
@@ -295,6 +298,56 @@ def match_story(data, lead):
     return outcome, 0
 
 
+def daily_story(data, lead):
+    """Compose one review angle from the same match, leaving stored leads intact."""
+    outcome, points = match_story(data, lead)
+    if not outcome:
+        return lead["summary"], 0
+    first, second = data["innings"]
+    winner, side = data["winner"], lead["team"]
+    topic = lead["topic"]
+    if topic == "partnership":
+        names = " and ".join(lead["batters"])
+        if points == 12:
+            return (
+                f"{names} completed the entire chase for {winner}, "
+                f"putting on {lead['runs']} in {lead['legal_balls']} legal balls without losing a wicket "
+                f"against {first['team']}.", points
+            )
+        if points == 10 and first["team"] == side and second["runs"] > first["runs"]:
+            return (
+                f"{names} put on {lead['runs']} of the {first['runs']} runs for {side}. "
+                f"{winner} still won, reaching {second['runs']}/{second['wickets']} "
+                f"in {second['balls']} legal balls.", points
+            )
+    if topic == "batting_share" and side == winner == second["team"] and points:
+        name, sep, _ = lead["summary"].partition(" scored ")
+        if sep:
+            return (
+                f"{name} made {lead['runs']} off {lead['balls_faced']} as {side} beat {first['team']}. "
+                f"The rest of the side, including extras, added {lead['team_runs'] - lead['runs']}.", points
+            )
+    if topic == "wicketless_control":
+        name, sep, _ = lead["summary"].partition(" took no wickets")
+        if sep and lead["legal_balls"] and lead["other_balls"]:
+            opponent = first["team"] if first["team"] != side else second["team"]
+            return (
+                f"{name} went wicketless against {opponent} but conceded just {lead['conceded']} "
+                f"off {lead['legal_balls']} legal balls. Per six balls, that works out to "
+                f"{6 * lead['conceded'] / lead['legal_balls']:.2f} runs versus "
+                f"{6 * lead['other_conceded'] / lead['other_balls']:.2f} for the other {side} bowlers.", 8
+            )
+    if topic == "wicket_cluster" and lead.get("recovery") and side == second["team"] != winner:
+        finish = f"{second['runs']} all out" if second["wickets"] == 10 else f"{second['runs']}/{second['wickets']}"
+        return (
+            f"{side} lost {lead['wickets']} wickets for {lead['runs']} runs in overs "
+            f"{lead['first_over']} and {lead['last_over']}. The next five brought "
+            f"{lead['recovery']['runs']} without loss, but {side} finished on "
+            f"{finish} in reply to {first['runs']}/{first['wickets']} from {winner}.", 12
+        )
+    return lead["summary"] + " " + outcome, points
+
+
 def competition_links(catalog, fixtures, today):
     """Match recent historical evidence to a scheduled side, never infer live status."""
     sides = {}
@@ -408,12 +461,11 @@ def shortlist(
                 ) in teams
                 story = {}
                 if mix and kind == "match":
-                    result, impact = match_story(data, lead)
-                    story = {"outcome": result, "story_points": impact, "matchup": pairs.get(key)}
+                    summary, impact = daily_story(data, lead)
+                    story = {"summary": summary, "story_points": impact, "matchup": pairs.get(key)}
                 history = lead.get("comparison")
                 candidates.append(
                     {
-                        **story,
                         "fixture_link": relevant,
                         "competition_link": kind == "match" and team_key(event, lead["team"])
                         in linked.get(key, ()),
@@ -432,6 +484,7 @@ def shortlist(
                         "topic": lead["topic"],
                         "team": lead["team"],
                         "summary": lead["summary"],
+                        **story,
                         "points": points,
                         "score": sum(points.values()),
                         "comparison": {
@@ -495,12 +548,12 @@ def shortlist(
         if pair := c.get("matchup"):
             result["same opponents"] = 25
             if counts["matchup", pair]:
-                result["repeated matchup"] = -25 * counts["matchup", pair]
+                result["repeated matchup"] = -12 * counts["matchup", pair]
         elif c["fixture_link"]:
             result["scheduled team"] = 12
         if mix and c["kind"] == "match":
             if c["story_points"]:
-                result["result context"] = c["story_points"]
+                result["story context"] = c["story_points"]
             if c["points"]["rarity"]:
                 result["rarity discount"] = -round(c["points"]["rarity"] / 3)
         if c["competition_link"]:
@@ -549,9 +602,8 @@ def shortlist(
             best["why_selected"] = selection_reason(best)
             if best.get("matchup"):
                 counts["matchup", best["matchup"]] += 1
-                best["why_selected"] = "Previous meeting of the scheduled sides. " + best["why_selected"]
-            if best.get("outcome"):
-                best["summary"] += " " + best["outcome"]
+            if best["topic"] == "wicket_cluster" and best.get("story_points"):
+                best["why_selected"] = "The batting side stopped losing wickets for five overs but still lost the chase."
         for k in ("topic", "team", "competition", "gender"):
             value = team_key(best["competition"], best[k]) if k == "team" else best[k]
             counts[k, value] += 1
@@ -561,6 +613,8 @@ def shortlist(
             c
             for c in pool
             if subject(c) != subject(best)
+            and not (mix and best.get("story_points") and c["kind"] == "match"
+                     and c["topic"] == best["topic"])
         ]
     for c in selected:
         c.pop("_lead", None)

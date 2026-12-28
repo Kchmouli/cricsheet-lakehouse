@@ -4,6 +4,12 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-29 | Story variety and wording
+
+83 tests passed. Checked snapshot shows four distinct topics. Stored-lead
+simulations for December 26 and 27 each returned five distinct topics.
+These still draw from similar categories. Next, expand cross-match analysis.
+
 ## 2026-12-29 | Daily matchup ranking
 
 82 targeted tests passed. Checked snapshot returned four stories, three
@@ -27,10 +33,3 @@ Optional live ranking shares daily evidence and explanations. Draft and
 alternate requests stay manual. Checked local snapshot contains five ideas.
 57 tests passed plus narrow and desktop Edge checks. Next, verify fresh
 catalog coverage and fixture inputs before selecting a launch idea.
-
-## 2026-12-29 | Daily editorial quality
-
-Daily ranking skips plain totals without a supported angle and can leave
-slots empty. All 127 targeted tests passed. Local simulation explained
-five picks from 48,274 candidates. Current claims remain on hold.
-Next, connect daily research to owner review without automatic approval.
