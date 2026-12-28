@@ -4,6 +4,12 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-28 | Bowling milestone pace
+
+63 targeted tests passed. Independent replay of 1,242 IPL matches agreed
+on all 122 eligible comparisons at 50, 100, 150 and 200 wickets. Next
+review the unified owner approval queue.
+
 ## 2026-12-28 | Cricsheet refresh
 
 All 23 added-2 records unchanged. Added-7 and added-30 probes found no
@@ -29,10 +35,3 @@ Added as-of rankings with ties. Unlisted substitute fielding does not
 count as a match. 58 tests passed. Independent SQL across 93 IPL players
 with 50 sixes found no remaining ranking discrepancies. Next review
 proximity to competition records.
-
-## 2026-12-28 | Schema 7 verified
-
-Upgraded the local catalog after staging and backup. Compared all 1,242 IPL
-matches against source boundaries and awards. Isolated conflicting IDs in
-1130677 and 1229824. 38 tests and daily review passed. Backup at
-data/schema7-check/before-schema7.sqlite. Next compare milestone speeds.

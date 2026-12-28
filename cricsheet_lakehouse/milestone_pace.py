@@ -1,13 +1,14 @@
-"""Replay the exact batting delivery for comparable competition milestones."""
+"""Replay the exact delivery for comparable competition milestones."""
 
 from collections import defaultdict
 from zipfile import BadZipFile
 
+from .benchmarks import CREDIT
 from .discover import sources
 
 
 def crossing_ball(doc, pid, metric, needed):
-    """Return innings and balls faced in this match through the crossing."""
+    """Count batting balls faced or legal balls bowled through the crossing."""
     people = doc["info"]["registry"]["people"]
     innings = balls = 0
     for inn in doc["innings"]:
@@ -16,6 +17,18 @@ def crossing_ball(doc, pid, metric, needed):
         entered = False
         for over in inn.get("overs", []):
             for ball in over["deliveries"]:
+                if metric == "wickets":
+                    if people[ball["bowler"]] != pid:
+                        continue
+                    if not entered:
+                        innings += 1
+                        entered = True
+                    extras = ball.get("extras", {})
+                    balls += "wides" not in extras and "noballs" not in extras
+                    needed -= sum(w["kind"] in CREDIT for w in ball.get("wickets", []))
+                    if needed <= 0:
+                        return innings, balls
+                    continue
                 striker = people[ball["batter"]]
                 if not entered and pid in (striker, people[ball["non_striker"]]):
                     innings += 1
@@ -40,11 +53,11 @@ def rank(value, sample):
     }
 
 
-def add_batting_pace(db, archives, requests, records, offsets):
+def add_delivery_pace(db, archives, requests, records, offsets):
     jobs = defaultdict(list)
     comparisons = []
     for key, entries in requests.items():
-        if len(key) != 1 or key[0][0] not in ("runs", "fours", "sixes"):
+        if len(key) != 1 or key[0][0] not in ("runs", "fours", "sixes", "wickets"):
             continue
         eligible = [(h, c) for h, c in entries if "speed" in c]
         if not eligible:
@@ -76,7 +89,8 @@ def add_batting_pace(db, archives, requests, records, offsets):
             crossing["pace_warning"] = "Incomplete delivery replay. Check the matching source archives."
             continue
         own = values[key, hit["player_id"]]
-        crossing["batting_pace"] = {
+        field = "bowling_pace" if crossing["metric"] == "wickets" else "batting_pace"
+        crossing[field] = {
             label: rank(own[i], [v[i] for v in sample])
             for i, label in enumerate(("innings", "balls"))
         }

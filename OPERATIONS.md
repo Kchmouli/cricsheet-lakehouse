@@ -481,6 +481,12 @@ let daily review use local landing ZIPs. If any qualifier lacks a matching
 source digest or a replayable crossing, the review retains the appearance
 ranking and displays a warning instead of ranking a smaller group.
 
+For wicket milestones, `bowling_pace` compares bowling innings and
+legal deliveries through the exact wicket. Bowling an illegal delivery
+still starts a bowling innings. Wides and no-balls add no legal deliveries.
+A stumping off a wide counts as a bowler wicket. Run-outs and super overs
+do not count. The same complete replay and match-date rules apply.
+
 The daily report also groups all-rounder targets by player under
 `all_rounder_milestones`. It checks 1,000 runs with 50 or 100 wickets,
 2,000 with 100 and 3,000 with 200. Both totals must be within reach

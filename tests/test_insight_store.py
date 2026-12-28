@@ -370,6 +370,56 @@ class Store(unittest.TestCase):
         )
         self.assertFalse(daily.milestone_watch(self.db, [row], date(2025, 1, 5)))
 
+    def test_bowling_crossing_ball(self):
+        from cricsheet_lakehouse.milestone_pace import crossing_ball
+
+        def ball(kind=None, extras=None, bowler="P"):
+            return {"bowler": bowler, "extras": extras or {},
+                    "wickets": [{"kind": kind}] if kind else []}
+
+        doc = {"info": {"registry": {"people": {"P": "p", "Q": "q"}}}, "innings": [
+            {"super_over": True, "overs": [{"deliveries": [ball("caught")]}]},
+            {"overs": [{"deliveries": [ball("bowled", bowler="Q")]}]},
+            {"overs": [{"deliveries": [ball("run out", {"noballs": 1})]}]},
+            {"overs": [{"deliveries": [ball("run out"), ball("stumped", {"wides": 1}),
+                                         ball("caught and bowled"), ball()]}]},
+        ]}
+        self.assertEqual(crossing_ball(doc, "p", "wickets", 1), (2, 1))
+        self.assertEqual(crossing_ball(doc, "p", "wickets", 2), (2, 2))
+        self.assertIsNone(crossing_ball(doc, "p", "wickets", 3))
+
+    def test_bowling_pace_includes_prior_innings(self):
+        import hashlib
+        from zipfile import ZipFile
+
+        archive = self.root / "bowling.zip"
+        with ZipFile(archive, "w") as z:
+            for mid, pid, before in (("a", "p", 0), ("b", "p", 1), ("b", "q", 2)):
+                self.db.execute("INSERT INTO lineups VALUES (?,?,'A','A',0)", (mid, pid))
+                self.db.execute(
+                    "INSERT INTO figures VALUES(?,1,'A','B',?,'A',0,0,0,0,6,10,?,0,0,0)",
+                    (mid, pid, int(before > 0)),
+                )
+            deliveries = []
+            for pid, dots in (("p", 1), ("q", 2)):
+                deliveries.extend([{"bowler": pid}] * dots)
+                deliveries.append({"bowler": pid, "wickets": [{"kind": "bowled"}]})
+                deliveries.extend([{"bowler": pid}] * (5 - dots))
+            raw = json.dumps({"info": {"registry": {"people": {"p": "p", "q": "q"}}},
+                              "innings": [{"overs": [{"deliveries": deliveries}]}]}).encode()
+            z.writestr("b.json", raw)
+            self.db.execute("UPDATE matches SET sha256=? WHERE match_id='b'",
+                            (hashlib.sha256(raw).hexdigest(),))
+
+        crossing = {"metric": "wickets", "target": 1}
+        hits = [{"player_id": "p", "date": "2025-01-03", "match_id": "b", "crossings": [crossing]}]
+        daily.compare_speeds(self.db, ("Cup", "female", "club", "T20", 6), hits, [archive])
+        self.assertNotIn("batting_pace", crossing)
+        pace = crossing["bowling_pace"]
+        self.assertEqual(pace["innings"]["count"], 2)
+        self.assertEqual(pace["balls"], {"count": 8, "rank": 2, "tied": False,
+                                         "players": 2, "fastest": 3})
+
     def test_exact_crossing_ball(self):
         from cricsheet_lakehouse.milestone_pace import crossing_ball
 
@@ -536,6 +586,10 @@ class Store(unittest.TestCase):
             "rank": 2, "appearances": 5, "players": 4, "fastest": 3, "tied": True
         }
         self.assertIn("Joint rank 2 of 4", daily.page(report))
+        hit["crossings"][0]["bowling_pace"] = {
+            "balls": {"rank": 1, "count": 1020, "players": 2, "fastest": 1020, "tied": False}
+        }
+        self.assertIn("1,020 legal balls bowled", daily.page(report))
         self.assertIn("these matches only: a.", html)
         self.assertIn("&lt;Ann&gt;", html)
         self.assertNotIn("<Ann>", html)
