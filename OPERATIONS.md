@@ -429,6 +429,14 @@ that scope within the previous 180 days. Figures are grouped by Cricsheet
 player ID across teams and seasons in the same competition, gender, level,
 format and balls per over. The cutoff is yesterday in India.
 
+The daily report also groups all-rounder targets by player under
+`all_rounder_milestones`. It checks 1,000 runs with 50 or 100 wickets,
+2,000 with 100 and 3,000 with 200. Both totals must be within reach
+(at most 50 runs and three wickets short). A completed component needs
+no further progress. Completed doubles disappear. These are recorded
+competition totals across teams and seasons, scoped to the same player
+ID, gender, level, format and balls per over. Verify coverage before use.
+
 The watch tracks the next multiple of each interval. A player on 2,000
 runs has already reached that mark and next appears at 2,950.
 

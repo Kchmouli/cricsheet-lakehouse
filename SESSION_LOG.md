@@ -4,6 +4,12 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-28 | All-rounder doubles
+
+Four targets share the existing competition figures. Overlapping goals
+appear together. 33 targeted tests passed. Next detect milestones reached
+in newly available matches.
+
 ## 2026-12-28 | Lineups and awards
 
 Schema 7 supports recurring listed appearances and shared Player of the
@@ -29,9 +35,3 @@ and sixes need separate boundary data.
 Daily review now shows dated competition totals for scheduled sides.
 27 targeted tests passed with isolated data. Confirm official totals and
 squad selection separately. Next review the consolidated owner queue.
-
-## 2026-12-28 | Competition context
-
-Scheduled sides gain six extra selection points for recent matches in
-the same competition and format scope. Daily review labels the evidence
-historical. 42 targeted tests passed. Next examine player milestones.

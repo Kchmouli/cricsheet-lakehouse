@@ -370,6 +370,36 @@ class Store(unittest.TestCase):
         )
         self.assertFalse(daily.milestone_watch(self.db, [row], date(2025, 1, 5)))
 
+    def test_all_rounder_thresholds(self):
+        for runs, wickets in ((1000, 50), (1000, 100), (2000, 100), (3000, 200)):
+            for dr, dw in ((50, 3), (1, -10), (-20, 1), (0, 1), (1, 0)):
+                targets = [
+                    t for t in daily.nearby_doubles(runs - dr, wickets - dw)
+                    if (t["run_target"], t["wicket_target"]) == (runs, wickets)
+                ]
+                self.assertEqual(len(targets), 1)
+                self.assertEqual(targets[0]["runs_needed"], max(0, dr))
+                self.assertEqual(targets[0]["wickets_needed"], max(0, dw))
+                self.assertEqual(targets[0]["run_target"], runs)
+                self.assertEqual(targets[0]["wicket_target"], wickets)
+            for dr, dw in ((51, 0), (0, 4), (0, 0), (-1, -1)):
+                self.assertNotIn(
+                    (runs, wickets),
+                    [(t["run_target"], t["wicket_target"])
+                     for t in daily.nearby_doubles(runs - dr, wickets - dw)],
+                )
+
+    def test_overlapping_doubles(self):
+        fixture = dict(competition="Cup", gender="female", level="club", format="T20",
+                       balls_per_over=6, team="A")
+        self.db.execute(
+            "INSERT INTO figures VALUES('a',1,'A','B','p','Player',1,1950,20,0,20,10,97,0,0,0)"
+        )
+        report = daily.milestone_report(self.db, [fixture, fixture], date(2025, 1, 5))
+        player, = report["all_rounder_milestones"]
+        self.assertEqual([(t["runs_needed"], t["wickets_needed"]) for t in player["targets"]],
+                         [(0, 3), (50, 3)])
+
     def test_milestone_watch(self):
         day = date(2025, 1, 5)
         fixture = dict(date=day.isoformat(), competition="Cup", team="A", opponent="B",
@@ -409,6 +439,9 @@ class Store(unittest.TestCase):
             report = daily.daily(self.root, [fixture], day, limit=1)
         self.assertEqual(len(report["picks"]), 1)
         self.assertEqual(report["milestones"], watch)
+        double, = report["all_rounder_milestones"]
+        self.assertEqual((double["player_id"], double["runs"], double["wickets"]), ("p", 950, 47))
+        self.assertIn("50 runs and 3 wickets short of 1,000 runs and 50 wickets", daily.page(report))
         html = daily.page(report)
         self.assertIn("&lt;Ann&gt;", html)
         self.assertIn("50 short of 1,000", html)

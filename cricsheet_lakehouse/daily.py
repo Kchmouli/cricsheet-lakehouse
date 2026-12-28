@@ -114,8 +114,31 @@ def lineup_totals(db, scope, today, since):
     )
 
 
+DOUBLES = ((1000, 50), (1000, 100), (2000, 100), (3000, 200))
+
+
+def nearby_doubles(runs, wickets):
+    """Both totals must be within reach and at least one must be short."""
+    for run_target, wicket_target in DOUBLES:
+        runs_needed = max(0, run_target - runs)
+        wickets_needed = max(0, wicket_target - wickets)
+        if not (runs_needed or wickets_needed):
+            continue
+        if runs_needed <= MILESTONES["runs"][1] and wickets_needed <= MILESTONES["wickets"][1]:
+            yield {
+                "run_target": run_target, "wicket_target": wicket_target,
+                "runs_needed": runs_needed, "wickets_needed": wickets_needed,
+            }
+
+
 def milestone_watch(db, requests, today):
-    """Find nearby thresholds in recorded competition figures, across seasons."""
+    """Return individual milestones for callers using the original list format."""
+    return milestone_report(db, requests, today)["milestones"]
+
+
+def milestone_report(db, requests, today):
+    """Calculate individual and combined targets from the same catalog snapshot."""
+    doubles = []
     scopes = {}
     for row in requests:
         if row.get("kind") == "evergreen" or row["competition"] == "International head-to-head":
@@ -176,6 +199,19 @@ def milestone_watch(db, requests, today):
             for row in rows:
                 if row["team"].casefold() not in sides:
                     continue
+                identity = {
+                    "competition": scope[0], "gender": scope[1], "level": scope[2],
+                    "format": scope[3], "balls_per_over": scope[4],
+                    "player_id": row["player_id"], "player": row["player"], "team": row["team"],
+                    "first": row["first_seen"], "last": row["date"], "matches": row["games"],
+                }
+                if source == "figures":
+                    targets = list(nearby_doubles(row["runs"], row["wickets"]))
+                    if targets:
+                        doubles.append({
+                            **identity, "runs": row["runs"], "wickets": row["wickets"],
+                            "targets": targets,
+                        })
                 for metric, (step, margin) in MILESTONES.items():
                     if metric not in columns:
                         continue
@@ -183,19 +219,22 @@ def milestone_watch(db, requests, today):
                     gap = step - total % step
                     if gap <= margin:
                         results.append({
-                            "competition": scope[0], "gender": scope[1], "level": scope[2],
-                            "format": scope[3], "balls_per_over": scope[4],
-                            "player_id": row["player_id"], "player": row["player"], "team": row["team"],
+                            **identity,
                             "source": source,
                             "missing_awards": row["missing_awards"] if source == "lineups" else None,
                             "metric": metric, "total": total, "target": total + gap,
-                            "gap": gap, "first": row["first_seen"], "last": row["date"], "matches": row["games"],
+                            "gap": gap,
                         })
-    return sorted(results, key=lambda r: (
+    results.sort(key=lambda r: (
         r["gap"] / MILESTONES[r["metric"]][1],
         r["competition"], r["player_id"], r["metric"], r["gender"], r["level"],
         r["format"], r["balls_per_over"],
     ))
+    doubles.sort(key=lambda r: (
+        r["competition"], r["gender"], r["level"], r["format"], r["balls_per_over"],
+        r["player_id"],
+    ))
+    return {"milestones": results, "all_rounder_milestones": doubles}
 
 
 def daily(root, rows, day, limit=5, platform=None, away=(), archives=None):
@@ -236,7 +275,7 @@ def daily(root, rows, day, limit=5, platform=None, away=(), archives=None):
         )[-1]
         boundaries_available = boundary_ready(db)
         lineups_available = lineup_ready(db)
-        milestones = milestone_watch(db, requests, today)
+        milestones = milestone_report(db, requests, today)
     scheduled = []
     for entry in schedule["drafts"]:
         row = entry["request"]
@@ -286,7 +325,7 @@ def daily(root, rows, day, limit=5, platform=None, away=(), archives=None):
     return {
         **report,
         "posting_day": day.isoformat(),
-        "milestones": milestones,
+        **milestones,
         "boundaries_available": boundaries_available,
         "lineups_available": lineups_available,
         "platform": platform or "both",
@@ -486,6 +525,27 @@ p{white-space:pre-wrap}strong{font: bold 1.5rem Georgia}em{color:#bf2313}</style
         parts.append("<p>Refresh the catalog to enable fours and sixes milestones.</p>")
     if report.get("lineups_available") is False:
         parts.append("<p>Refresh the catalog to enable lineup and award milestones.</p>")
+    if report.get("all_rounder_milestones"):
+        parts.append("<h2>All-rounder doubles</h2><p>Recorded figures only. Check delayed matches and squad selection.</p>")
+        for m in report["all_rounder_milestones"]:
+            lines = []
+            for target in m["targets"]:
+                needed = " and ".join(
+                    f"{count} {unit}" + ("s" if count != 1 else "")
+                    for count, unit in ((target["runs_needed"], "run"), (target["wickets_needed"], "wicket"))
+                    if count
+                )
+                lines.append(
+                    f"<p>{needed} short of {target['run_target']:,} runs and {target['wicket_target']} wickets</p>"
+                )
+            parts.append(
+                f"<article><b>{esc(m['player'])} &middot; {esc(m['team'])}</b>"
+                f"{''.join(lines)}"
+                f"<p>Recorded {m['runs']:,} runs and {m['wickets']} wickets</p>"
+                f"<small>{esc(m['competition'])} &middot; {esc(m['gender'])} &middot; "
+                f"{esc(m['level'])} &middot; {esc(m['format'])} &middot; {m['balls_per_over']} balls per over</small>"
+                f"<small>{m['matches']} matches with figures &middot; {esc(m['first'])} to {esc(m['last'])}</small></article>"
+            )
     if report.get("milestones"):
         parts.append(
             "<h2>Player milestone watch</h2><p>Recorded competition figures across teams "
