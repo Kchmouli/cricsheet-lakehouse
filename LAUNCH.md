@@ -40,6 +40,14 @@ unreadable logs may produce a command error instead. A missing log
 means pending. A successful check never grants permission to post.
 Only the owner can approve a version or publish it.
 
+When the owner records publication, the local log also stores a fingerprint
+per structured claim. Check and approval warn about matching claims on the
+same platform even after caption or graphic changes. A thread counts once
+if any slide overlaps. Match cards compare match, mode and player. Recaps
+compare leads. This is advisory. Changed statistics or rewritten evidence
+may escape detection. Earlier publications without fingerprints require
+manual comparison. Exact duplicate exports remain blocked.
+
 Use instagram for the other caption. Cricsheet remains the delivery
 source. If publication lags, use only a dated historical snapshot that
 passes replay. The latest catalog date is informational. A global HOLD

@@ -7,7 +7,9 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from cricsheet_lakehouse.approval import check, ledger, main, record, snapshot, status
+from cricsheet_lakehouse.approval import (
+    check, insight_keys, ledger, main, record, similar_publications, snapshot, status,
+)
 
 
 class Approval(unittest.TestCase):
@@ -17,6 +19,9 @@ class Approval(unittest.TestCase):
         self.folder = Path(temp.name)
         for suffix in (".txt", ".json", "-square.png", "-portrait.png"):
             (self.folder / ("01-runs" + suffix)).write_bytes(b"draft")
+        (self.folder / "01-runs.json").write_text(json.dumps({
+            "story": {"topic": "runs", "player": "A", "runs": 50, "evidence": [{"match_id": "1"}]}
+        }))
         self.db = sqlite3.connect(":memory:")
         self.addCleanup(self.db.close)
         ledger(self.db)
@@ -84,6 +89,56 @@ class Approval(unittest.TestCase):
         record(self.db, self.folder, "x", snapshot(self.folder, "x")[0], "defer")
         caption.write_bytes(b"draft")
         self.assertEqual(self.state(), "published")
+
+    def test_similar_publication_is_advisory(self):
+        self.decide("approve")
+        self.decide("published", "ref")
+        path = self.folder / "history.sqlite"
+        db = sqlite3.connect(path)
+        self.db.backup(db)
+        db.close()
+        copy = self.folder / "revision"
+        copy.mkdir()
+        for file in self.folder.glob("01-*"):
+            (copy / file.name).write_bytes(file.read_bytes())
+        (copy / "01-runs.txt").write_text("Different caption")
+        (copy / "01-runs-square.png").write_bytes(b"new graphic")
+        self.gate.side_effect = lambda *args: {"warnings": ["Review wording"]}
+        result = check(copy, "x", path)
+        self.assertEqual(result["decision"], "pending")
+        self.assertEqual(result["blockers"], [])
+        self.assertIn("Matching cricket evidence", result["warnings"][1])
+        self.assertEqual(check(copy, "instagram", path)["warnings"], ["Review wording"])
+        file = copy / "01-runs.json"
+        data = json.loads(file.read_text())
+        data["story"]["evidence"][0]["match_id"] = "2"
+        file.write_text(json.dumps(data))
+        self.assertEqual(check(copy, "x", path)["warnings"], ["Review wording"])
+
+    def test_series_overlap_counts_publications(self):
+        folder = self.folder / "thread"
+        folder.mkdir()
+        cards = [{"story": {"topic": "runs", "player": p}} for p in ("A", "B")]
+        story = {"slides": [1, 2], "posts": ["one", "two"], "evidence": cards}
+        file = folder / "story.json"
+        file.write_text(json.dumps(story))
+        for name in ("01.png", "02.png", "instagram.txt", "x-01.txt", "x-02.txt"):
+            (folder / name).write_bytes(b"fixture")
+        version = snapshot(folder, "x")[0]
+        record(self.db, folder, "x", version, "approve")
+        record(self.db, folder, "x", version, "published", "ref")
+        cards.reverse()
+        file.write_text(json.dumps(story))
+        keys = insight_keys(folder)
+        self.assertEqual(len(keys), 2)
+        self.assertEqual(similar_publications(self.db, "x", "new", keys), (1, 0))
+        self.assertEqual(similar_publications(self.db, "x", "new", {keys.pop()}), (1, 0))
+
+    def test_legacy_publication_without_index(self):
+        self.db.execute(
+            "INSERT INTO decisions(platform,version,action) VALUES ('x','old','published')"
+        )
+        self.assertEqual(similar_publications(self.db, "x", "new", set()), (0, 1))
 
     def test_check_cli_blocks_stale_evidence(self):
         self.gate.side_effect = ValueError("Stale evidence")

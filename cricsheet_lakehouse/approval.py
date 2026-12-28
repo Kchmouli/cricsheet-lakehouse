@@ -54,6 +54,52 @@ def snapshot(folder, platform):
     return version, captions
 
 
+def insight_keys(folder):
+    """Compare structured claims independently of rendering and captions."""
+    file, = folder.glob("*.json")
+    data = json.loads(file.read_text(encoding="utf-8"))
+    if "recap" in data:
+        claims = data["evidence"]["leads"]
+    elif "match_id" in data and file.name == "story.json":
+        claims = [{k: data.get(k) for k in ("match_id", "mode", "player")}]
+    elif file.name == "story.json":
+        claims = [entry["story"] for entry in data["evidence"]]
+    else:
+        claims = [data["story"]]
+    keys = set()
+    for claim in claims:
+        fact = {k: v for k, v in claim.items() if k not in (
+            "id", "review_key", "reviewed", "headline", "repeat_index",
+        )}
+        if isinstance(fact.get("evidence"), list):
+            fact["evidence"] = sorted(fact["evidence"], key=lambda r: json.dumps(r, sort_keys=True))
+        keys.add(hashlib.sha256(json.dumps(fact, sort_keys=True).encode()).hexdigest())
+    return keys
+
+
+def similar_publications(db, platform, version, keys):
+    """Count matching publications once even if several slides overlap."""
+    total = db.execute(
+        "SELECT count(DISTINCT version) FROM decisions "
+        "WHERE action='published' AND platform=? AND version<>?", (platform, version)
+    ).fetchone()[0]
+    if not db.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='published_insights'"
+    ).fetchone():
+        return 0, total
+    indexed = db.execute(
+        "SELECT count(DISTINCT version) FROM published_insights "
+        "WHERE platform=? AND version<>?", (platform, version)
+    ).fetchone()[0]
+    matches = set()
+    for key in keys:
+        matches.update(db.execute(
+            "SELECT version FROM published_insights WHERE platform=? AND fact=? AND version<>?",
+            (platform, key, version),
+        ))
+    return len(matches), total - indexed
+
+
 def ledger(db):
     db.execute("""CREATE TABLE IF NOT EXISTS decisions(
         id INTEGER PRIMARY KEY, folder TEXT, platform TEXT, version TEXT,
@@ -91,6 +137,7 @@ def record(db, folder, platform, version, action, note=""):
         raise ValueError("Invalid decision or platform")
     if action in ("approve", "published"):
         preflight(folder, platform, version)
+    keys = insight_keys(folder) if action == "published" else set()
     with db:
         db.execute("BEGIN IMMEDIATE")
         if version != snapshot(folder, platform)[0]:
@@ -104,6 +151,14 @@ def record(db, folder, platform, version, action, note=""):
             )
         if action == "revoke" and state not in ("approve", "changed"):
             raise ValueError("No approval to revoke")
+        if keys:
+            db.execute("""CREATE TABLE IF NOT EXISTS published_insights(
+                platform TEXT, fact TEXT, version TEXT,
+                PRIMARY KEY(platform, fact, version))""")
+            db.executemany(
+                "INSERT INTO published_insights VALUES (?,?,?)",
+                [(platform, key, version) for key in keys],
+            )
         db.execute(
             "INSERT INTO decisions(folder,platform,version,action,recorded,note) VALUES (?,?,?,?,?,?)",
             (
@@ -133,6 +188,7 @@ def check(folder, platform, path):
         report = {}
         blockers.append(f"Evidence or draft validation failed: {exc}")
     state = "pending"
+    similar = unindexed = 0
     try:
         path.stat()
     except FileNotFoundError:
@@ -140,6 +196,20 @@ def check(folder, platform, path):
     else:
         with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
             state = status(db, folder, platform, version)
+            if not blockers and state != "published":
+                keys = insight_keys(folder)
+                if snapshot(folder, platform)[0] != version:
+                    raise ValueError("Draft changed during comparison")
+                similar, unindexed = similar_publications(db, platform, version, keys)
+    if unindexed:
+        report.setdefault("warnings", []).append(
+            f"Check {unindexed} older publication(s) manually. No evidence index available."
+        )
+    if similar:
+        report.setdefault("warnings", []).append(
+            f"Matching cricket evidence in {similar} previous post(s) on {platform}. "
+            "Review the overlap before posting."
+        )
     if state == "published":
         blockers.append(f"Already recorded as published on {platform}")
     if state == "changed":
@@ -172,7 +242,8 @@ def main():
             return
         if args.action in ("approve", "published"):
             checked = snapshot(args.folder, args.platform)[0]
-            print(json.dumps(preflight(args.folder, args.platform, checked), indent=2))
+            report = preflight(args.folder, args.platform, checked)
+            print(json.dumps(report, indent=2))
         path.parent.mkdir(exist_ok=True)
         with closing(sqlite3.connect(path)) as db:
             ledger(db)
@@ -191,6 +262,13 @@ def main():
             )
             if args.action == "status":
                 return
+            if args.action == "approve":
+                similar, older = similar_publications(
+                    db, args.platform, version, insight_keys(args.folder)
+                )
+                if similar or older:
+                    print(f"Review overlap before approval. Matching posts: {similar}. "
+                          f"Older posts without evidence index: {older}.")
             if not sys.stdin.isatty():
                 raise ValueError("Owner decisions require an interactive terminal")
             for filename in captions:
