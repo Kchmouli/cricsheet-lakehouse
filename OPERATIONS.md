@@ -424,7 +424,7 @@ suggests a two-part story. These suggestions never create or approve posts.
 The player milestone watch appears separately from ranked picks in daily
 JSON and HTML. It uses scheduled sides in named competitions, excluding
 evergreen and generic international head-to-head requests. A player must
-have figures for a scheduled side in their most recent recorded match in
+have a lineup entry or figures for a scheduled side in their latest record in
 that scope within the previous 180 days. Figures are grouped by Cricsheet
 player ID across teams and seasons in the same competition, gender, level,
 format and balls per over. The cutoff is yesterday in India.
@@ -434,24 +434,32 @@ runs has already reached that mark and next appears at 2,950.
 
 | Competition statistic | Interval | Alert when short by |
 | --- | ---: | ---: |
-| Runs | 1,000 | 1?50 |
-| Sixes | 50 | 1?3 |
-| Fours | 100 | 1?5 |
-| Bowler wickets | 50 | 1?3 |
-| Fifties (50?99 per innings) | 10 | 1 |
+| Listed appearances | 50 | 1 |
+| Player of the Match awards | 5 | 1 |
+| Runs | 1,000 | 1 to 50 |
+| Sixes | 50 | 1 to 3 |
+| Fours | 100 | 1 to 5 |
+| Bowler wickets | 50 | 1 to 3 |
+| Fifties (50 to 99 per innings) | 10 | 1 |
 | Centuries (100 or more per innings) | 5 | 1 |
 | Five-wicket hauls (at least five in one innings) | 5 | 1 |
-| Catches | 50 | 1?2 |
+| Catches | 50 | 1 to 2 |
 | Stumpings | 25 | 1 |
 
 The next catalog refresh (`python -m cricsheet_lakehouse.catalog`) upgrades
-schema 5 to 6. Keep the original source ZIPs available for a one-time replay
+schema 5 or 6 to 7. Keep the original source ZIPs available for a one-time replay
 of pinned matches. Existing catalogs without boundary data still support the
 other alerts. Only batter fours and sixes count. Extras, all-run boundaries
 marked non_boundary and super overs are excluded. A six off a no-ball counts.
 
-Catches include caught and bowled. Match counts include only games
-with figures for that player. Dates are match start dates. These are
+Listed appearances use [Cricsheet team lists](https://cricsheet.org/format/json/)
+even when a player has no batting, bowling or fielding figures. Count each
+registry ID once per match. Each listed joint award winner receives one
+award. Missing lineups and unresolved players cannot contribute. Missing or
+unmatched award lists are marked unknown for that game's listed players.
+Verify official appearance rules and awards before using these totals.
+Other alerts use matches with individual figures. Catches include caught
+and bowled. Dates are match start dates. These are
 catalog totals. Check delayed files, official totals and current squads
 before making claims. The watch never creates drafts or consumes pick slots.
 

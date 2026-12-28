@@ -40,6 +40,8 @@ class Catalog(unittest.TestCase):
             "season": "2024",
             "gender": "female",
             "venue": "Test",
+            "players": {"A": ["x", "y"], "B": ["z"]},
+            "player_of_match": ["x", "z"],
             "registry": {"people": {"x": "1", "y": "2", "z": "3"}},
             "balls_per_over": 6,
             "outcome": {"winner": "A"},
@@ -67,6 +69,26 @@ class Catalog(unittest.TestCase):
         }
         publish(self.root, state)
 
+    def test_lineup_upgrade(self):
+        catalog.refresh(self.root, self.db)
+        with closing(sqlite3.connect(self.db)) as db:
+            db.execute("DROP TABLE lineups")
+            db.execute("PRAGMA user_version=6")
+        self.assertEqual(catalog.refresh(self.root, self.db), 1)
+        self.assertEqual(catalog.refresh(self.root, self.db), 0)
+        with closing(sqlite3.connect(self.db)) as db:
+            query = "SELECT player, award FROM lineups ORDER BY player"
+            self.assertEqual(db.execute(query).fetchall(), [("x", 1), ("y", 0), ("z", 1)])
+            with ZipFile(self.root / "source.zip") as archive:
+                doc = json.loads(archive.read("1.json"))
+            del doc["info"]["player_of_match"]
+            doc["info"]["players"]["A"].append("x")
+            catalog.save_lineups(db, "1", doc)
+            self.assertEqual(db.execute(query).fetchall(), [("x", None), ("y", None), ("z", None)])
+            del doc["info"]["players"]
+            catalog.save_lineups(db, "1", doc)
+            self.assertFalse(db.execute(query).fetchall())
+
     def test_boundary_upgrade_and_correction(self):
         catalog.refresh(self.root, self.db)
         with closing(sqlite3.connect(self.db)) as db:
@@ -75,7 +97,7 @@ class Catalog(unittest.TestCase):
         self.assertEqual(catalog.refresh(self.root, self.db), 1)
         self.assertEqual(catalog.refresh(self.root, self.db), 0)
         with closing(sqlite3.connect(self.db)) as db:
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone(), (6,))
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone(), (7,))
             self.assertEqual(db.execute("SELECT * FROM boundaries").fetchall(), [("1", "1", 1, 0)])
         self.input(1, 6)
         catalog.refresh(self.root, self.db)

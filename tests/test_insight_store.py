@@ -272,6 +272,31 @@ class Store(unittest.TestCase):
         links = insight_rank.competition_links(self.db, [fixture], date(2025, 2, 2))
         self.assertEqual(set(links), {"b"})
 
+    def test_lineup_milestones_without_figures(self):
+        self.db.execute("BEGIN")
+        row = dict(competition="Cup", gender="female", level="club", format="T20",
+                   balls_per_over=6, team="A")
+        day = date(2025, 1, 5)
+        for i in range(100):
+            mid = f"game-{i}"
+            self.add(mid, 1 if i < 10 else 2)
+            team = "C" if i < 10 else "A"
+            award = None if i == 10 else int(i < 4 or 49 <= i < 54)
+            self.db.execute("INSERT INTO lineups VALUES (?, 'p', 'Player', ?, ?)",
+                            (mid, team, award))
+            if i in (48, 98):
+                watch = daily.milestone_watch(self.db, [row], day)
+                self.assertEqual({m["metric"]: m["target"] for m in watch}, {
+                    "matches played": i + 2, "Player of the Match awards": 5 if i == 48 else 10,
+                })
+                self.assertTrue(all(m["missing_awards"] == 1 for m in watch))
+                self.assertFalse(daily.milestone_watch(self.db, [{**row, "team": "C"}], day))
+            if i == 49:
+                self.assertFalse(daily.milestone_watch(self.db, [row], day))
+        self.assertEqual(len(daily.milestone_watch(self.db, [row], day)), 1)
+        self.db.execute("DROP TABLE lineups")
+        self.assertFalse(daily.milestone_watch(self.db, [row], day))
+
     def test_boundary_watch(self):
         row = dict(competition="Cup", gender="female", level="club", format="T20",
                    balls_per_over=6, team="A")
@@ -387,6 +412,9 @@ class Store(unittest.TestCase):
         html = daily.page(report)
         self.assertIn("&lt;Ann&gt;", html)
         self.assertIn("50 short of 1,000", html)
+        report["milestones"] = [{**watch[0], "source": "lineups",
+                                 "metric": "Player of the Match awards", "missing_awards": 2}]
+        self.assertIn("Award unconfirmed in 2 listed matches", daily.page(report))
 
     def test_daily_mix(self):
         for mid in ("a", "b", "c"):

@@ -35,6 +35,9 @@ CREATE TABLE IF NOT EXISTS innings(
  match_id TEXT REFERENCES matches ON DELETE CASCADE, number INTEGER, team TEXT,
  opponent TEXT, runs INTEGER, wickets INTEGER, legal_balls INTEGER, forfeited INTEGER,
  PRIMARY KEY(match_id,number));
+CREATE TABLE IF NOT EXISTS lineups(
+ match_id TEXT REFERENCES matches ON DELETE CASCADE, player_id TEXT,
+ player TEXT, team TEXT, award INTEGER, PRIMARY KEY(match_id,player_id));
 CREATE TABLE IF NOT EXISTS boundaries(
  match_id TEXT REFERENCES matches ON DELETE CASCADE, player_id TEXT,
  fours INTEGER, sixes INTEGER, PRIMARY KEY(match_id,player_id));
@@ -164,6 +167,29 @@ def pressure_rows(chase, goal, overs, *, by_context=False):
     return rows
 
 
+def save_lineups(db, mid, doc):
+    """Count listed participants, including those without individual figures."""
+    info = doc["info"]
+    people = info["registry"]["people"]
+    winners = {people.get(name) for name in info.get("player_of_match", [])}
+    players = {}
+    for team, names in info.get("players", {}).items():
+        for name in names:
+            pid = people.get(name)
+            if not pid:
+                continue
+            if pid in players and players[pid][1] != team:
+                raise ValueError(f"Conflicting teams for player in {mid}")
+            players[pid] = (name, team)
+    known = bool(winners) and winners.issubset(players)
+    db.execute("DELETE FROM lineups WHERE match_id=?", (mid,))
+    db.executemany(
+        "INSERT INTO lineups VALUES (?,?,?,?,?)",
+        ((mid, pid, name, team, int(pid in winners) if known else None)
+         for pid, (name, team) in players.items()),
+    )
+
+
 def save_boundaries(db, mid, doc):
     """Match the Gold layer's batter boundary definition in regulation play."""
     people = doc["info"]["registry"]["people"]
@@ -191,6 +217,7 @@ def insert(db, mid, raw, digest, *, targets_only=False):
             doc = json.loads(raw)
             save_target(db, mid, doc)
             save_boundaries(db, mid, doc)
+            save_lineups(db, mid, doc)
         return
     db.execute("DELETE FROM matches WHERE match_id=?", (mid,))
     if mid == "1473495":
@@ -224,6 +251,7 @@ def insert(db, mid, raw, digest, *, targets_only=False):
     )
     save_target(db, mid, doc)
     save_boundaries(db, mid, doc)
+    save_lineups(db, mid, doc)
     for num, inn in enumerate(doc["innings"], 1):
         if inn.get("super_over"):
             continue
@@ -387,8 +415,8 @@ def refresh(source, path):
                 ):
                     raise ValueError("Source history changed. Use a new database.")
                 schema_version = db.execute("PRAGMA user_version").fetchone()[0]
-                if schema_version < 6:
-                    if schema_version in (3, 4, 5):
+                if schema_version < 7:
+                    if schema_version in (3, 4, 5, 6):
                         existing = dict(
                             db.execute("SELECT match_id,sha256 FROM matches")
                         )
@@ -433,7 +461,7 @@ def refresh(source, path):
                     json.dumps(state["batches"]),
                 ),
             )
-            db.execute("PRAGMA user_version=6")
+            db.execute("PRAGMA user_version=7")
             return len(sources)
 
 

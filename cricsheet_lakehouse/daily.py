@@ -68,6 +68,8 @@ def category(item):
 
 # Metric -> (recurring interval, inclusive warning distance).
 MILESTONES = {
+    "matches played": (50, 1),
+    "Player of the Match awards": (5, 1),
     "runs": (1000, 50),
     "sixes": (50, 3),
     "fours": (100, 5),
@@ -81,8 +83,34 @@ MILESTONES = {
 
 
 def boundary_ready(db):
-    return db.execute("PRAGMA user_version").fetchone()[0] in (0, 6) and bool(
+    return db.execute("PRAGMA user_version").fetchone()[0] in (0, 6, 7) and bool(
         db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='boundaries'").fetchone()
+    )
+
+
+def lineup_ready(db):
+    return db.execute("PRAGMA user_version").fetchone()[0] in (0, 7) and bool(
+        db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='lineups'").fetchone()
+    )
+
+
+def lineup_totals(db, scope, today, since):
+    return db.execute(
+        """WITH totals AS (
+            SELECT l.player_id, l.player, l.team, m.date,
+                   count(*) OVER w AS games, min(m.date) OVER w AS first_seen,
+                   sum(l.award) OVER w AS "Player of the Match awards",
+                   count(*) OVER w - count(l.award) OVER w AS missing_awards,
+                   row_number() OVER (
+                       PARTITION BY l.player_id ORDER BY m.date DESC, m.match_id DESC
+                   ) AS position
+            FROM matches m JOIN lineups l USING(match_id)
+            WHERE m.competition=? AND m.gender=? AND m.level=? AND m.format=?
+              AND m.balls_per_over=? AND m.date<?
+            WINDOW w AS (PARTITION BY l.player_id)
+        )
+        SELECT *, games AS "matches played" FROM totals WHERE position=1 AND date>=?""",
+        (*scope, today.isoformat(), since),
     )
 
 
@@ -139,21 +167,30 @@ def milestone_watch(db, requests, today):
             FROM totals WHERE position=1 AND date>=?""",
             (*scope, today.isoformat(), since),
         )
-        rows.row_factory = sqlite3.Row
-        for row in rows:
-            if row["team"].casefold() not in sides:
-                continue
-            for metric, (step, margin) in MILESTONES.items():
-                total = row[metric] or 0
-                gap = step - total % step
-                if gap <= margin:
-                    results.append({
-                        "competition": scope[0], "gender": scope[1], "level": scope[2],
-                        "format": scope[3], "balls_per_over": scope[4],
-                        "player_id": row["player_id"], "player": row["player"], "team": row["team"],
-                        "metric": metric, "total": total, "target": total + gap,
-                        "gap": gap, "first": row["first_seen"], "last": row["date"], "matches": row["games"],
-                    })
+        sources = [("figures", rows)]
+        if lineup_ready(db):
+            sources.append(("lineups", lineup_totals(db, scope, today, since)))
+        for source, rows in sources:
+            rows.row_factory = sqlite3.Row
+            columns = {col[0] for col in rows.description}
+            for row in rows:
+                if row["team"].casefold() not in sides:
+                    continue
+                for metric, (step, margin) in MILESTONES.items():
+                    if metric not in columns:
+                        continue
+                    total = row[metric] or 0
+                    gap = step - total % step
+                    if gap <= margin:
+                        results.append({
+                            "competition": scope[0], "gender": scope[1], "level": scope[2],
+                            "format": scope[3], "balls_per_over": scope[4],
+                            "player_id": row["player_id"], "player": row["player"], "team": row["team"],
+                            "source": source,
+                            "missing_awards": row["missing_awards"] if source == "lineups" else None,
+                            "metric": metric, "total": total, "target": total + gap,
+                            "gap": gap, "first": row["first_seen"], "last": row["date"], "matches": row["games"],
+                        })
     return sorted(results, key=lambda r: (
         r["gap"] / MILESTONES[r["metric"]][1],
         r["competition"], r["player_id"], r["metric"], r["gender"], r["level"],
@@ -198,6 +235,7 @@ def daily(root, rows, day, limit=5, platform=None, away=(), archives=None):
             recent=recent,
         )[-1]
         boundaries_available = boundary_ready(db)
+        lineups_available = lineup_ready(db)
         milestones = milestone_watch(db, requests, today)
     scheduled = []
     for entry in schedule["drafts"]:
@@ -250,6 +288,7 @@ def daily(root, rows, day, limit=5, platform=None, away=(), archives=None):
         "posting_day": day.isoformat(),
         "milestones": milestones,
         "boundaries_available": boundaries_available,
+        "lineups_available": lineups_available,
         "platform": platform or "both",
         "queue_available": bool(queue),
         "untracked": unlinked,
@@ -445,6 +484,8 @@ p{white-space:pre-wrap}strong{font: bold 1.5rem Georgia}em{color:#bf2313}</style
         parts.append("</article>")
     if report.get("boundaries_available") is False:
         parts.append("<p>Refresh the catalog to enable fours and sixes milestones.</p>")
+    if report.get("lineups_available") is False:
+        parts.append("<p>Refresh the catalog to enable lineup and award milestones.</p>")
     if report.get("milestones"):
         parts.append(
             "<h2>Player milestone watch</h2><p>Recorded competition figures across teams "
@@ -452,13 +493,17 @@ p{white-space:pre-wrap}strong{font: bold 1.5rem Georgia}em{color:#bf2313}</style
             "before use. The team shown is the last recorded team.</p>"
         )
         for m in report["milestones"]:
+            basis = "listed appearances" if m.get("source") == "lineups" else "matches with figures"
+            warning = ""
+            if m["metric"] == "Player of the Match awards" and m["missing_awards"]:
+                warning = f"<small>Award unconfirmed in {m['missing_awards']} listed matches. Verify before use.</small>"
             parts.append(
                 f"<article><b>{esc(m['player'])} &middot; {esc(m['team'])}</b>"
                 f"<p>{m['total']:,} {esc(m['metric'])} recorded &middot; "
                 f"{m['gap']} short of {m['target']:,}</p>"
                 f"<small>{esc(m['competition'])} &middot; {esc(m['gender'])} &middot; "
                 f"{esc(m['level'])} &middot; {esc(m['format'])} &middot; {m['balls_per_over']} balls per over</small>"
-                f"<small>{m['matches']} matches with figures &middot; {esc(m['first'])} to {esc(m['last'])}</small></article>"
+                f"<small>{m['matches']} {basis} &middot; {esc(m['first'])} to {esc(m['last'])}</small>{warning}</article>"
             )
     if report["tour_status"]:
         parts.append("<h2>Tour reviews</h2>")
