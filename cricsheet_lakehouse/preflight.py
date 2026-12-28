@@ -11,7 +11,7 @@ from .discover import sources
 from .moments import moment
 from .preview import preview
 from .series import assemble
-from .social import export_caption, scoped_story
+from .social import export_caption, format_label, scoped_story
 from .timing import india_today
 from .turning_point import draft
 from .validate_week import portrait, read, require
@@ -186,10 +186,7 @@ def verify(folder, platform, root=Path("data")):
             scope = entry["coverage"]
             c = entry["story"]
             dates = {replay(db, archives, entry, scope, today)}
-            gender = "Women" if scope["gender"] == "female" else "Men"
-            label = f"{gender} / {scope['format']} / {scope['balls_per_over']}b"
-            if c["topic"].startswith("hundred-"):
-                label = f"{gender} / 100 balls"
+            label = format_label(c, scope)
             period = scope["first"] + " to " + scope["last"]
             if "headline" in c:
                 period = c["evidence"][0]["date"]

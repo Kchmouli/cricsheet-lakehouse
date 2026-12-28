@@ -796,7 +796,7 @@ the pooled IPL sample with one WPL season.
 
 ```powershell
 python -m cricsheet_lakehouse.on_demand --competition IPL --metric strike_rate --limit 5
-python -m cricsheet_lakehouse.on_demand --competition WPL --season 2026 --metric economy
+python -m cricsheet_lakehouse.on_demand --competition WPL --season 2025/26 --metric economy
 ```
 
 These are editorial minimums for research. They do not establish official

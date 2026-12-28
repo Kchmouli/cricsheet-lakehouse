@@ -146,12 +146,23 @@ def main():
     parser.add_argument("--db", type=Path, default=Path("data/analytics.sqlite"))
     parser.add_argument("--archive", type=Path, action="append")
     parser.add_argument("--out", type=Path)
+    parser.add_argument("--editions", action="store_true", help="Check pinned IPL/WPL season leaders")
     args = parser.parse_args()
+    if args.editions and (args.archive or args.out):
+        parser.error("--editions reads the catalog and prints JSON without --archive or --out")
     try:
         with closing(
             sqlite3.connect(args.db.resolve().as_uri() + "?mode=ro", uri=True)
         ) as db:
             db.execute("BEGIN")
+            if args.editions:
+                from .edition_checks import edition_inventory
+
+                report = edition_inventory(db)
+                print(json.dumps(report, indent=2))
+                if report["held"]:
+                    raise SystemExit(1)
+                return
             report = inventory(db, args.archive)
         if args.out:
             with args.out.open("x", encoding="utf-8") as stream:

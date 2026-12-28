@@ -1,8 +1,11 @@
+import hashlib
+import json
 import sqlite3
 import unittest
 from datetime import date
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from unittest.mock import patch
 
 from cricsheet_lakehouse.calendar import pairing
 from cricsheet_lakehouse.catalog import SCHEMA
@@ -11,7 +14,8 @@ from cricsheet_lakehouse.eligibility import franchise_names, team_key
 from cricsheet_lakehouse.insight_rank import competition_links
 from cricsheet_lakehouse.on_demand import export_selected, query
 from cricsheet_lakehouse.preview import preview
-from cricsheet_lakehouse.social import render
+from cricsheet_lakehouse.edition_checks import Edition, edition_inventory
+from cricsheet_lakehouse.social import render, scoped_story
 
 
 IPL = "Indian Premier League"
@@ -139,6 +143,45 @@ class Eligibility(unittest.TestCase):
         self.add("a", "2025-01-01", "Tour", "India", "A", 134)
         with self.assertRaisesRegex(ValueError, "six-ball club"):
             query(self.root, competition="Tour", metric="strike_rate")
+
+    def test_edition_leads_require_matching_evidence_and_all_tied_players(self):
+        self.add("a", "2025-01-01", WPL, NEW, "A", 30, 4)
+        self.add("b", "2025-01-02", WPL, NEW, "B", 10, 4)
+        digest = hashlib.sha256(json.dumps([["a", "hash"], ["b", "hash"]]).encode()).hexdigest()
+        entry = Edition(2025, "2025", 2, digest, (30, ("A",)), (4, ("A", "B")))
+        args = dict(competition=WPL, year=2025, metric="wickets")
+        with patch("cricsheet_lakehouse.edition_checks.EDITIONS", {WPL: (entry,)}):
+            report = context(self.db, **args)
+            self.assertEqual(edition_inventory(self.db)["held"], 0)
+            for candidate in report["candidates"]:
+                parts = scoped_story(candidate, report["scope"])
+                self.assertIn("joint leading wicket-taker", parts[0])
+                self.assertNotIn("Purple Cap", parts[-1])
+                other = "A" if candidate["player"] == "B" else "B"
+                self.assertIn(f"Level with {other}.", parts[4])
+            for extra in (dict(player="A"), dict(team=NEW)):
+                subset = context(self.db, **args, **extra)
+                self.assertNotIn("edition_check", subset["scope"])
+                self.assertNotIn("edition_lead", subset["candidates"][0])
+            self.db.execute("UPDATE figures SET wickets=3 WHERE player_id='B'")
+            self.db.commit()
+            failed = query(self.root, **args)
+            self.assertIn("research_only", failed["scope"])
+            self.assertNotIn("edition_lead", failed["candidates"][0])
+            self.assertEqual(edition_inventory(self.db)["held"], 1)
+            with self.assertRaisesRegex(ValueError, "Recheck"):
+                export_selected(self.root, select=failed["candidates"][0]["selection"],
+                                out=self.root / "no-draft", **args)
+            self.assertNotIn("research_only", context(
+                self.db, competition=WPL, season="2025", metric="runs"
+            )["scope"])
+            self.db.execute("UPDATE matches SET sha256='changed' WHERE match_id='a'")
+            check = context(self.db, **args)["scope"]["edition_check"]
+            self.assertFalse(check["fixture_hashes_match"])
+            self.db.execute("DELETE FROM matches WHERE match_id='a'")
+            self.assertIn("research_only", context(self.db, **args)["scope"])
+            self.db.execute("DELETE FROM matches")
+            self.assertEqual(edition_inventory(self.db)["held"], 1)
 
     def test_world_cup_and_tied_wickets(self):
         for mid in ("1", "2"):

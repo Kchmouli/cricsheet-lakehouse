@@ -13,6 +13,7 @@ from zipfile import BadZipFile
 from . import brand
 from .coverage import FIELDS
 from .discover import shortlist
+from .edition_checks import verify_edition
 from .eligibility import RATE_RULES, aggregate_restriction, franchise_names, qualified_rates
 
 METRICS = ("runs", "wickets", "catches", "stumpings", "run_outs")
@@ -406,7 +407,8 @@ def context(
     if restriction:
         scope["research_only"] = restriction
     groups = []
-    for key in [metric] if metric else METRICS:
+    metrics = [metric] if metric else METRICS
+    for key in metrics:
         candidates = []
         for pid, records in people.items():
             contributions = [r for r in records if r[key]]
@@ -429,6 +431,8 @@ def context(
             )
         candidates.sort(key=lambda c: (-c["total"], c["player_id"]))
         groups.append(candidates)
+    if not player:
+        verify_edition(db, scope, selection, values, dict(zip(metrics, groups, strict=True)))
     stories = []
     for i in range(max(map(len, groups), default=0)):
         for group in groups:

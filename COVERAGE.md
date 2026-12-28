@@ -20,6 +20,34 @@ and renamed competitions. Many international labels are tours. Of the
 1,429 groups, 724 have fewer than five matches. Avoid career or all-time
 claims based on these groupings.
 
+## IPL and WPL season leaders
+
+Run `python -m cricsheet_lakehouse.coverage --editions` to check the local
+catalog without writing files. Exit code 1 indicates at least one held
+edition. The registry covers IPL 2008?2026 and WPL 2023?2026. It compares
+catalog match IDs and source hashes against the reviewed archive, then
+checks top runs and wickets and all tied player IDs. It does not reread
+the ZIP files or certify appearances, career totals, awards or rates.
+
+The reviewed fixture sets and leader IDs come from the local Cricsheet
+catalog, excluding void IPL match 1473495. Independent checks of leading
+totals used the [IPL runs table](https://www.dream11.com/cricket/series/ipl-2026/orange-cap),
+[IPL wickets table](https://www.business-standard.com/cricket/ipl/2008-to-2026-full-list-of-purple-cap-winners-in-indian-premier-league-126053100787_1.html)
+and [WPL tables](https://www.livemint.com/sports/cricket-news/wpl-2026-orange-cap-purple-cap-who-topped-charts-for-most-runs-and-most-wickets-in-womens-premier-league-11770364875932.html).
+Review source corrections independently before changing a pinned entry.
+
+For a season leaderboard, use the full competition and one year, exact
+season, or last season. For example:
+
+```powershell
+python -m cricsheet_lakehouse.on_demand --competition WPL --year 2026 --metric wickets
+```
+
+The equivalent WPL season label is `2025/26`. Only registered, matching
+full-edition queries receive leader wording. A mismatch holds that research
+scope from export. Team, player and matchup filters remain sample research
+without an edition-leader claim. Select a new key after an evidence change.
+
 ## Basic aggregate draft eligibility
 
 For an explicit IPL or WPL competition filter, either RCB name includes both

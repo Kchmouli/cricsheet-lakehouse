@@ -93,6 +93,15 @@ def story(c, competition="IPL"):
     )
 
 
+def format_label(c, scope):
+    gender = "Women" if scope["gender"] == "female" else "Men"
+    if "edition_lead" in c:
+        return f"{gender} / T20"
+    if c["topic"].startswith("hundred-"):
+        return f"{gender} / 100 balls"
+    return f"{gender} / {scope['format']} / {scope['balls_per_over']}b"
+
+
 def scoped_story(c, scope):
     if "t20_profile" in scope:
         parts = story(c, scope["competition"])
@@ -145,6 +154,12 @@ def _scoped_story(c, scope):
     event = scope["competition"] or scope["level"].title()
     filters = "".join(" / " + str(scope[k]) for k in ("team", "opponent") if scope[k])
     line = f"{event}{filters}"
+    if "edition_lead" in c:
+        lead = c["edition_lead"]
+        role = "leading run-scorer" if c["topic"] == "runs" else "leading wicket-taker"
+        if lead["leaders"] > 1:
+            role = "joint " + role
+        line = f"{event} {lead['year']} / {role}"
     day = date.fromisoformat(c["best_date"]).strftime("%d %b %Y")
     detail = f"Best in one innings: {c['best']} vs {c['best_opponent']} ({day})."
     text = f"{name} recorded {c['total']:,} {measure} across {c['contributing_matches']} contributing matches in {line} ({gender}, {scope['level']}, {scope['format']}, {scope['balls_per_over']}-ball overs). {detail}"
@@ -154,6 +169,10 @@ def _scoped_story(c, scope):
             f"{scope['preview']} From {scope['first']} to {scope['last']}, "
             f"{name} recorded {c['total']:,} {unit} in the selected {gender.lower()}'s matches. {detail}"
         )
+    if "edition_lead" in c:
+        if lead["shared_with"]:
+            detail = f"Level with {', '.join(lead['shared_with'])}. {detail}"
+        text = f"{line} | {name}, {c['total']} {c['topic']}. {detail}"
     return (line, name, f"{c['total']:,}", measure, detail, text)
 
 
@@ -239,6 +258,8 @@ def export_caption(parts, label, dates, c, scope):
                 "\nCricsheet https://cricsheet.org/ | ODC-By https://opendatacommons.org/licenses/by/1-0/"
             )
         fact = f"{parts[1]} | {parts[2]} {parts[3]}"
+        if "edition_lead" in c and c["edition_lead"]["shared_with"]:
+            fact += " (level with " + ", ".join(c["edition_lead"]["shared_with"]) + ")"
         detail = parts[4] if "headline" in c else dates
         return (
             f"{parts[0]} | {label}\n{fact}\n{detail}"
@@ -275,10 +296,7 @@ def render(report, period, out, channel, *, brand_dir=None):
             dates = period
             if scope:
                 parts = scoped_story(c, scope)
-                gender = "Women" if scope["gender"] == "female" else "Men"
-                label = f"{gender} / {scope['format']} / {scope['balls_per_over']}b"
-                if c["topic"].startswith("hundred-"):
-                    label = f"{gender} / 100 balls"
+                label = format_label(c, scope)
                 dates = scope["first"] + " to " + scope["last"]
                 if "headline" in c:
                     dates = c["evidence"][0]["date"]

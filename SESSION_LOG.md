@@ -4,6 +4,14 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-29 | IPL and WPL leader checks
+
+All 23 reviewed fixture sets and 46 leading totals matched. Held missing or
+changed evidence and tested joint leaders. Passed 116 targeted tests and
+temporary X and Instagram replay for 2026 IPL runs and WPL wickets. No
+retained exports or decisions. Next, extend eligibility to exceptional match
+conditions before widening the approved statistical scope.
+
 ## 2026-12-28 | Qualified rate research
 
 Added five research-only domestic T20 rates with season and pooled minimums.
@@ -30,10 +38,3 @@ Verified desktop and mobile request copying and access to 58 older exports. No d
 Rebuilt the checked owner page with a list, preview and optional launch
 plan. Tested the 129-entry queue in Edge at 320, 375 and 1280 px.
 26 targeted tests passed. Confirmed the template ships in the wheel.
-
-## 2026-12-28 | Unified owner queue
-
-Review --check combines per-platform replay and publication warnings with
-decisions for recaps, standalone cards and calendar exports. 57 tests passed.
-Edge checks passed at 375 and 1280 px with temporary drafts. Next review
-the manual handoff for X and Instagram.
