@@ -421,6 +421,20 @@ suggests a two-part story. These suggestions never create or approve posts.
 
 ## Unified daily review
 
+The player milestone watch appears separately from ranked picks in daily
+JSON and HTML. It uses scheduled sides in named competitions, excluding
+evergreen and generic international head-to-head requests. A player must
+have figures for a scheduled side in their most recent recorded match in
+that scope within the previous 180 days. Figures are grouped by Cricsheet
+player ID across teams and seasons in the same competition, gender, level,
+format and balls per over. The cutoff is yesterday in India.
+
+Review players within 50 runs of the next multiple of 1,000 or three
+bowler wickets of the next multiple of 50. Match counts include only games
+with figures for that player. Dates are match start dates. These are
+catalog totals. Check delayed files, official totals and current squads
+before making claims. The watch never creates drafts or consumes pick slots.
+
 Run `python -m cricsheet_lakehouse.daily --schedule data/week.json --html data/social/review.html`
 with a checked calendar schedule and a new HTML path. JSON goes to standard
 output. Omit the schedule for a quiet day. Supply matching --archive paths

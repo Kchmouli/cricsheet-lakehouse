@@ -66,6 +66,64 @@ def category(item):
     return "Series review" if item["kind"] == "series" else "Match review"
 
 
+def milestone_watch(db, requests, today):
+    """Find nearby thresholds in recorded competition figures, across seasons."""
+    scopes = {}
+    for row in requests:
+        if row.get("kind") == "evergreen" or row["competition"] == "International head-to-head":
+            continue
+        scope = tuple(row[k] for k in (
+            "competition", "gender", "level", "format", "balls_per_over"
+        ))
+        for side in ("team", "opponent"):
+            if row.get(side):
+                scopes.setdefault(scope, set()).add(row[side].casefold())
+
+    results = []
+    since = (today - timedelta(days=180)).isoformat()
+    for scope, sides in scopes.items():
+        rows = db.execute(
+            """WITH appearances AS (
+                SELECT f.player_id, f.player, f.team, m.date, m.match_id,
+                       sum(f.runs) AS runs, sum(f.wickets) AS wickets
+                FROM matches m JOIN figures f USING(match_id)
+                WHERE m.competition=? AND m.gender=? AND m.level=? AND m.format=?
+                  AND m.balls_per_over=? AND m.date<? AND f.player_id<>''
+                GROUP BY f.player_id, m.match_id, f.team, f.player
+            ), totals AS (
+                SELECT *, sum(runs) OVER w AS total_runs, sum(wickets) OVER w AS total_wickets,
+                       min(date) OVER w AS first_seen, count(*) OVER w AS games,
+                       row_number() OVER (
+                           PARTITION BY player_id ORDER BY date DESC, match_id DESC
+                       ) AS position
+                FROM appearances WINDOW w AS (PARTITION BY player_id)
+            )
+            SELECT player_id, player, team, date, total_runs, total_wickets, first_seen, games
+            FROM totals WHERE position=1 AND date>=?""",
+            (*scope, today.isoformat(), since),
+        )
+        for pid, name, team, last, runs, wickets, first, games in rows:
+            if team.casefold() not in sides:
+                continue
+            for metric, total, step, margin in (
+                ("runs", runs, 1000, 50), ("wickets", wickets, 50, 3)
+            ):
+                gap = step - total % step
+                if gap <= margin:
+                    results.append({
+                        "competition": scope[0], "gender": scope[1], "level": scope[2],
+                        "format": scope[3], "balls_per_over": scope[4],
+                        "player_id": pid, "player": name, "team": team,
+                        "metric": metric, "total": total, "target": total + gap,
+                        "gap": gap, "first": first, "last": last, "matches": games,
+                    })
+    return sorted(results, key=lambda r: (
+        r["gap"] / (50 if r["metric"] == "runs" else 3),
+        r["competition"], r["player_id"], r["metric"], r["gender"], r["level"],
+        r["format"], r["balls_per_over"],
+    ))
+
+
 def daily(root, rows, day, limit=5, platform=None, away=(), archives=None):
     today = india_today()
     if not eligible(day, today, away):
@@ -102,6 +160,7 @@ def daily(root, rows, day, limit=5, platform=None, away=(), archives=None):
             away=away,
             recent=recent,
         )[-1]
+        milestones = milestone_watch(db, requests, today)
     scheduled = []
     for entry in schedule["drafts"]:
         row = entry["request"]
@@ -151,6 +210,7 @@ def daily(root, rows, day, limit=5, platform=None, away=(), archives=None):
     return {
         **report,
         "posting_day": day.isoformat(),
+        "milestones": milestones,
         "platform": platform or "both",
         "queue_available": bool(queue),
         "untracked": unlinked,
@@ -344,6 +404,21 @@ p{white-space:pre-wrap}strong{font: bold 1.5rem Georgia}em{color:#bf2313}</style
         if item.get("recent_publication"):
             parts.append("<small>Matching evidence logged as published in the last 14 days. Review before reuse.</small>")
         parts.append("</article>")
+    if report.get("milestones"):
+        parts.append(
+            "<h2>Player milestone watch</h2><p>Recorded competition figures across teams "
+            "and seasons. Verify missing matches, official totals and squad selection "
+            "before use. The team shown is the last recorded team.</p>"
+        )
+        for m in report["milestones"]:
+            parts.append(
+                f"<article><b>{esc(m['player'])} ? {esc(m['team'])}</b>"
+                f"<p>{m['total']:,} {esc(m['metric'])} recorded ? "
+                f"{m['gap']} short of {m['target']:,}</p>"
+                f"<small>{esc(m['competition'])} ? {esc(m['gender'])} ? "
+                f"{esc(m['level'])} ? {esc(m['format'])} ? {m['balls_per_over']} balls per over</small>"
+                f"<small>{m['matches']} matches with figures ? {esc(m['first'])} to {esc(m['last'])}</small></article>"
+            )
     if report["tour_status"]:
         parts.append("<h2>Tour reviews</h2>")
     for name, t in report["tour_status"].items():

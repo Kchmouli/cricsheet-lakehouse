@@ -4,6 +4,12 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-28 | Player milestone watch
+
+Daily review now shows dated competition totals for scheduled sides.
+27 targeted tests passed with isolated data. Confirm official totals and
+squad selection separately. Next review the consolidated owner queue.
+
 ## 2026-12-28 | Competition context
 
 Scheduled sides gain six extra selection points for recent matches in
@@ -27,9 +33,3 @@ suggestions remain separate from stored recap ranking.
 Added per-claim comparison for newly logged publications and warnings for
 unindexed history. Twelve approval and four review tests passed in isolation.
 Next consider prior coverage when ranking daily recommendations.
-
-## 2026-12-28 | Final review check
-
-Combined evidence failures and publication status in the read-only check.
-Nine approval and four review tests passed with isolated inputs. Similar
-stories with edited captions still require manual comparison.

@@ -272,6 +272,49 @@ class Store(unittest.TestCase):
         links = insight_rank.competition_links(self.db, [fixture], date(2025, 2, 2))
         self.assertEqual(set(links), {"b"})
 
+    def test_milestone_watch(self):
+        day = date(2025, 1, 5)
+        fixture = dict(date=day.isoformat(), competition="Cup", team="A", opponent="B",
+                       gender="female", level="club", format="T20", balls_per_over=6)
+        self.add("today", 5)
+        for mid, number, team, pid, name, runs, wickets in (
+            ("a", 1, "C", "p", "Earlier name", 900, 45),
+            ("b", 1, "A", "p", "<Ann>", 25, 1),
+            ("b", 2, "A", "p", "<Ann>", 25, 1),
+            ("b", 1, "A", "q", "<Ann>", 1000, 50),
+            ("b", 1, "A", "r", "Outside", 949, 46),
+            ("c", 1, "A", "p", "<Ann>", 50, 3),
+            ("today", 1, "A", "p", "<Ann>", 50, 3),
+        ):
+            self.db.execute(
+                "INSERT INTO figures VALUES(?,?,?,'B',?,?,1,?,55,0,0,0,?,0,0,0)",
+                (mid, number, team, pid, name, runs, wickets),
+            )
+        watch = daily.milestone_watch(self.db, [fixture, fixture], day)
+        self.assertEqual([(m["total"], m["gap"], m["target"]) for m in watch],
+                         [(950, 50, 1000), (47, 3, 50)])
+        self.assertTrue(all(m["player_id"] == "p" and m["matches"] == 2 for m in watch))
+        self.assertEqual(watch[0]["last"], "2025-01-03")
+        for change in (dict(kind="evergreen"), dict(gender="male"), dict(format="ODI"),
+                       dict(level="international"), dict(balls_per_over=8),
+                       dict(team="C", opponent="D")):
+            self.assertFalse(daily.milestone_watch(self.db, [{**fixture, **change}], day))
+        self.assertFalse(daily.milestone_watch(self.db, [fixture], date(2025, 1, 6)))
+        self.db.execute("UPDATE figures SET runs=1, wickets=0 WHERE match_id='today'")
+        self.assertEqual(len(daily.milestone_watch(self.db, [fixture], date(2025, 7, 4))), 2)
+        self.assertFalse(daily.milestone_watch(self.db, [fixture], date(2025, 7, 5)))
+        insight_store.refresh(self.root)
+        with (
+            patch.object(daily, "india_today", return_value=day),
+            patch.object(insight_rank, "india_today", return_value=day),
+        ):
+            report = daily.daily(self.root, [fixture], day, limit=1)
+        self.assertEqual(len(report["picks"]), 1)
+        self.assertEqual(report["milestones"], watch)
+        html = daily.page(report)
+        self.assertIn("&lt;Ann&gt;", html)
+        self.assertIn("50 short of 1,000", html)
+
     def test_daily_mix(self):
         for mid in ("a", "b", "c"):
             self.db.execute(
