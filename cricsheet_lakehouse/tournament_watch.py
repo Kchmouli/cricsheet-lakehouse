@@ -2,6 +2,7 @@
 
 import itertools
 from datetime import date
+from statistics import median
 
 from .freshness import coverage
 
@@ -266,5 +267,65 @@ def recovery_lead(sample):
         "summary": (
             f"After losing 3+ wickets in two overs, teams lost none in the next five full overs in "
             f"{sample['clean']}/{sample['eligible']} eligible innings. {team} added {best['following']['runs']}/0."
+        ),
+    }
+
+
+def finishing_sample(db, entry):
+    """Match full first innings on wickets left at 15 overs."""
+    if entry["state"] != "ready":
+        return None
+    games = {}
+    for fixture in entry["fixtures"]:
+        mid = fixture["match_id"]
+        rows = db.execute(
+            """
+            SELECT i.team,p.over_number,p.legal,p.score,p.fallen
+            FROM progression p JOIN matches m USING(match_id)
+            JOIN innings i USING(match_id,number)
+            JOIN chase_targets t USING(match_id)
+            WHERE p.match_id=? AND m.format='T20' AND m.balls_per_over=6
+              AND i.number=1 AND i.forfeited=0 AND i.legal_balls=120
+              AND t.scheduled=20 AND t.target_overs=20 AND t.method IS NULL
+            ORDER BY p.over_number""",
+            (mid,),
+        ).fetchall()
+        if len(rows) != 20 or any(
+            r[1] != n or r[2] != 6 * n for n, r in enumerate(rows, 1)
+        ):
+            continue
+        team, _, _, score, down = rows[14]
+        if 0 <= down < 10 and rows[-1][3] >= score:
+            games[mid] = {"team": team, "left": 10 - down, "runs": rows[-1][3] - score}
+    ranked = []
+    for mid, g in games.items():
+        peers = [
+            other
+            for other, p in games.items()
+            if other != mid and p["left"] == g["left"]
+        ]
+        if len(peers) < 4:
+            continue
+        typical = median(games[k]["runs"] for k in peers)
+        ranked.append(
+            {"id": mid, "median": typical, "peers": peers, "gap": g["runs"] - typical}
+        )
+    ranked.sort(key=lambda x: (-x["gap"], x["id"]))
+    return {"games": games, "ranked": ranked} if games else None
+
+
+def finishing_lead(sample):
+    if not sample or not sample["ranked"] or sample["ranked"][0]["gap"] <= 0:
+        return None
+    top = sample["ranked"][0]
+    game = sample["games"][top["id"]]
+    team = game["team"]
+    return {
+        "topic": "finishing",
+        "team": team,
+        "sample": sample,
+        "summary": (
+            f"{team} scored {game['runs']} in overs 16-20 batting first with {game['left']} wickets left after 15. "
+            f"Median for {len(top['peers'])} similar full first innings: {top['median']:g}."
         ),
     }

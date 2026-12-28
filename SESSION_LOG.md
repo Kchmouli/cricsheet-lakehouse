@@ -4,6 +4,11 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-28 | First innings finishes
+
+Verified 65 full innings and 48 comparisons from archived deliveries.
+Keep chase analysis separate to account for targets and early finishes.
+
 ## 2026-12-27 | Five-over responses
 
 Verified 50 selected pairs and 21 eligible responses against raw deliveries.
@@ -27,10 +32,3 @@ on the next data refresh. Keep full tournament holds.
 Checked archive hashes and stage numbering for 77 WBBL and ILT20 games.
 Recorded five Elite and three Plate gaps in COVERAGE.md. Verify independent
 fixture lists and results before lifting tournament holds.
-
-## 2026-12-27 | Tournament tracker
-
-Linked 218 matches and checked four championship scorecards. Repeat
-refresh found no changes. 56 tests and both Edge widths passed. Next,
-reconcile individual WBBL and ILT20 fixtures against official schedules.
-No publication or scheduling.

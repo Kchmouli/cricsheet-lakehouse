@@ -165,6 +165,23 @@ def daily(root, rows, day, limit=5, platform=None, away=(), archives=None):
     }
 
 
+def finishing_table(sample):
+    games = sample["games"]
+    ranked = sample["ranked"]
+    yield "<h3>Overs 16–20 batting first</h3>"
+    yield f"<p>{len(ranked)} of {len(games)} full first innings had at least four other innings with the same wickets in hand after 15 overs.</p>"
+    yield "<small>Standard 20-over games only. Each median excludes the innings being compared. All five overs had six legal balls each.</small>"
+    if ranked:
+        yield "<details><summary>Compare finishes by runs above or below median</summary>"
+        for row in ranked:
+            game = games[row["id"]]
+            yield (
+                f"<p><b>{escape(game['team'])} · {row['gap']:+g}</b> · {escape(row['id'])}<br>"
+                f"{game['left']} wickets left · {game['runs']} runs vs {row['median']:g} median ({len(row['peers'])} others)</p>"
+            )
+        yield "</details>"
+
+
 def recovery_table(sample):
     total = len(sample["cases"])
     n = sample["eligible"]
@@ -305,6 +322,8 @@ p{white-space:pre-wrap}strong{font: bold 1.5rem Georgia}em{color:#bf2313}</style
                 parts.append(f"<p>Champion · {esc(t['champion'])}</p>")
             if entry.get("champion_windows") and entry["state"] == "ready":
                 parts.extend(window_table(entry["champion_windows"]))
+            if entry.get("finishing") and entry["state"] == "ready":
+                parts.extend(finishing_table(entry["finishing"]))
             if entry.get("recovery_sample") and entry["state"] == "ready":
                 parts.extend(recovery_table(entry["recovery_sample"]))
             for label, url in (

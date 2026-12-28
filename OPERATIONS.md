@@ -540,3 +540,21 @@ runs and a faster scoring rate.
 Raw replay of the 2026/27 archives matched all 50 selected pairs.
 WBBL had 26 pairs, 10 eligible responses and three without further loss.
 ILT20 had 24 pairs, 11 eligible responses and two without further loss.
+
+## First innings finishes
+
+For ready T20 tournaments, compare runs added in overs 16–20 with the
+median of other first innings in the same edition with exactly the same
+wickets remaining after 15 overs. Require four or more other innings.
+Exclude the featured innings from its median. The largest positive
+difference supplies a review idea. Equal differences sort by match ID.
+
+Require 20 complete six-ball overs, a standard 20-over target and no
+result method adjustment. Exclude chases, early dismissals ending an
+innings and shortened matches. Conditioning on surviving all 30 balls
+means these figures describe full finishes only. They cannot establish
+overall finishing ability. Team, venue and opposition may differ.
+
+Archive checks for 2026/27 found 23 comparable WBBL innings out of 35
+full innings and 25 out of 30 in ILT20. Expand the finishing section
+in daily review for match IDs, peer counts, medians and differences.

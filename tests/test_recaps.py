@@ -49,6 +49,50 @@ class Recaps(unittest.TestCase):
     def run_queue(self, old=None):
         return build(self.db, self.series, date(2025, 2, 20), old)
 
+    def test_finishing_sample(self):
+        from cricsheet_lakehouse.daily import finishing_table
+        from cricsheet_lakehouse.insight_rank import score
+        from cricsheet_lakehouse.recap_draft import panel
+        from cricsheet_lakehouse.tournament_watch import (
+            finishing_lead,
+            finishing_sample,
+        )
+
+        entry = {"state": "ready", "fixtures": []}
+        for i in range(1, 9):
+            self.add(i)
+            entry["fixtures"].append({"match_id": str(i)})
+            self.db.execute(
+                "INSERT INTO chase_targets VALUES(?,20,?,151,NULL)",
+                (str(i), 16 if i == 7 else 20),
+            )
+            for over in range(1, 21):
+                self.db.execute(
+                    "INSERT INTO progression VALUES(?,?,?,?,?,?)",
+                    (
+                        str(i),
+                        1,
+                        over,
+                        over * 6 + max(0, over - 15) * i,
+                        2 if i == 6 else 3,
+                        6 * over - int(i == 8 and over == 18),
+                    ),
+                )
+        result = finishing_sample(self.db, entry)
+        self.assertEqual(len(result["games"]), 6)
+        self.assertEqual(len(result["ranked"]), 5)
+        top = result["ranked"][0]
+        self.assertEqual((top["id"], top["median"], top["gap"]), ("5", 42.5, 12.5))
+        self.assertEqual(top["peers"], ["1", "2", "3", "4"])
+        self.assertIn("5 of 6", "".join(finishing_table(result)))
+        lead = finishing_lead(result)
+        self.assertEqual(panel(lead, "2025")["value"], "+12.5")
+        self.assertEqual(score(lead, 1)["context"], 4)
+        self.db.execute("UPDATE chase_targets SET method='D/L' WHERE match_id='1'")
+        self.assertIsNone(finishing_lead(finishing_sample(self.db, entry)))
+        entry["state"] = "hold"
+        self.assertIsNone(finishing_sample(self.db, entry))
+
     def test_five_over_response(self):
         from cricsheet_lakehouse.daily import recovery_table
         from cricsheet_lakehouse.insight_rank import score
