@@ -1,17 +1,45 @@
 """On-demand research from a single read-only catalog snapshot."""
 
 import argparse
+import hashlib
 import json
 import sqlite3
 from contextlib import closing
 from datetime import date, timedelta
 from pathlib import Path
+from zipfile import BadZipFile
 
 from .context import METRICS, context
+from .discover import review_key, sources
 from .fixtures import FEEDS
 from .insight_rank import score
 from .recaps import build
 from .timing import india_today
+
+
+def selection_key(scope, item):
+    data = json.dumps([scope, item], sort_keys=True, separators=(",", ":"))
+    return hashlib.sha256(data.encode()).hexdigest()[:24]
+
+
+def checked_card(raw, filters, key, archives, today):
+    """Revalidate the chosen evidence before any browser or file operations."""
+    items = [c for c in raw["candidates"] if selection_key(raw["scope"], c) == key]
+    if len(items) != 1:
+        raise ValueError("Unknown or changed selection. Run research again.")
+    item = items[0]
+    needed = {r["match_id"]: r["sha256"] for r in item["evidence"]}
+    for _, doc in sources(needed, archives):
+        if max(doc["info"]["dates"]) >= today.isoformat():
+            raise ValueError("Only completed historical dates can be exported")
+    scope = {**raw["scope"], "on_demand": {"filters": filters, "selection": key}}
+    card = {**item, "review_key": review_key(item)}
+    return {
+        **raw,
+        "candidates": [card],
+        "scope": scope,
+        "topics": {card["topic"]: scope},
+    }
 
 
 def edition_report(db, root, name, today, limit):
@@ -60,6 +88,7 @@ def edition_report(db, root, name, today, limit):
                 "summary": lead["summary"],
                 "score": sum(score(lead, age).values()),
                 "recap_rank": rank,
+                "selection": selection_key([name, fixtures], lead),
             }
         )
     result["candidates"] = sorted(ranked, key=lambda r: -r["score"])[:limit]
@@ -68,6 +97,48 @@ def edition_report(db, root, name, today, limit):
 
 def query(root, *, edition=None, limit=5, **filters):
     """Return research only. Do not use cached recommendations or write history."""
+    return _run(root, edition, limit, filters, None)
+
+
+def export_selected(
+    root,
+    *,
+    select,
+    out,
+    edition=None,
+    limit=5,
+    channel="msedge",
+    brand_dir=None,
+    **filters,
+):
+    if not select or not out:
+        raise ValueError("Supply both --select and --out for one local draft")
+    if Path(out).exists():
+        raise ValueError("Choose a new output folder")
+    kind, report = _run(root, edition, limit, filters, select)
+    if kind == "edition":
+        from .series import export
+
+        export(report, Path(out), channel, brand_dir=brand_dir)
+    else:
+        from .social import render
+
+        scope = report["scope"]
+        render(
+            report,
+            scope["first"][:4] + "-" + scope["last"][:4],
+            Path(out),
+            channel,
+            brand_dir=brand_dir,
+        )
+    return {
+        "selection": select,
+        "local_draft": str(out),
+        "status": "pending owner review",
+    }
+
+
+def _run(root, edition, limit, filters, select):
     if not 1 <= limit <= 10:
         raise ValueError("Choose 1 to 10 results")
     today = india_today()
@@ -118,10 +189,30 @@ def query(root, *, edition=None, limit=5, **filters):
                     for k, v in item.items()
                     if k not in ("evidence", "headline", "repeat_index")
                 }
+                fact["selection"] = selection_key(raw["scope"], item)
                 fact["source_matches"] = len({r["match_id"] for r in item["evidence"]})
                 if fact["source_matches"] == 1:
                     fact["match_id"] = item["evidence"][0]["match_id"]
                 report["candidates"].append(fact)
+        if select is not None:
+            chosen = [r for r in report["candidates"] if r["selection"] == select]
+            if len(chosen) != 1:
+                raise ValueError(
+                    "Selection missing or changed. Rerun the same research query."
+                )
+            archives = sorted(
+                (root / "landing").glob("*/source.zip"), key=lambda p: -p.stat().st_size
+            )
+            if edition is not None:
+                from .recap_draft import compose
+
+                request = {
+                    "kind": "series",
+                    "id": report["scope"]["edition"],
+                    "ranks": [chosen[0]["recap_rank"]],
+                }
+                return "edition", compose(db, root, request, today, archives)
+            return "card", checked_card(raw, filters, select, archives, today)
         return {
             "source": "Cricsheet",
             "catalog_version": checkpoint[0],
@@ -163,9 +254,28 @@ def main():
         parser.add_argument("--" + key, type=int)
     parser.add_argument("--metric", choices=METRICS)
     parser.add_argument("--highlights", action="store_true", default=None)
+    parser.add_argument("--select", help="Selection key from the same query")
+    parser.add_argument(
+        "--out", type=Path, help="New local folder for one selected draft"
+    )
+    parser.add_argument("--channel", default="msedge")
+    parser.add_argument("--brand-dir", type=Path)
+    args = vars(parser.parse_args())
+    options = {key: args.pop(key) for key in ("select", "out", "channel", "brand_dir")}
     try:
-        print(json.dumps(query(**vars(parser.parse_args())), indent=2))
-    except (OSError, ValueError, KeyError, sqlite3.Error) as exc:
+        if options["select"] is not None or options["out"] is not None:
+            result = export_selected(**args, **options)
+        else:
+            result = query(**args)
+        print(json.dumps(result, indent=2))
+    except (
+        OSError,
+        ValueError,
+        KeyError,
+        sqlite3.Error,
+        ImportError,
+        BadZipFile,
+    ) as exc:
         parser.error(str(exc))
 
 

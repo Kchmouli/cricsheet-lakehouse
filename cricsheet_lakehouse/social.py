@@ -209,6 +209,13 @@ def matchup_caption(c, scope):
 
 
 def export_caption(parts, label, dates, c, scope):
+    if scope and "on_demand" in scope:
+        fact = f"{parts[1]} | {parts[2]} {parts[3]}"
+        detail = parts[4] if "headline" in c else dates
+        return (
+            f"{parts[0]} | {label}\n{fact}\n{detail}"
+            "\n\nCricsheet https://cricsheet.org/ | ODC-By https://opendatacommons.org/licenses/by/1-0/"
+        )
     caption = parts[-1] + f"\n\n{label} snapshot {dates}.\n{CREDIT}\n\n#CricketStats"
     if (
         scope

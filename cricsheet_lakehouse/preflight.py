@@ -27,6 +27,43 @@ def caption(folder, name, text, limit):
 def replay(db, archives, entry, scope, today):
     end = date.fromisoformat(scope["last"])
     require(end < today, "Only dated historical analysis is supported")
+    if "on_demand" in scope:
+        from .context import context
+        from .on_demand import checked_card
+
+        request = scope["on_demand"]
+        filters = request["filters"]
+        allowed = {
+            "team",
+            "opponent",
+            "both_sides",
+            "competition",
+            "gender",
+            "level",
+            "format",
+            "player",
+            "season",
+            "match_id",
+            "since",
+            "as_of",
+            "year",
+            "last_seasons",
+            "balls_per_over",
+            "metric",
+            "highlights",
+        }
+        require(
+            set(filters) <= allowed and date.fromisoformat(filters["as_of"]) < today,
+            "Invalid on-demand filters",
+        )
+        report = checked_card(
+            context(db, **filters), filters, request["selection"], archives, today
+        )
+        require(
+            report["scope"] == scope and report["candidates"] == [entry["story"]],
+            "On-demand evidence changed",
+        )
+        return end.isoformat()
     row = scope["schedule"]
     report = preview(
         db,

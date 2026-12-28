@@ -624,7 +624,7 @@ player may qualify in both roles.
 ## On-demand insights
 
 Run from the repository root with a populated local analytics catalog.
-These commands return JSON to the terminal. They do not download data,
+The research commands below return JSON to the terminal. They do not download data,
 use the saved insight shortlist, change review history or render media.
 
 ```sh
@@ -661,3 +661,31 @@ and compare candidates before using the separate draft workflow, since
 corrections can change ranks. Research does not check prior publication or
 grant posting approval. The existing scheduled refresh and saved shortlist
 remain separate from this command.
+
+
+### Export one selected insight
+
+Run a research query first. Choose the selection key printed alongside
+one result. Repeat the same query with both --select and --out. For
+example, in PowerShell, paste the chosen key at the prompt.
+
+```powershell
+python -m cricsheet_lakehouse.on_demand --competition IPL --player Kohli --last-seasons 5
+$key = Read-Host "Selection key"
+python -m cricsheet_lakehouse.on_demand --competition IPL --player Kohli --last-seasons 5 --select $key --out data/social/selected-01
+```
+
+Keep the original filters and limit. A result number or recap rank cannot
+substitute for the key. The exporter repeats the query and checks the
+selection and local source archives before rendering. A changed result,
+a different cutoff or a missing candidate may require a new selection.
+Use a new directory for each revision. Rendering needs Playwright and
+a browser. Pass --brand-dir for an optional private theme.
+
+Scorecard selections produce a single story in square and portrait
+layouts with a shared caption and evidence. An edition selection uses
+the recap exporter for a single slide, X text and Instagram caption.
+Edition export requires a current local recap queue. Research works
+without it. Preflight replays the selected evidence. Check text length,
+wording and graphics separately for each platform before owner review.
+Selection never records approval, schedules a post or publishes anything.

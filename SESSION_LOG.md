@@ -4,6 +4,12 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-28 | Selected exports
+
+Added evidence-bound selection keys and preflight replay. All 49 targeted
+tests passed. Synthetic scorecard, aggregate and tournament exports passed
+both platform checks in temporary folders. No real posts generated.
+
 ## 2026-12-28 | Context shortcuts and recap refresh
 
 Added two-sided matchups and league and edition shortcuts. Reused the
@@ -27,9 +33,3 @@ passed with 59 skips. Next investigate responses to dot balls and boundaries.
 Replayed 494 player lines. Checked four historical drafts, both card
 themes and responsive review views. Offline suite passed with 59 skips.
 Next examine player contributions in first innings finishes.
-
-## 2026-12-28 | Chase pressure
-
-Replayed 66 live chases, checked two drafts and validated review layouts.
-Offline suite passed with 59 skips. Next explore individual contributions
-to successful finishes while retaining the team target context.

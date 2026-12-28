@@ -105,6 +105,58 @@ class Store(unittest.TestCase):
             json.loads((self.root / "recap-queue.json").read_text())["series"], {}
         )
 
+    def test_selected_card(self):
+        import hashlib
+        from zipfile import ZipFile
+
+        from cricsheet_lakehouse import on_demand, preflight
+
+        self.db.execute(
+            "INSERT INTO figures VALUES('a',1,'A','B','pid','Ann',1,50,35,0,0,0,0,0,0,0)"
+        )
+        raw = b'{"info":{"dates":["2025-01-01"]}}'
+        self.db.execute(
+            "UPDATE matches SET sha256=? WHERE match_id='a'",
+            (hashlib.sha256(raw).hexdigest(),),
+        )
+        args = {"root": self.root, "match_id": "a", "as_of": "2025-01-31"}
+        out = self.root / "selection"
+        with patch("cricsheet_lakehouse.social.render") as render:
+            report = on_demand.query(**args)
+            render.assert_not_called()
+            self.assertGreater(len(report["candidates"]), 1)
+            key = report["candidates"][1]["selection"]
+            for invalid in (None, "1", "unknown", key):
+                with self.assertRaises(ValueError):
+                    on_demand.export_selected(**args, select=invalid, out=out)
+            render.assert_not_called()
+            self.assertFalse(out.exists())
+            path = self.root / "landing" / "test" / "source.zip"
+            path.parent.mkdir(parents=True)
+            with ZipFile(path, "w") as archive:
+                archive.writestr("a.json", raw)
+            on_demand.export_selected(**args, select=key, out=out)
+            render.assert_called_once()
+            selected = render.call_args.args[0]
+            self.assertEqual(len(selected["candidates"]), 1)
+            card = selected["candidates"][0]
+            self.assertEqual(card["id"], report["candidates"][1]["id"])
+            scope = selected["scope"]
+            self.assertEqual(
+                preflight.replay(
+                    self.db, [path], {"story": card}, scope, date(2025, 2, 1)
+                ),
+                "2025-01-01",
+            )
+            self.db.execute("UPDATE partnerships SET runs=82 WHERE match_id='a'")
+            with self.assertRaises(ValueError):
+                on_demand.export_selected(**args, select=key, out=out)
+            with self.assertRaises(ValueError):
+                preflight.replay(
+                    self.db, [path], {"story": card}, scope, date(2025, 2, 1)
+                )
+            render.assert_called_once()
+
     def test_on_demand_snapshot(self):
         from cricsheet_lakehouse.on_demand import query
 
@@ -291,6 +343,36 @@ class Store(unittest.TestCase):
             ["Match review", "Series review", "Historical research"],
         )
         self.assertEqual(picks[1]["subject"], "Cup 2025")
+
+        import hashlib
+        from zipfile import ZipFile
+
+        from cricsheet_lakehouse import on_demand
+
+        path = self.root / "landing" / "test" / "source.zip"
+        path.parent.mkdir(parents=True)
+        with ZipFile(path, "w") as archive:
+            for mid, day in self.db.execute(
+                "SELECT match_id,date FROM matches WHERE competition='Cup'"
+            ).fetchall():
+                raw = json.dumps({"info": {"dates": [day]}}).encode()
+                archive.writestr(mid + ".json", raw)
+                self.db.execute(
+                    "UPDATE matches SET sha256=? WHERE match_id=?",
+                    (hashlib.sha256(raw).hexdigest(), mid),
+                )
+        recaps.refresh(self.root)
+        request = {"root": self.root, "edition": "Cup 2025"}
+        key = on_demand.query(**request)["candidates"][0]["selection"]
+        with patch("cricsheet_lakehouse.series.export") as export:
+            on_demand.export_selected(**request, select=key, out=self.root / "single")
+            self.assertEqual(len(export.call_args.args[0]["slides"]), 1)
+            self.db.execute("UPDATE matches SET sha256='changed' WHERE match_id='a'")
+            with self.assertRaises(ValueError):
+                on_demand.export_selected(
+                    **request, select=key, out=self.root / "other"
+                )
+            export.assert_called_once()
 
     def test_editorial_score(self):
         def points(n, hits):
