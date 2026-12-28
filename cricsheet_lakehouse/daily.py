@@ -69,17 +69,21 @@ def category(item):
 # Metric -> (recurring interval, inclusive warning distance).
 MILESTONES = {
     "runs": (1000, 50),
+    "sixes": (50, 3),
+    "fours": (100, 5),
     "wickets": (50, 3),
-    "batting innings": (50, 1),
-    "balls faced": (1000, 30),
     "fifties": (10, 1),
     "centuries": (5, 1),
-    "legal balls bowled": (1000, 24),
     "five-wicket hauls": (5, 1),
-    "catches": (25, 2),
-    "stumpings": (10, 1),
-    "run-out involvements": (10, 1),
+    "catches": (50, 2),
+    "stumpings": (25, 1),
 }
+
+
+def boundary_ready(db):
+    return db.execute("PRAGMA user_version").fetchone()[0] in (0, 6) and bool(
+        db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='boundaries'").fetchone()
+    )
 
 
 def milestone_watch(db, requests, today):
@@ -97,30 +101,34 @@ def milestone_watch(db, requests, today):
 
     results = []
     since = (today - timedelta(days=180)).isoformat()
+    # A pre-upgrade catalog still supports non-boundary milestones.
+    boundary_join = (
+        "LEFT JOIN boundaries b ON b.match_id=f.match_id AND b.player_id=f.player_id"
+        if boundary_ready(db) else
+        "LEFT JOIN (SELECT NULL AS fours, NULL AS sixes) b ON 0"
+    )
     for scope, sides in scopes.items():
         rows = db.execute(
-            """WITH appearances AS (
+            f"""WITH appearances AS (
                 SELECT f.player_id, f.player, f.team, m.date, m.match_id,
                        sum(f.runs) AS runs, sum(f.wickets) AS wickets,
-                       sum(f.batted) AS batting, sum(f.balls) AS faced,
+                       max(b.fours) AS fours, max(b.sixes) AS sixes,
                        sum(f.runs BETWEEN 50 AND 99) AS fifties,
                        sum(f.runs >= 100) AS centuries,
-                       sum(f.legal_balls) AS bowled, sum(f.wickets >= 5) AS hauls,
-                       sum(f.catches) AS catches, sum(f.stumpings) AS stumpings,
-                       sum(f.run_outs) AS involvements
+                       sum(f.wickets >= 5) AS hauls,
+                       sum(f.catches) AS catches, sum(f.stumpings) AS stumpings
                 FROM matches m JOIN figures f USING(match_id)
+                {boundary_join}
                 WHERE m.competition=? AND m.gender=? AND m.level=? AND m.format=?
                   AND m.balls_per_over=? AND m.date<? AND f.player_id<>''
                 GROUP BY f.player_id, m.match_id, f.team, f.player
             ), totals AS (
                 SELECT player_id, player, team, date,
                        sum(runs) OVER w AS runs, sum(wickets) OVER w AS wickets,
-                       sum(batting) OVER w AS "batting innings", sum(faced) OVER w AS "balls faced",
+                       sum(fours) OVER w AS fours, sum(sixes) OVER w AS sixes,
                        sum(fifties) OVER w AS fifties, sum(centuries) OVER w AS centuries,
-                       sum(bowled) OVER w AS "legal balls bowled",
                        sum(hauls) OVER w AS "five-wicket hauls",
                        sum(catches) OVER w AS catches, sum(stumpings) OVER w AS stumpings,
-                       sum(involvements) OVER w AS "run-out involvements",
                        min(date) OVER w AS first_seen, count(*) OVER w AS games,
                        row_number() OVER (
                            PARTITION BY player_id ORDER BY date DESC, match_id DESC
@@ -136,7 +144,7 @@ def milestone_watch(db, requests, today):
             if row["team"].casefold() not in sides:
                 continue
             for metric, (step, margin) in MILESTONES.items():
-                total = row[metric]
+                total = row[metric] or 0
                 gap = step - total % step
                 if gap <= margin:
                     results.append({
@@ -189,6 +197,7 @@ def daily(root, rows, day, limit=5, platform=None, away=(), archives=None):
             away=away,
             recent=recent,
         )[-1]
+        boundaries_available = boundary_ready(db)
         milestones = milestone_watch(db, requests, today)
     scheduled = []
     for entry in schedule["drafts"]:
@@ -240,6 +249,7 @@ def daily(root, rows, day, limit=5, platform=None, away=(), archives=None):
         **report,
         "posting_day": day.isoformat(),
         "milestones": milestones,
+        "boundaries_available": boundaries_available,
         "platform": platform or "both",
         "queue_available": bool(queue),
         "untracked": unlinked,
@@ -433,6 +443,8 @@ p{white-space:pre-wrap}strong{font: bold 1.5rem Georgia}em{color:#bf2313}</style
         if item.get("recent_publication"):
             parts.append("<small>Matching evidence logged as published in the last 14 days. Review before reuse.</small>")
         parts.append("</article>")
+    if report.get("boundaries_available") is False:
+        parts.append("<p>Refresh the catalog to enable fours and sixes milestones.</p>")
     if report.get("milestones"):
         parts.append(
             "<h2>Player milestone watch</h2><p>Recorded competition figures across teams "

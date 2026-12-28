@@ -435,19 +435,22 @@ runs has already reached that mark and next appears at 2,950.
 | Competition statistic | Interval | Alert when short by |
 | --- | ---: | ---: |
 | Runs | 1,000 | 1?50 |
+| Sixes | 50 | 1?3 |
+| Fours | 100 | 1?5 |
 | Bowler wickets | 50 | 1?3 |
-| Batting innings | 50 | 1 |
-| Balls faced | 1,000 | 1?30 |
 | Fifties (50?99 per innings) | 10 | 1 |
 | Centuries (100 or more per innings) | 5 | 1 |
-| Legal balls bowled | 1,000 | 1?24 |
 | Five-wicket hauls (at least five in one innings) | 5 | 1 |
-| Catches | 25 | 1?2 |
-| Stumpings | 10 | 1 |
-| Run-out involvements | 10 | 1 |
+| Catches | 50 | 1?2 |
+| Stumpings | 25 | 1 |
 
-Catches include caught and bowled. A shared run-out can credit multiple
-named fielders. Super overs are excluded. Match counts include only games
+The next catalog refresh (`python -m cricsheet_lakehouse.catalog`) upgrades
+schema 5 to 6. Keep the original source ZIPs available for a one-time replay
+of pinned matches. Existing catalogs without boundary data still support the
+other alerts. Only batter fours and sixes count. Extras, all-run boundaries
+marked non_boundary and super overs are excluded. A six off a no-ball counts.
+
+Catches include caught and bowled. Match counts include only games
 with figures for that player. Dates are match start dates. These are
 catalog totals. Check delayed files, official totals and current squads
 before making claims. The watch never creates drafts or consumes pick slots.

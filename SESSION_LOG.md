@@ -4,6 +4,13 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-28 | Boundary milestones
+
+Schema 6 backfills batter boundaries on catalog refresh. Sixes recur every
+50, fours every 100. Removed four routine activity alerts. 36 tests passed
+using pinned historical data after the moving catalog exceeded the BBL
+baseline by two matches. Production catalog unchanged.
+
 ## 2026-12-28 | Recurring milestones
 
 Expanded the watch to 11 metrics. Verified repeated targets through 4,000
@@ -27,9 +34,3 @@ historical. 42 targeted tests passed. Next examine player milestones.
 Shared platform publication history across daily selections. Prefer fresh
 fixture and evergreen stories within their slots and flag fallback repeats.
 37 targeted tests passed. Next review tournament and milestone suggestions.
-
-## 2026-12-28 | Daily recap ranking
-
-Discount recently published evidence by 12 selection points and flag it
-on the daily page. All 31 targeted tests passed. Scheduled calendar
-suggestions remain separate from stored recap ranking.

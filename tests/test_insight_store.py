@@ -272,6 +272,33 @@ class Store(unittest.TestCase):
         links = insight_rank.competition_links(self.db, [fixture], date(2025, 2, 2))
         self.assertEqual(set(links), {"b"})
 
+    def test_boundary_watch(self):
+        row = dict(competition="Cup", gender="female", level="club", format="T20",
+                   balls_per_over=6, team="A")
+        for n in (1, 2, 3):
+            for number in (1, 2):
+                self.db.execute(
+                    "INSERT INTO figures VALUES('a',?,'A','B',?,'Player',1,20,20,0,0,0,0,0,0,0)",
+                    (number, str(n)),
+                )
+            self.db.execute("INSERT INTO boundaries VALUES ('a',?,?,?)",
+                            (str(n), n * 100 - 5, n * 50 - 3))
+        def watch():
+            return daily.milestone_watch(self.db, [row], date(2025, 1, 5))
+
+        for metric, step, gap in (("sixes", 50, 3), ("fours", 100, 5)):
+            self.assertEqual(
+                [(m["target"], m["gap"]) for m in watch() if m["metric"] == metric],
+                [(step, gap), (2 * step, gap), (3 * step, gap)],
+            )
+        self.db.execute("UPDATE boundaries SET fours=fours+5, sixes=sixes+3")
+        self.assertFalse(watch())
+        self.db.execute("DROP TABLE boundaries")
+        self.db.execute("PRAGMA user_version=5")
+        self.assertFalse(daily.boundary_ready(self.db))
+        self.db.execute("UPDATE figures SET runs=475")
+        self.assertEqual([m["metric"] for m in watch()], ["runs"] * 3)
+
     def test_recurring_milestones(self):
         self.db.execute("BEGIN")
         row = dict(competition="Cup", gender="female", level="club", format="T20",
@@ -301,14 +328,13 @@ class Store(unittest.TestCase):
             runs = 100 if i < 4 else 50 if i < 13 else 0
             self.db.execute(
                 "INSERT INTO figures VALUES(?,1,'A','B','p','Player',1,?,20,0,20,10,?,?,?,?)",
-                (mid, runs, 5 if i < 4 else 0, int(i < 23), int(i < 9), int(i < 19)),
+                (mid, runs, 5 if i < 4 else 0, int(i < 48), int(i < 24), int(i < 19)),
             )
         watch = daily.milestone_watch(self.db, [row], date(2025, 1, 5))
         self.assertEqual({m["metric"]: (m["total"], m["target"]) for m in watch}, {
-            "batting innings": (49, 50), "balls faced": (980, 1000),
             "fifties": (9, 10), "centuries": (4, 5),
-            "legal balls bowled": (980, 1000), "five-wicket hauls": (4, 5),
-            "catches": (23, 25), "stumpings": (9, 10), "run-out involvements": (19, 20),
+            "five-wicket hauls": (4, 5),
+            "catches": (48, 50), "stumpings": (24, 25),
         })
         self.add("next", 2)
         self.db.execute(

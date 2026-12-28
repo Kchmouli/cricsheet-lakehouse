@@ -67,6 +67,29 @@ class Catalog(unittest.TestCase):
         }
         publish(self.root, state)
 
+    def test_boundary_upgrade_and_correction(self):
+        catalog.refresh(self.root, self.db)
+        with closing(sqlite3.connect(self.db)) as db:
+            db.execute("DROP TABLE boundaries")
+            db.execute("PRAGMA user_version=5")
+        self.assertEqual(catalog.refresh(self.root, self.db), 1)
+        self.assertEqual(catalog.refresh(self.root, self.db), 0)
+        with closing(sqlite3.connect(self.db)) as db:
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone(), (6,))
+            self.assertEqual(db.execute("SELECT * FROM boundaries").fetchall(), [("1", "1", 1, 0)])
+        self.input(1, 6)
+        catalog.refresh(self.root, self.db)
+        with closing(sqlite3.connect(self.db)) as db:
+            self.assertEqual(db.execute("SELECT * FROM boundaries").fetchall(), [("1", "1", 0, 1)])
+            with ZipFile(self.root / "source.zip") as archive:
+                doc = json.loads(archive.read("1.json"))
+            balls = doc["innings"][0]["overs"][0]["deliveries"]
+            balls[0]["runs"]["non_boundary"] = True
+            balls.append({"batter": "x", "runs": {"total": 6, "batter": 0}})
+            balls.append({"batter": "x", "runs": {"total": 7, "batter": 6}})
+            catalog.save_boundaries(db, "1", doc)
+            self.assertEqual(db.execute("SELECT * FROM boundaries").fetchall(), [("1", "1", 0, 1)])
+
     def test_replace(self):
         self.assertEqual(catalog.refresh(self.root, self.db), 1)
         self.assertEqual(catalog.refresh(self.root, self.db), 0)

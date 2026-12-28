@@ -35,6 +35,9 @@ CREATE TABLE IF NOT EXISTS innings(
  match_id TEXT REFERENCES matches ON DELETE CASCADE, number INTEGER, team TEXT,
  opponent TEXT, runs INTEGER, wickets INTEGER, legal_balls INTEGER, forfeited INTEGER,
  PRIMARY KEY(match_id,number));
+CREATE TABLE IF NOT EXISTS boundaries(
+ match_id TEXT REFERENCES matches ON DELETE CASCADE, player_id TEXT,
+ fours INTEGER, sixes INTEGER, PRIMARY KEY(match_id,player_id));
 CREATE TABLE IF NOT EXISTS figures(
  match_id TEXT REFERENCES matches ON DELETE CASCADE, number INTEGER, team TEXT,
  opponent TEXT, player_id TEXT, player TEXT, batted INTEGER, runs INTEGER, balls INTEGER,
@@ -161,12 +164,33 @@ def pressure_rows(chase, goal, overs, *, by_context=False):
     return rows
 
 
+def save_boundaries(db, mid, doc):
+    """Match the Gold layer's batter boundary definition in regulation play."""
+    people = doc["info"]["registry"]["people"]
+    counts = defaultdict(lambda: [0, 0])
+    for innings in doc["innings"]:
+        if innings.get("super_over"):
+            continue
+        for over in innings.get("overs", []):
+            for ball in over["deliveries"]:
+                runs = ball["runs"]
+                if runs["batter"] in (4, 6) and not runs.get("non_boundary"):
+                    counts[people[ball["batter"]]][int(runs["batter"] == 6)] += 1
+    db.execute("DELETE FROM boundaries WHERE match_id=?", (mid,))
+    db.executemany(
+        "INSERT INTO boundaries VALUES (?,?,?,?)",
+        ((mid, pid, fours, sixes) for pid, (fours, sixes) in counts.items()),
+    )
+
+
 def insert(db, mid, raw, digest, *, targets_only=False):
     if hashlib.sha256(raw).hexdigest() != digest:
         raise ValueError(f"Source no longer matches Silver: {mid}")
     if targets_only:
         if mid != "1473495":
-            save_target(db, mid, json.loads(raw))
+            doc = json.loads(raw)
+            save_target(db, mid, doc)
+            save_boundaries(db, mid, doc)
         return
     db.execute("DELETE FROM matches WHERE match_id=?", (mid,))
     if mid == "1473495":
@@ -199,6 +223,7 @@ def insert(db, mid, raw, digest, *, targets_only=False):
         ),
     )
     save_target(db, mid, doc)
+    save_boundaries(db, mid, doc)
     for num, inn in enumerate(doc["innings"], 1):
         if inn.get("super_over"):
             continue
@@ -362,8 +387,8 @@ def refresh(source, path):
                 ):
                     raise ValueError("Source history changed. Use a new database.")
                 schema_version = db.execute("PRAGMA user_version").fetchone()[0]
-                if schema_version < 5:
-                    if schema_version in (3, 4):
+                if schema_version < 6:
+                    if schema_version in (3, 4, 5):
                         existing = dict(
                             db.execute("SELECT match_id,sha256 FROM matches")
                         )
@@ -408,7 +433,7 @@ def refresh(source, path):
                     json.dumps(state["batches"]),
                 ),
             )
-            db.execute("PRAGMA user_version=5")
+            db.execute("PRAGMA user_version=6")
             return len(sources)
 
 
