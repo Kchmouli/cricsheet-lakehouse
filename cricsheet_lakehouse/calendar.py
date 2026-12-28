@@ -13,7 +13,7 @@ from zipfile import BadZipFile
 from . import brand
 from .approval import claim_keys
 from .eligibility import team_key
-from .insight_rank import preview_score, recent_facts
+from .insight_rank import preview_angle, preview_score, recent_facts
 from .preview import preview, schedule
 from .social import CREDIT, render, scoped_story
 from .timing import away_option, india_today, window
@@ -64,12 +64,17 @@ def plan(db, rows, today, days, capacity, history, archives=None, *, away=(), re
                 continue
             if not report["candidates"]:
                 entry["reason"] = "No eligible unreviewed story"
+            start = len(options)
             for rank, c in enumerate(report["candidates"]):
                 sample = len({e["match_id"] for e in c["evidence"]})
+                if ranked and not preview_angle(c, sample):
+                    continue
                 latest = max(dates[e["match_id"]] for e in c["evidence"])
                 historic = (today - date.fromisoformat(latest)).days > 365
                 repeated = bool(recent and claim_keys([c]).intersection(recent))
                 options.append((entry, report, c, rank, sample, latest, historic, repeated))
+            if ranked and report["candidates"] and len(options) == start:
+                entry["reason"] = "Only basic totals available. No supported comparison or standout innings."
         chosen = []
         covered = set()
         daily = Counter()

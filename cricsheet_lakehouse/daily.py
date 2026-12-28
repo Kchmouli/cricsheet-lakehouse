@@ -12,7 +12,7 @@ from zipfile import BadZipFile
 
 from .calendar import plan
 from .eligibility import team_key
-from .insight_rank import preview_score, recent_facts, shortlist
+from .insight_rank import preview_angle, preview_score, recent_facts, shortlist
 from .milestone_pace import add_delivery_pace
 from .timing import away_option, eligible, india_today
 
@@ -533,6 +533,7 @@ def daily(root, rows, day, limit=5, platform=None, away=(), archives=None):
         scheduled.append(
             {
                 "points": points,
+                "angle": preview_angle(entry["story"], entry["evidence_matches"]),
                 "score": sum(points.values()),
                 "kind": "evergreen" if evergreen else "fixture",
                 "subject": entry["story"]["id"],
@@ -739,6 +740,7 @@ p{white-space:pre-wrap}strong{font: bold 1.5rem Georgia}em{color:#bf2313}</style
         parts.append(
             f"<article><b>{i} / {esc(item['category'])}</b><h2>{esc(item['competition'] or item['topic'])} · {esc(item['topic'].replace('_', ' '))}</h2><p>{esc(item['summary'])}</p><small>Evidence date {esc(item['date'])}</small>"
         )
+        parts.append(f"<p><b>Why this pick</b> &middot; {esc(item['why_selected'])}</p>")
         factors = [
             f"{key} {value:+}" for group in (item["points"], item["adjustments"])
             for key, value in group.items() if value
@@ -771,7 +773,7 @@ p{white-space:pre-wrap}strong{font: bold 1.5rem Georgia}em{color:#bf2313}</style
             c = item["comparison"]
             if c:
                 parts.append(
-                    f"<small>{c['hits']} of {c['sample']} · {esc(c['criterion'])} · {esc(c['first'])} to {esc(c['last'])}</small>"
+                    f"<small>Comparison period {esc(c['first'])} to {esc(c['last'])} &middot; {esc(c['criterion'])}</small>"
                 )
         else:
             parts.append(
@@ -780,6 +782,8 @@ p{white-space:pre-wrap}strong{font: bold 1.5rem Georgia}em{color:#bf2313}</style
         if item.get("recent_publication"):
             parts.append("<small>Matching evidence logged as published in the last 14 days. Review before reuse.</small>")
         parts.append("</article>")
+    if report.get("stopped_early"):
+        parts.append("<p>The remaining ideas scored zero or below after adjustments.</p>")
     if report.get("lineup_conflict_matches"):
         ids = ", ".join(esc(mid) for mid in report["lineup_conflict_matches"])
         parts.append(

@@ -67,6 +67,74 @@ def milestone_candidates(achievements, today):
             }
 
 
+def preview_angle(story, matches):
+    """Give a daily preview a specific, evidence-backed reason for selection."""
+    if lead := story.get("edition_lead"):
+        return f"The {lead['year']} season lead was checked against the reviewed edition."
+    if "priority" in story:
+        return (
+            f"Ranked {story['topic_rank']} of {story['topic_size']} for this measure "
+            f"with a sample of {story['sample']} {story['sample_unit']}."
+        )
+    if "headline" in story or "sample_note" in story or story["topic"].startswith(("odi-", "odm-")):
+        return "A specialist performance with its own match or sample context."
+    if (story["topic"] in ("runs", "wickets") and matches >= 5
+            and story.get("total", 0) > 0 and 2 * story["best"] >= story["total"]):
+        share = 100 * story["best"] / story["total"]
+        return (
+            f"One innings accounted for {share:.1f}% of this total "
+            f"across {matches} contributing matches."
+        )
+    return None
+
+
+def selection_reason(item):
+    if item.get("angle"):
+        return item["angle"]
+    if item["kind"] == "milestone":
+        return "Top three in a replayed sample with at least ten qualifiers."
+    if history := item.get("comparison"):
+        benchmark = {
+            "partnership": "had a partnership at least this large",
+            "batting_share": "had a batter contribute at least this share",
+            "wicketless_control": "conceded this few runs or fewer over the same number of legal balls",
+        }[item["topic"]]
+        unit = "wicketless performances" if item["topic"] == "wicketless_control" else "innings"
+        hits = history["hits"] or "None"
+        return f"{hits} of {history['sample']} earlier comparable {unit} {benchmark}."
+    lead = item["_lead"]
+    topic = item["topic"]
+    if topic == "partnership":
+        return f"The stand accounted for {100 * lead['runs'] / lead['team_runs']:.1f}% of the innings total."
+    if topic == "batting_share":
+        return "One batter contributed at least 40% of a team total of 100 or more."
+    if topic == "wicketless_control":
+        return "The bowler conceded at most half the runs per legal ball of the other bowlers."
+    if topic == "wicket_cluster":
+        return "At least three wickets fell across two consecutive six-ball overs."
+    if topic == "repeated_clusters":
+        return f"The collapse recurred in {len(lead['matches'])} of {len(lead['eligible_matches'])} eligible matches."
+    if topic == "chase_player":
+        if lead["role"] == "batting":
+            return "The largest individual contribution from over 16 in tracked wins needing at least 50 off 30."
+        return "The most wickets from over 16 in tracked successful defences of at least 50 off 30."
+    if topic == "chase_pressure":
+        return "The largest requirement after 15 overs overcome in this sample of successful chases."
+    if topic == "five_over_response":
+        return "The comparison follows the same five overs after each qualifying collapse."
+    if topic == "finishing":
+        return "First innings are compared with teams that had the same wickets left after 15 overs."
+    if topic == "repeat_finish":
+        return "The comparison uses teammates in the same phase across multiple matches."
+    if topic == "champion_windows":
+        return "The comparison tracks how the champions performed across different phases of matches."
+    if topic == "tour_player":
+        return "The same player ranked across multiple formats on the tour."
+    if item["kind"] == "tour":
+        return "The result combines completed series while keeping their formats separate."
+    return "A competition comparison from a checked series or tournament."
+
+
 def preview_score(story, matches, latest, today):
     """Reward evidence, never infer rarity from a position in a totals table."""
     age = (today - date.fromisoformat(latest)).days
@@ -77,7 +145,9 @@ def preview_score(story, matches, latest, today):
         points["checked season lead"] = 30
     elif "priority" in story:
         points["specialist ranking"] = round(0.3 * min(100, max(0, story["priority"])))
-    elif "headline" in story:
+    elif story.get("topic") in ("runs", "wickets") and preview_angle(story, matches):
+        points["single innings share"] = 15
+    elif "headline" in story or story.get("topic", "").startswith(("odi-", "odm-")):
         points["performance detail"] = 10
     return points
 
@@ -324,7 +394,9 @@ def shortlist(
                         }
                         if history
                         else None,
-                        "_lead": lead if reviewed or recent else None,
+                        "_lead": lead if reviewed or recent or (
+                            mix and not history and lead["topic"] in ("partnership", "repeated_clusters", "chase_player")
+                        ) else None,
                         "past_exports": [],
                     }
                 )
@@ -382,6 +454,7 @@ def shortlist(
         # A recap and a milestone from the same match compete for one slot.
         return ("match" if c["kind"] == "milestone" else c["kind"], c["subject"])
 
+    stopped_early = False
     while pool and len(selected) < limit:
         best = min(
             pool,
@@ -395,6 +468,11 @@ def shortlist(
         )
         best["adjustments"] = adjustments(best)
         best["selection_score"] = best["score"] + sum(best["adjustments"].values())
+        if mix:
+            if best["selection_score"] <= 0:
+                stopped_early = True
+                break
+            best["why_selected"] = selection_reason(best)
         for k in ("topic", "team", "competition", "gender"):
             value = team_key(best["competition"], best[k]) if k == "team" else best[k]
             counts[k, value] += 1
@@ -413,6 +491,7 @@ def shortlist(
         if latest
         else None,
         "eligible": eligible,
+        "stopped_early": stopped_early,
         "synced": sync[0],
         "catalog_version": sync[1],
         "as_of": today.isoformat(),

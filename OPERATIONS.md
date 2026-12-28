@@ -579,16 +579,20 @@ calendar export keeps its schedule-first layout.
 Preview and evergreen ideas earn up to 15 points for contributing matches
 and up to 25 for recency. A checked edition lead adds 30 points. Otherwise
 a specialist priority contributes up to 30 points (30% of priority), or a
-performance headline adds 10. A plain statistical total earns no rarity
-points. These are provisional editorial weights, not confidence levels.
+performance headline or ODI profile adds 10. Daily ranking skips plain
+totals unless one innings accounts for at least half the runs or wickets
+across at least five contributing matches. That concentration adds 15
+points. Manual research and standalone calendar requests remain available.
+These weights and thresholds are provisional editorial choices.
 
 In daily review a scheduled team adds 12 selection points. Evergreen
 requests receive no schedule bonus. A recent same-competition link adds
 6 for stored matches. Recent publication costs 12 points. Alongside the
 topic, team, competition and gender adjustments above, each earlier daily
 pick in the same category costs 12 points. Recalculate after each pick.
-The selection score can exceed 100 or go below zero. Read the breakdown
-in HTML or the JSON points and adjustments fields. Verify historical
+Daily selection stops if the best remaining score is zero or lower.
+Scores can exceed 100. Read Why this pick in HTML or why_selected in
+JSON alongside the points and adjustments fields. Verify historical
 research outside the recap queue separately before use.
 
 The page shows the catalog cutoff and holds. It does not fetch fixtures,

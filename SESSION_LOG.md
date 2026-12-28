@@ -4,6 +4,13 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-29 | Daily editorial quality
+
+Daily ranking skips plain totals without a supported angle and can leave
+slots empty. All 127 targeted tests passed. Local simulation explained
+five picks from 48,274 candidates. Current claims remain on hold.
+Next, connect daily research to owner review without automatic approval.
+
 ## 2026-12-29 | Milestone research in daily ranking
 
 Replayed domestic T20 crossings compete with other ideas for a single slot
@@ -33,10 +40,3 @@ changed evidence and tested joint leaders. Passed 116 targeted tests and
 temporary X and Instagram replay for 2026 IPL runs and WPL wickets. No
 retained exports or decisions. Next, extend eligibility to exceptional match
 conditions before widening the approved statistical scope.
-
-## 2026-12-28 | Qualified rate research
-
-Added five research-only domestic T20 rates with season and pooled minimums.
-Exact ratios determine rank before display rounding. Verified all five metrics
-against the local IPL and WPL catalog and passed 115 targeted tests. Next,
-establish metric and edition coverage checks before enabling draft selection.

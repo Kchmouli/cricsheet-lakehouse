@@ -778,6 +778,23 @@ class Store(unittest.TestCase):
                                  "metric": "Player of the Match awards", "missing_awards": 2}]
         self.assertIn("Award unconfirmed in 2 listed matches", daily.page(report))
 
+    def test_editorial_angles(self):
+        total = dict(topic="runs", best=50, total=100)
+        self.assertIsNone(insight_rank.preview_angle(total, 4))
+        self.assertIsNone(insight_rank.preview_angle(dict(total, best=49), 5))
+        self.assertIn("50.0%", insight_rank.preview_angle(total, 5))
+        self.assertIsNone(insight_rank.preview_angle(dict(topic="catches", total=10, best=6), 5))
+        self.assertIn("2026", insight_rank.preview_angle(
+            dict(total, edition_lead={"year": 2026}), 5
+        ))
+        self.assertIn("None of 50", insight_rank.selection_reason({
+            "kind": "match", "topic": "partnership",
+            "comparison": {"hits": 0, "sample": 50},
+        }))
+        self.assertIn("50 off 30", insight_rank.selection_reason({
+            "kind": "series", "topic": "chase_player", "_lead": {"role": "batting"},
+        }))
+
     def test_preview_weights(self):
         day = date(2025, 1, 5)
         def points(story):
@@ -811,7 +828,9 @@ class Store(unittest.TestCase):
             patch.object(insight_rank, "india_today", return_value=day),
         ):
             quiet = daily.daily(self.root, [], day)
-            self.assertEqual(len(quiet["picks"]), 3)
+            self.assertEqual(len(quiet["picks"]), 2)
+            self.assertTrue(quiet["stopped_early"])
+            self.assertIn("zero or below", daily.page(quiet))
             self.assertFalse(quiet["queue_available"])
             self.assertTrue(
                 all(p["category"] == "Historical research" for p in quiet["picks"])
@@ -819,7 +838,7 @@ class Store(unittest.TestCase):
             report = daily.daily(self.root, [fixture], day, 3)
             self.assertEqual(
                 [p["category"] for p in report["picks"]],
-                ["Historical research", "Historical research", "Fixture preview"],
+                ["Historical research", "Historical research"],
             )
             self.assertTrue(report["picks"][0]["fixture_link"])
             self.assertIn("Selection score", daily.page(report))
@@ -829,24 +848,38 @@ class Store(unittest.TestCase):
             self.assertIn("Historical match only", daily.page(report))
             self.assertGreater(report["picks"][0]["selection_score"],
                                report["picks"][-1]["selection_score"])
+            self.assertIn("Only basic totals", report["skipped"][0]["reason"])
+            self.assertIn("Why this pick", daily.page(report))
+            self.assertTrue(all(p["why_selected"] for p in report["picks"]))
+            self.assertTrue(all(p["selection_score"] > 0 for p in report["picks"]))
+            # Add a five-match sample where a single innings accounts for half.
+            for i in range(5):
+                mid = f"focus{i}"
+                self.add(mid, 1 + i % 4, "Focus")
+                self.db.execute(
+                    "INSERT INTO figures VALUES(?,1,'A','B','p','Ann',1,?,30,0,0,0,0,0,0,0)",
+                    (mid, 40 if i == 0 else 10),
+                )
+            focus = dict(fixture, competition="Focus")
             # A high-scoring preview can still win without a reserved slot.
             with patch.object(daily, "preview_score", return_value={"specialist": 75}):
-                first = daily.daily(self.root, [fixture], day, 1)["picks"][0]
+                first = daily.daily(self.root, [focus], day, 1)["picks"][0]
                 self.assertEqual(first["category"], "Fixture preview")
                 self.assertEqual(first["selection_score"], 87)
-                evergreen = daily.daily(self.root, [dict(fixture, kind="evergreen")], day, 1)
+                evergreen = daily.daily(self.root, [dict(focus, kind="evergreen")], day, 1)
                 self.assertEqual(evergreen["picks"][0]["category"], "Evergreen")
                 self.assertEqual(evergreen["picks"][0]["selection_score"], 75)
             from cricsheet_lakehouse.approval import claim_keys
             from cricsheet_lakehouse.preview import preview
 
             cards = preview(
-                self.db, fixture, day, None, 30, self.root / "story-reviews.sqlite", fresh=True
+                self.db, focus, day, None, 30, self.root / "story-reviews.sqlite", fresh=True
             )["candidates"]
             with patch.object(daily, "recent_facts", return_value=claim_keys(cards)) as lookup:
-                repeat = daily.daily(self.root, [fixture], day, 3, platform="x")
+                repeat = daily.daily(self.root, [focus], day, 3, platform="x")
                 lookup.assert_called_once_with(self.root, day, "x")
             preview_pick = next(p for p in repeat["picks"] if "slot" in p)
+            self.assertIn("50.0%", preview_pick["why_selected"])
             self.assertTrue(preview_pick["recent_publication"])
             self.assertEqual(preview_pick["adjustments"]["recent publication"], -12)
             self.assertIn("Review before reuse", daily.page(repeat))
@@ -906,7 +939,7 @@ class Store(unittest.TestCase):
         picks = daily.daily(self.root, [], daily.india_today(), 3)["picks"]
         self.assertEqual(
             [p["category"] for p in picks],
-            ["Series review", "Historical research", "Match review"],
+            ["Series review", "Historical research"],
         )
         self.assertEqual(picks[0]["subject"], "Cup 2025")
 
