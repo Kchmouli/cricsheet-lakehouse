@@ -1,7 +1,7 @@
 # Product roadmap
 
-Priorities as of 2026-12-27. Future version labels are proposals.
-Use [project status](PROJECT_STATUS.md) for the active scope.
+Priorities as of 2026-12-28. Future version labels are proposals.
+Use [project status](https://github.com/Kchmouli/cricsheet-lakehouse/blob/main/PROJECT_STATUS.md) for the active scope.
 
 ## Verified foundations
 
@@ -35,7 +35,7 @@ integration. Public hosting is deferred.
 
 Keep [evergreen stories](COVERAGE.md#daily-editorial-calendar) eligible on selected match days alongside previews and future recaps.
 
-Planned for 0.7.0 across men's and women's international, domestic and
+Implemented locally for 0.7.0 across men's and women's international, domestic and
 franchise cricket wherever Cricsheet coverage permits.
 
 1. After each successful refresh, compare new and revised match records
@@ -62,8 +62,8 @@ series reviews and require fresh approval for changed drafts.
 ## Analytics catalogue
 
 These 48 topics guide research across releases. Coverage varies by format
-and season. The next editorial priority is to test responses to dot balls
-and boundaries before expanding to model-based stories.
+and season. [Next-delivery responses](OPERATIONS.md#next-delivery-responses) are available
+on demand for eligible T20 competitions.
 
 | IDs | Topics | Evidence or dependency |
 | --- | --- | --- |

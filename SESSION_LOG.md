@@ -4,6 +4,13 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-28 | Local 0.7.0 release preparation
+
+Added missing public source fixtures and packaging CI. All 243 pinned
+tests and both browser suites passed. Checked local artifacts and hashes
+in data/dist070final. Docker unavailable. Hosted checks, tagging and
+publishing remain pending.
+
 ## 2026-12-28 | Next-delivery research
 
 Connected both response measures to on-demand queries and selected
@@ -27,9 +34,3 @@ including corrections and late arrivals. No private exports created.
 Added direct catalog queries for player, team, match and edition research.
 Verified late data, corrections and holds with temporary fixtures.
 Keep media generation separate until a story is selected.
-
-## 2026-12-28 | Repeated first innings finishes
-
-Verified 533 player lines and 192 within-innings comparisons from raw
-deliveries. Checked four drafts and both card designs. Offline tests
-passed with 59 skips. Next investigate responses to dot balls and boundaries.

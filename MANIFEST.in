@@ -1,0 +1,7 @@
+include API.md BRONZE_VALIDATION.md CHANGELOG.md CONTRIBUTING.md COVERAGE.md
+include DOT_INSTRUCTIONS.md FORMAT_TESTS.md INCREMENTAL.md IPL_VALIDATION.md LAUNCH.md LIVE.md
+include OPERATIONS.md REPLAY.md REVIEW.md ROADMAP.md SCORECARD_VALIDATION.md SILVER.md
+include LocalContext.java setup-spark.ps1 run-daily.ps1 install-daily.ps1
+include examples/advanced-replay.json examples/auto-player.json examples/ipl-replay.json
+include tests/*.py tests/scorecards.json
+include tests/dhoni_fielding.csv tests/ipl_panel.csv tests/ipl_standings.csv tests/kohli_ipl.csv

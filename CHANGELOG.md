@@ -1,3 +1,32 @@
+# 0.7.0 | On-demand cricket research and local drafts
+
+- Query a player, match, team pairing or competition from the latest
+  local catalog. Check the evidence dates before making current claims.
+- Review verified match, series, tournament and tour results. Delayed
+  files stay pending and changed records trigger another review.
+- Compare finishing, chase pressure and player contributions. Query
+  same-over responses to dot balls and boundaries using local archives.
+- Select one result to generate a local draft. The exporter rechecks
+  its evidence. Publishing and platform decisions remain manual.
+
+## Upgrading from 0.6.0
+
+Keep the schema 5 catalog and source ZIPs. No catalog migration is
+required. Existing users of the optional recap queue should refresh it
+before exporting an edition. Playwright and a compatible browser are
+needed only for rendering and browser checks. Private graphics are
+optional and distributed separately from this package.
+
+```sh
+python -m cricsheet_lakehouse.on_demand --help
+python -m cricsheet_lakehouse.on_demand --competition IPL --player Kohli --metric runs
+```
+
+See [on-demand research](OPERATIONS.md#on-demand-insights) and
+[exporting a selection](OPERATIONS.md#export-one-selected-insight).
+The source distribution includes public regression fixtures. Local
+catalogs, private themes, generated drafts and decisions stay excluded.
+
 # 0.6.0 | Local IPL story discovery
 
 Find IPL stories across eight topics, from strike rotation to scoring under

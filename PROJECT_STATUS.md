@@ -1,5 +1,7 @@
 # Project status
 
+**0.7.0 prepared locally on 28 December 2026.** All 243 pinned acceptance tests passed without skips. Both browser suites, the isolated wheel and the source package checks passed. The standalone source test run skipped 59 checks requiring optional inputs. Windows Delta logged checksum warnings. Docker and hosted CI remain unverified. No tag or publication.
+
 [On-demand insights](OPERATIONS.md#on-demand-insights) reads one local snapshot per request and returns research without writing drafts, visuals or candidate history. [Explicit selection](OPERATIONS.md#export-one-selected-insight) can export one checked local draft. [Dot-ball and boundary responses](OPERATIONS.md#next-delivery-responses) use local archives on demand. League shortcuts and two-sided matchups are supported. A refresh with the insight store now builds the recap queue once.
 
 [Domestic tournament tracking](OPERATIONS.md#domestic-and-franchise-tournament-tracking) linked 218 matches across BBL, WBBL, ILT20 and two SMAT divisions. Four finals verified. WBBL and ILT20 have complete match numbering. [SMAT checks](COVERAGE.md#202627-tournament-check) found seven abandonments without play and one played match awaiting data (Vidarbha v Gujarat). [WBBL and ILT20](COVERAGE.md#champion-comparisons) are ready for historical review. [Five-over responses](OPERATIONS.md#five-over-responses) verified against 77 games. [Death-over review](OPERATIONS.md#first-innings-finishes) covers 48 matched finishes. [Chase review](OPERATIONS.md#chase-pressure) verified 66 live chases after 15 overs. [Chase contributions](OPERATIONS.md#chase-contributions) verified 494 player lines. [First-innings player comparisons](OPERATIONS.md#repeated-first-innings-finishes) verified 533 lines and 192 comparisons. SMAT and BBL remain on hold.
@@ -45,7 +47,7 @@ passed. Existing schema 5 catalogs need no migration.
 - Launch local dashboards with `Open Explorer.cmd` or an offline IPL export.
   [API and measures](API.md) | [IPL guide](LIVE.md) | [Operations](OPERATIONS.md)
 
-**v0.7.0 in development.** [Coverage and contextual drafts](COVERAGE.md)
+**v0.7.0 local features.** [Coverage and contextual drafts](COVERAGE.md)
 support five measures in all 18 observed catalog groups. The local
 inventory is data/coverage-v1.html. [Advanced T20 discovery](COVERAGE.md#advanced-t20-discovery)
 now accepts named six-ball T20 and IT20 events. Of 38 domestic labels,
