@@ -251,6 +251,27 @@ class Store(unittest.TestCase):
                 "UPDATE matches SET season='2025',gender='female',level='club' WHERE match_id='a'"
             )
 
+    def test_recent_competition_link(self):
+        insight_store.refresh(self.root)
+        fixture = dict(competition="Cup", team="A", opponent="B", gender="female",
+                       level="club", format="T20", balls_per_over=6)
+        day = date(2025, 1, 5)
+        with patch.object(insight_rank, "india_today", return_value=day):
+            def picks(row):
+                return insight_rank.shortlist(self.root, fixtures=[row])["picks"]
+
+            linked = picks(fixture)
+            self.assertEqual(linked[0]["competition"], "Cup")
+            self.assertTrue(linked[0]["competition_link"])
+            self.assertEqual(linked[0]["selection_score"], linked[0]["score"] + 18)
+            self.assertFalse(next(c for c in linked if c["subject"] == "c")["competition_link"])
+            for change in (dict(kind="evergreen"), dict(level="international"),
+                           dict(gender="male"), dict(format="ODI"), dict(balls_per_over=8),
+                           dict(team="C", opponent="D"), dict(competition="Different")):
+                self.assertFalse(any(c["competition_link"] for c in picks({**fixture, **change})))
+        links = insight_rank.competition_links(self.db, [fixture], date(2025, 2, 2))
+        self.assertEqual(set(links), {"b"})
+
     def test_daily_mix(self):
         for mid in ("a", "b", "c"):
             self.db.execute(
@@ -285,6 +306,7 @@ class Store(unittest.TestCase):
                 ["Fixture preview", "Historical research"],
             )
             self.assertTrue(report["picks"][1]["fixture_link"])
+            self.assertIn("Historical match only", daily.page(report))
             from cricsheet_lakehouse.approval import claim_keys
             from cricsheet_lakehouse.preview import preview
 

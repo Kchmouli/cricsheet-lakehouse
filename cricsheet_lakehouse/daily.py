@@ -325,7 +325,12 @@ p{white-space:pre-wrap}strong{font: bold 1.5rem Georgia}em{color:#bf2313}</style
                     "<small>Matching evidence logged as published in the last 14 days. "
                     "Ranking reduced by 12 points. Check the earlier post.</small>"
                 )
-            if item["fixture_link"]:
+            if item.get("competition_link"):
+                parts.append(
+                    "<small>Scheduled team in the same competition within the past 30 days. "
+                    "Historical match only. Confirm the current fixture and edition.</small>"
+                )
+            elif item["fixture_link"]:
                 parts.append("<small>Team in the selected schedule</small>")
             c = item["comparison"]
             if c:

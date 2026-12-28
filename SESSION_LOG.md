@@ -4,6 +4,12 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-28 | Competition context
+
+Scheduled sides gain six extra selection points for recent matches in
+the same competition and format scope. Daily review labels the evidence
+historical. 42 targeted tests passed. Next examine player milestones.
+
 ## 2026-12-28 | Scheduled and evergreen recommendations
 
 Shared platform publication history across daily selections. Prefer fresh
@@ -27,9 +33,3 @@ Next consider prior coverage when ranking daily recommendations.
 Combined evidence failures and publication status in the read-only check.
 Nine approval and four review tests passed with isolated inputs. Similar
 stories with edited captions still require manual comparison.
-
-## 2026-12-28 | Duplicate publication checks
-
-Identical copied and restored exports retain same-platform publication
-status. Six isolated review tests passed. Next check how the manual
-handoff displays duplicate and stale evidence warnings.

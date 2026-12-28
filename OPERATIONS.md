@@ -386,10 +386,18 @@ to exclude verified prior actions only for that platform. By default any
 linked owner action excludes the lead. If an export is missing or changed,
 the shortlist still checks indexed publications. Matching evidence logged
 today or in the previous 13 India calendar days reduces the selection
-score by 12 points once, equal to the fixture bonus. The editorial score
+score by 12 points once, equal to the base fixture bonus. The editorial score
 stays unchanged. The daily page flags these picks for manual review.
 Without a platform filter either platform counts. Older publications
 without fingerprints still need their original exports for matching.
+
+For scheduled fixtures, the daily planner adds 6 selection points above
+the 12-point team bonus for match leads from the preceding 30 days in
+the same competition, gender, format, level and balls per over. The lead
+must concern a scheduled side. Evergreen requests do not trigger this bonus.
+The window ends yesterday in India, even when preparing ahead. Confirm
+the edition and fixture separately. These historical games cannot establish
+current standings, tournament completion or whether play is underway.
 
 Dates use IST and exclude today. Age uses match start or the last played
 fixture start for a series. Inspect catalog_lag_days and confirm coverage

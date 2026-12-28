@@ -107,6 +107,32 @@ def recent_facts(root, today, platform):
         )}
 
 
+def competition_links(catalog, fixtures, today):
+    """Match recent historical evidence to a scheduled side, never infer live status."""
+    sides = {}
+    for row in fixtures:
+        if row.get("kind") == "evergreen" or not row.get("competition"):
+            continue
+        scope = tuple(row.get(k) for k in (
+            "competition", "gender", "format", "level", "balls_per_over"
+        ))
+        for side in ("team", "opponent"):
+            if row.get(side):
+                sides.setdefault(scope, set()).add(row[side].casefold())
+    if not sides:
+        return {}
+    links = {}
+    for mid, a, b, *scope in catalog.execute(
+        """SELECT match_id,team1,team2,competition,gender,format,level,balls_per_over
+           FROM matches WHERE date>=? AND date<?""",
+        ((today - timedelta(days=30)).isoformat(), today.isoformat()),
+    ):
+        linked = sides.get(tuple(scope), set()).intersection((a.casefold(), b.casefold()))
+        if linked:
+            links[mid] = linked
+    return links
+
+
 def shortlist(
     root, limit=5, term="", platform=None, days=None, *, mix=False, fixtures=(), recent=None
 ):
@@ -150,11 +176,13 @@ def shortlist(
                 (root / "analytics.sqlite").resolve().as_uri() + "?mode=ro", uri=True
             )
         ) as catalog:
+            catalog.execute("BEGIN")
             latest = catalog.execute("SELECT max(date) FROM matches").fetchone()[0]
             if catalog.execute("SELECT version FROM checkpoint").fetchone() != (
                 sync[1],
             ):
                 raise ValueError("Insight repository is behind the catalog")
+            linked = competition_links(catalog, fixtures, today)
         for kind, key, revision, payload in db.execute(
             "SELECT kind,subject,id,payload FROM latest"
         ):
@@ -193,6 +221,8 @@ def shortlist(
                 candidates.append(
                     {
                         "fixture_link": relevant,
+                        "competition_link": kind == "match" and lead["team"].casefold()
+                        in linked.get(key, ()),
                         "kind": kind,
                         "subject": key,
                         "revision": revision,
@@ -253,7 +283,10 @@ def shortlist(
 
     def penalty(c):
         overlap = c.get("recent_publication_penalty", 0)
-        return overlap + (-12 if c["fixture_link"] else 0) + sum(
+        bonus = 12 if c["fixture_link"] else 0
+        if c["competition_link"]:
+            bonus += 6
+        return overlap - bonus + sum(
             weight * counts[k, c[k]]
             for k, weight in (
                 ("topic", 12),
