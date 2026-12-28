@@ -49,6 +49,54 @@ class Recaps(unittest.TestCase):
     def run_queue(self, old=None):
         return build(self.db, self.series, date(2025, 2, 20), old)
 
+    def test_repeated_finishes(self):
+        from cricsheet_lakehouse.insight_rank import score
+        from cricsheet_lakehouse.recap_draft import panel
+        from cricsheet_lakehouse.tournament_watch import (
+            repeated_finishes,
+            repeated_leads,
+        )
+
+        games = {}
+        for n in range(5):
+            games[str(n)] = {
+                "team": "A",
+                "opponent": "B",
+                "players": {
+                    "batting": [
+                        {
+                            "id": "a",
+                            "name": "Same",
+                            "balls": 6,
+                            "runs": 6 if n == 3 else 12,
+                        },
+                        {
+                            "id": "b",
+                            "name": "Same",
+                            "balls": 5 if n == 4 else 24,
+                            "runs": 24,
+                        },
+                    ],
+                    "bowling": [
+                        {"id": "c", "name": "C", "balls": 6, "conceded": 3},
+                        {"id": "d", "name": "D", "balls": 24, "conceded": 24},
+                    ],
+                },
+            }
+        games["5"] = {**games["0"], "team": "Other", "opponent": "Other2"}
+        games["6"] = {"players": None}
+        rows = repeated_finishes(games)
+        sample = {"repeated": rows}
+        bat, bowl = list(repeated_leads(sample))
+        self.assertEqual(bat["record"]["id"], "a")
+        self.assertEqual(panel(bat, "2025")["value"], "3 of 4")
+        self.assertEqual(panel(bowl, "2025")["value"], "5 of 5")
+        self.assertEqual(score(bowl, 1)["context"], 10)
+        self.assertFalse(bat["record"]["matches"]["3"]["better"])
+        self.assertNotIn("4", bat["record"]["matches"])
+        del games["0"]
+        self.assertFalse(any(r["id"] == "a" for r in repeated_finishes(games)))
+
     def test_chase_players(self):
         from cricsheet_lakehouse.daily import chase_table
         from cricsheet_lakehouse.insight_rank import score

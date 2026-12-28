@@ -46,6 +46,10 @@ def score(lead, age):
     elif topic == "tour_result":
         impact = 10
         support = min(15, len(lead["matches"]))
+    elif topic == "repeat_finish":
+        record = lead["record"]
+        support = min(15, len(record["matches"]) * 2)
+        impact = 20 * record["better"] / len(record["matches"])
     elif topic == "chase_player":
         player = lead["player"]
         impact = (

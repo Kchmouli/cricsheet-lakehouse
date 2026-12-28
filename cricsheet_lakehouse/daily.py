@@ -165,6 +165,21 @@ def daily(root, rows, day, limit=5, platform=None, away=(), archives=None):
     }
 
 
+def player_lines(g):
+    if players := g.get("players"):
+        bat = " · ".join(
+            f"{escape(p['name'])} {p['runs']} ({p['balls']})"
+            for p in players["batting"]
+        )
+        bowl = " · ".join(
+            f"{escape(p['name'])} {p['wickets']}/{p['conceded']} ({p['balls']} legal balls)"
+            for p in players["bowling"]
+        )
+        yield f"<small>From over 16 · Batting · {bat}<br>Bowling · {bowl}</small>"
+    else:
+        yield "<small>Player figures unavailable</small>"
+
+
 def chase_table(games):
     yield "<h3>Chases after 15 overs</h3>"
     yield "<small>Standard T20 targets with 30 balls left. Includes early finishes. Ties reflect regulation scores before any Super Over.</small>"
@@ -188,18 +203,7 @@ def chase_table(games):
                 f"<p><b>{escape(g['team'])}</b> v {escape(g['opponent'])} · {escape(mid)}<br>"
                 f"Target {g['target']} · Needed {g['need']} off 30 ({g['need'] / 5:.1f} per over) · {g['left']} wickets left · {g['state']}{finish}</p>"
             )
-            if players := g.get("players"):
-                bat = " · ".join(
-                    f"{escape(p['name'])} {p['runs']} ({p['balls']})"
-                    for p in players["batting"]
-                )
-                bowl = " · ".join(
-                    f"{escape(p['name'])} {p['wickets']}/{p['conceded']} ({p['balls']} legal balls)"
-                    for p in players["bowling"]
-                )
-                yield f"<small>From over 16 · Batting · {bat}<br>Bowling · {bowl}</small>"
-            else:
-                yield "<small>Player figures unavailable</small>"
+            yield from player_lines(g)
         yield "</details>"
 
 
@@ -218,6 +222,27 @@ def finishing_table(sample):
                 f"{game['left']} wickets left · {game['runs']} runs vs {row['median']:g} median ({len(row['peers'])} others)</p>"
             )
         yield "</details>"
+
+    yield "<details><summary>All first-innings player figures</summary>"
+    for mid, g in games.items():
+        yield f"<p><b>{escape(g['team'])}</b> v {escape(g['opponent'])} · {escape(mid)} · {g['runs']} runs in overs 16–20</p>"
+        yield from player_lines(g)
+    yield "</details>"
+    if sample.get("repeated"):
+        yield "<h4>Repeated finishes against teammates</h4><small>Compare rates within the same first innings in overs 16–20. Player and remaining teammates each need six balls. Minimum three games and 24 player balls. Equal rates count in the sample only.</small>"
+        for role, title in (
+            ("batting", "Scored faster"),
+            ("bowling", "Conceded fewer runs per ball"),
+        ):
+            rows = [r for r in sample["repeated"] if r["role"] == role]
+            if not rows:
+                continue
+            yield f"<details><summary>{title} · {len(rows)} qualifying players</summary>"
+            for r in rows:
+                yield f"<p><b>{escape(r['name'])} · {r['better']}/{len(r['matches'])}</b> · {escape(r['team'])} · {r['balls']} balls</p>"
+                for mid, m in r["matches"].items():
+                    yield f"<small>{escape(mid)} · {m['runs']} runs in {m['balls']} balls vs teammates’ {m['other_runs']} in {m['other_balls']}</small>"
+            yield "</details>"
 
 
 def recovery_table(sample):

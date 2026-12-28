@@ -599,3 +599,24 @@ describe the finishing phase only and do not estimate causal impact.
 
 Archive replay for 2026/27 verified 263 WBBL and 231 ILT20 player lines
 across 66 chases. Use the team equation and player numbers together.
+
+## Repeated first innings finishes
+
+The daily review lists batting and bowling in overs 16–20 for every full
+first innings in the finishing sample, including those without enough
+wicket-matched peers. Chases stay separate. Group by edition, registry
+ID, team and role. Compare runs per ball faced with all other batters
+combined, or runs charged per legal ball with all other bowlers combined.
+Exclude the featured player from the teammate rate. Equal rates count
+toward the denominator only.
+
+These editorial thresholds require six balls each for player and teammates
+combined per comparison, at least three qualifying matches and 24 player
+balls in total. Draft candidates need a better rate in three or more games
+and a strict majority. Select by count, then proportion, then player balls
+and ID. Show one per role. Small samples and differing opponents or
+over assignments limit interpretation. These are descriptive examples.
+
+Archive checks for 2026/27 verified 283 WBBL and 250 ILT20 player lines.
+The 192 comparisons cover 13 batting and 35 bowling samples. The same
+player may qualify in both roles.

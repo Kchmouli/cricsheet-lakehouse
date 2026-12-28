@@ -280,7 +280,7 @@ def finishing_sample(db, entry):
         mid = fixture["match_id"]
         rows = db.execute(
             """
-            SELECT i.team,p.over_number,p.legal,p.score,p.fallen
+            SELECT i.team,p.over_number,p.legal,p.score,p.fallen,i.opponent
             FROM progression p JOIN matches m USING(match_id)
             JOIN innings i USING(match_id,number)
             JOIN chase_targets t USING(match_id)
@@ -294,9 +294,15 @@ def finishing_sample(db, entry):
             r[1] != n or r[2] != 6 * n for n, r in enumerate(rows, 1)
         ):
             continue
-        team, _, _, score, down = rows[14]
+        team, _, _, score, down, opp = rows[14]
         if 0 <= down < 10 and rows[-1][3] >= score:
-            games[mid] = {"team": team, "left": 10 - down, "runs": rows[-1][3] - score}
+            games[mid] = {
+                "team": team,
+                "left": 10 - down,
+                "runs": rows[-1][3] - score,
+                "opponent": opp,
+                "players": finish_figures(db, mid, team, opp, 30, 1),
+            }
     ranked = []
     for mid, g in games.items():
         peers = [
@@ -311,7 +317,11 @@ def finishing_sample(db, entry):
             {"id": mid, "median": typical, "peers": peers, "gap": g["runs"] - typical}
         )
     ranked.sort(key=lambda x: (-x["gap"], x["id"]))
-    return {"games": games, "ranked": ranked} if games else None
+    return (
+        {"games": games, "ranked": ranked, "repeated": repeated_finishes(games)}
+        if games
+        else None
+    )
 
 
 def finishing_lead(sample):
@@ -405,7 +415,11 @@ def chase_lead(games):
 
 
 def chase_figures(db, mid, team, opp, legal):
-    """Second innings phase 3 only. Keep the registry ID for every line."""
+    return finish_figures(db, mid, team, opp, legal, 2)
+
+
+def finish_figures(db, mid, team, opp, legal, number):
+    """Keep first innings and chases separate, keyed by registry ID."""
     batting = []
     bowling = []
     seen = set()
@@ -413,8 +427,8 @@ def chase_figures(db, mid, team, opp, legal):
         """
         SELECT p.player_id,f.player,f.team,p.runs,p.balls,p.legal_balls,p.conceded,p.wickets
         FROM phases p LEFT JOIN figures f USING(match_id,number,player_id)
-        WHERE p.match_id=? AND p.number=2 AND p.phase=3 ORDER BY p.player_id""",
-        (mid,),
+        WHERE p.match_id=? AND p.number=? AND p.phase=3 ORDER BY p.player_id""",
+        (mid, number),
     ):
         if not pid or not name or pid in seen:
             return None
@@ -495,3 +509,86 @@ def chase_player_leads(games):
             }
         )
     return leads
+
+
+def repeated_finishes(games):
+    """Compare each player's run rate with teammates in the same phase."""
+    groups = {}
+    for mid, g in games.items():
+        if not g.get("players"):
+            continue
+        for role, metric, side in (
+            ("batting", "runs", "team"),
+            ("bowling", "conceded", "opponent"),
+        ):
+            lines = g["players"][role]
+            runs = sum(p[metric] for p in lines)
+            balls = sum(p["balls"] for p in lines)
+            for p in lines:
+                n = p["balls"]
+                if min(n, balls - n) < 6:
+                    continue
+                key = (role, g[side], p["id"])
+                row = groups.setdefault(
+                    key,
+                    {
+                        "team": g[side],
+                        "role": role,
+                        "id": p["id"],
+                        "name": p["name"],
+                        "matches": {},
+                    },
+                )
+                difference = p[metric] * (balls - n) - (runs - p[metric]) * n
+                row["matches"][mid] = {
+                    "runs": p[metric],
+                    "balls": n,
+                    "other_runs": runs - p[metric],
+                    "other_balls": balls - n,
+                    "better": difference > 0 if role == "batting" else difference < 0,
+                }
+    result = []
+    for row in groups.values():
+        played = row["matches"].values()
+        balls = sum(m["balls"] for m in played)
+        if len(played) >= 3 and balls >= 24:
+            result.append(
+                {**row, "balls": balls, "better": sum(m["better"] for m in played)}
+            )
+    return sorted(
+        result,
+        key=lambda r: (
+            r["role"],
+            -r["better"],
+            -r["better"] / len(r["matches"]),
+            -r["balls"],
+            r["id"],
+        ),
+    )
+
+
+def repeated_leads(sample):
+    for role in ("batting", "bowling"):
+        row = next(
+            (
+                r
+                for r in (sample or {}).get("repeated", [])
+                if r["role"] == role
+                and r["better"] >= 3
+                and 2 * r["better"] > len(r["matches"])
+            ),
+            None,
+        )
+        if not row:
+            continue
+        action = (
+            "scored faster than teammates"
+            if role == "batting"
+            else "conceded fewer runs per ball than fellow bowlers"
+        )
+        yield {
+            "topic": "repeat_finish",
+            "team": row["team"],
+            "record": row,
+            "summary": f"First innings, overs 16-20: {row['name']} {action} in {row['better']}/{len(row['matches'])} qualifying games ({row['balls']} balls total).",
+        }

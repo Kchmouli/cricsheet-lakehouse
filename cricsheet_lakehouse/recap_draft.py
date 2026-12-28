@@ -22,6 +22,11 @@ def panel(lead, period):
         title = "Five overs to rebuild"
         value = f"{rebound['runs']}/0"
         unit = f"overs {rebound['first_over']}–{rebound['last_over']}"
+    elif topic == "repeat_finish":
+        r = lead["record"]
+        title = r["name"]
+        value = f"{r['better']} of {len(r['matches'])}"
+        unit = "higher scoring rate" if r["role"] == "batting" else "lower economy rate"
     elif topic == "chase_player":
         p = lead["player"]
         title = p["name"]

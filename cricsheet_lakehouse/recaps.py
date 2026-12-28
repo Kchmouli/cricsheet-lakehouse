@@ -21,6 +21,7 @@ from .tournament_watch import (
     monitor,
     recovery_lead,
     recovery_sample,
+    repeated_leads,
 )
 from .tours import tours
 
@@ -201,6 +202,8 @@ def build(db, editions, today, previous, *, lookup=None):
                 entry["insights"].append(lead)
 
             entry["insights"].extend(chase_player_leads(entry["chases"]))
+
+            entry["insights"].extend(repeated_leads(finish))
 
     linked = tours(db, editions, series, matches)
 
