@@ -80,7 +80,8 @@ class Review(unittest.TestCase):
 
     def test_incomplete(self):
         (self.folder / "01.png").write_bytes(b"")
-        self.assertIn('data-x="missing"', self.page())
+        self.assertNotIn("<article ", self.page())
+        self.assertTrue((self.folder / "01.png").exists())
         (self.root / "review.html").write_text("user page")
         with self.assertRaises(ValueError):
             self.page()
@@ -123,8 +124,27 @@ class Review(unittest.TestCase):
             html = build(self.root, self.db, verify=True).read_text(encoding="utf8")
         self.assertIn('data-folder="selected"', html)
         self.assertIn('data-check="passed"', html)
-        self.assertIn('data-check="blocked"', html)
+        self.assertNotIn('data-folder="Folder &amp; one"', html)
         self.assertFalse(self.db.exists())
+
+    def test_exclude_unverified_totals_before_launch_inventory(self):
+        scope = {"level": "international", "fixtures": 8}
+        story = {"story": {"id": "sample", "topic": "runs"}, "coverage": scope}
+        path = self.folder / "story.json"
+        story.update(slides=[1], posts=["test"])
+        plan = {"start": "2027-01-03", "days": {"2027-01-03": self.folder.name}, "reserves": []}
+        (self.root / "launch-plan.json").write_text(json.dumps(plan))
+        path.write_text(json.dumps(story))
+        for verify in (False, True):
+            html = build(self.root, self.db, verify=verify).read_text(encoding="utf8")
+            self.assertIn("Needs replacement", html)
+            self.assertNotIn("<article ", html)
+        scope["fixtures"] = 1
+        path.write_text(json.dumps(story))
+        self.assertIn("<article ", self.page())
+        scope["research_only"] = "Coverage pending"
+        path.write_text(json.dumps(story))
+        self.assertNotIn("<article ", self.page())
 
     def test_changed_during_check(self):
         with patch("cricsheet_lakehouse.review.check", return_value={"version": "other"}):

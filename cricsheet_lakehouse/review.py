@@ -11,6 +11,8 @@ from pathlib import Path
 from urllib.parse import quote
 
 from .brand import has_brand
+from .context import METRICS
+from .eligibility import aggregate_restriction
 from .approval import REVIEW_ERRORS, check, claim_keys, snapshot, status
 
 LABELS = {
@@ -72,6 +74,12 @@ def tile(root, folder, day, db, inventory, verify_log=None):
                 encoding="utf-8"
             )
         )
+        scope = data.get("coverage") or {}
+        story = data.get("story") or {}
+        if scope.get("research_only") or (
+            story.get("topic") in METRICS and aggregate_restriction(scope)
+        ):
+            return ""
         images = sorted(folder.glob("*.png"))
         captions = {
             p: "\n\n".join((folder / n).read_text(encoding="utf-8") for n in files)
@@ -98,35 +106,31 @@ def tile(root, folder, day, db, inventory, verify_log=None):
             p: status(db, folder, p, version) if db else "pending" for p in captions
         }
     except (ValueError, KeyError, OSError, TypeError, AttributeError, StopIteration):
-        version = ""
-        states = dict.fromkeys(("x", "instagram"), "missing")
-        images = []
-        captions = {}
+        return ""
+    if not version or not images or any(not text.strip() for text in captions.values()):
+        return ""
     checks = {p: ("unchecked", []) for p in states}
-    if not version:
-        checks = {p: ("blocked", ["Incomplete export"]) for p in states}
-    if version:
-        eligible = states.copy()
-        for platform, caption in captions.items():
-            limit = 280 if platform == "x" else 2200
-            texts = (
-                [(folder / n).read_text(encoding="utf-8") for n in names]
-                if platform == "x"
-                else [caption]
-            )
-            if any(
-                sum(2 if platform == "x" and ord(ch) > 127 else 1 for ch in t) > limit
-                for t in texts
-            ):
-                eligible[platform] = "over"
-            if verify_log is not None:
-                checks[platform] = validation(folder, platform, verify_log, version, states[platform])
-            level, notes = checks[platform]
-            if eligible[platform] == "over":
-                checks[platform] = ("blocked", ["Over text budget", *notes])
-            elif level == "blocked" and states[platform] == "approve":
-                eligible[platform] = "blocked"
-        inventory[label] = (keys, eligible, assigned)
+    eligible = states.copy()
+    for platform, caption in captions.items():
+        limit = 280 if platform == "x" else 2200
+        texts = (
+            [(folder / n).read_text(encoding="utf-8") for n in names]
+            if platform == "x"
+            else [caption]
+        )
+        if any(
+            sum(2 if platform == "x" and ord(ch) > 127 else 1 for ch in t) > limit
+            for t in texts
+        ):
+            eligible[platform] = "over"
+        if verify_log is not None:
+            checks[platform] = validation(folder, platform, verify_log, version, states[platform])
+        level, notes = checks[platform]
+        if eligible[platform] == "over":
+            checks[platform] = ("blocked", ["Over text budget", *notes])
+        elif level == "blocked" and states[platform] == "approve":
+            eligible[platform] = "blocked"
+    inventory[label] = (keys, eligible, assigned)
     artwork = "incomplete"
     modified = ""
     if images:
@@ -195,7 +199,7 @@ def readiness(plan, inventory):
         keys, states, scheduled = inventory.get(label, (set(), {}, None))
         problem = None
         if not keys:
-            problem = "Missing" if label else "Unassigned"
+            problem = "Needs replacement" if label else "Unassigned"
         elif scheduled and (reserve or day != scheduled):
             problem = "Wrong date"
         elif keys & used:

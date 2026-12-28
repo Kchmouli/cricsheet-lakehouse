@@ -4,6 +4,12 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-29 | Review exclusions
+
+17 tests passed. Checked snapshot excludes 71 incomplete entries and eight
+unsupported totals, leaving 51 drafts. Both Rayudu examples are absent.
+Replace January 3, 6 and 9 after refreshing the catalog and schedule.
+
 ## 2026-12-29 | Review desk
 
 Ideas and Drafts have separate views. Removed duplicate counts and moved launch planning to Drafts. All nine review tests passed. Requests open in a dialog and retain
@@ -30,10 +36,3 @@ Replayed domestic T20 crossings compete with other ideas for a single slot
 per match. Three qualified in the local schedule simulation, none in the top
 five. Passed 126 targeted tests. No drafts or decisions. Next, calibrate
 editorial thresholds and connect daily research to owner review.
-
-## 2026-12-29 | Daily ranking
-
-Replaced fixed daily category order with score-based selection including
-scheduled and evergreen candidates. Verified 124 targeted tests and a local
-December 29 schedule in memory. No exports or decisions. Next, assess
-milestone eligibility and calibrate selection against reviewed examples.
