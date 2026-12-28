@@ -418,7 +418,75 @@ class Store(unittest.TestCase):
         pace = crossing["bowling_pace"]
         self.assertEqual(pace["innings"]["count"], 2)
         self.assertEqual(pace["balls"], {"count": 8, "rank": 2, "tied": False,
-                                         "players": 2, "fastest": 3})
+                                         "players": 2, "fastest": 3, "slower": 0})
+
+    def test_milestone_competes_with_recap_once(self):
+        import hashlib
+        from zipfile import ZipFile
+
+        archive = self.root / "samples.zip"
+        with ZipFile(archive, "w") as z:
+            for i in range(10):
+                mid, pid = f"game{i}", f"player{i}"
+                self.add(mid, i + 1)
+                balls = [0] * (9 - i) + [6] * 50
+                raw = json.dumps({
+                    "info": {"registry": {"people": {"Ann": pid, "B": "other"}}},
+                    "innings": [{"overs": [{"deliveries": [
+                        {"batter": "Ann", "non_striker": "B", "runs": {"batter": score}}
+                        for score in balls
+                    ]}]}],
+                }).encode()
+                z.writestr(mid + ".json", raw)
+                self.db.execute("UPDATE matches SET sha256=? WHERE match_id=?",
+                                (hashlib.sha256(raw).hexdigest(), mid))
+                self.db.execute("INSERT INTO lineups VALUES (?,?,'Ann','A',0)", (mid, pid))
+                self.db.execute("INSERT INTO boundaries VALUES(?,?,0,50)", (mid, pid))
+                self.db.execute(
+                    "INSERT INTO figures VALUES(?,1,'A','B',?,'Ann',1,300,?,0,0,0,0,0,0,0)",
+                    (mid, pid, len(balls)),
+                )
+        day = date(2025, 1, 11)
+        insight_store.refresh(self.root)
+        with patch.object(daily, "india_today", return_value=day), patch.object(
+            insight_rank, "india_today", return_value=day
+        ):
+            report = daily.daily(self.root, [], day, 10, archives=[archive])
+            self.assertEqual(report["milestone_candidates"], 1)
+            same = [p for p in report["picks"] if p["subject"] == "game9"]
+            self.assertEqual(len(same), 1)
+            self.assertEqual(same[0]["kind"], "milestone")
+            self.assertTrue(same[0]["research_only"])
+            self.assertIn("50 sixes", same[0]["summary"])
+            self.assertIn("9 needed more balls", same[0]["summary"])
+            self.assertIn("10 qualifiers", same[0]["summary"])
+            self.assertIn("Milestone research", daily.page(report))
+            self.assertEqual(daily.daily(self.root, [], day)["milestone_candidates"], 0)
+
+    def test_milestone_research_filters_and_ties(self):
+        day = date(2025, 2, 1)
+        row = dict(count=42, players=10, tied=True, rank=3, slower=6)
+        pace = dict(innings=dict(row, rank=4), balls=row)
+        crossing = dict(metric="wickets", target=50, bowling_pace=pace)
+        hit = dict(date="2025-01-02", source="figures", level="club", format="T20",
+                   balls_per_over=6, competition="Cup", player_id="p", player="Ann",
+                   gender="female", team="A", sha256="hash", match_id="a", crossings=[crossing])
+        def ideas(**changes):
+            return list(insight_rank.milestone_candidates([{**hit, **changes}], day))
+        item, = ideas()
+        self.assertIn("joint rank 3", item["summary"])
+        self.assertIn("legal balls bowled", item["summary"])
+        for change in [dict(date="2025-01-01"), dict(date="2025-02-01"),
+                       dict(level="international"), dict(source="lineups"),
+                       dict(format="ODI"), dict(balls_per_over=5),
+                       dict(crossings=[dict(crossing, pace_warning="missing replay")])]:
+            self.assertFalse(ideas(**change))
+        row["players"] = 9
+        self.assertFalse(ideas())
+        row.update(players=10, rank=4)
+        self.assertFalse(ideas())
+        row.update(rank=1, slower=0)
+        self.assertFalse(ideas())
 
     def test_exact_crossing_ball(self):
         from cricsheet_lakehouse.milestone_pace import crossing_ball

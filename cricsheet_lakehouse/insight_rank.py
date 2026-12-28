@@ -13,6 +13,60 @@ from .insight_store import RULES, past_actions
 from .timing import india_today
 
 
+def milestone_candidates(achievements, today):
+    """Shortlist replayed competition samples for research, never career records."""
+    for hit in achievements:
+        age = (today - date.fromisoformat(hit["date"])).days
+        if not (
+            1 <= age <= 30 and hit["source"] == "figures"
+            and hit["level"] == "club" and hit["format"] == "T20"
+            and hit["balls_per_over"] == 6 and hit["competition"]
+        ):
+            continue
+        for crossing in hit["crossings"]:
+            metric = crossing["metric"]
+            if metric not in ("runs", "fours", "sixes", "wickets") or crossing.get("pace_warning"):
+                continue
+            bowling = metric == "wickets"
+            pace = crossing.get("bowling_pace" if bowling else "batting_pace")
+            if not pace:
+                continue
+            # A large tie for first can hide a sample with no meaningful contrast.
+            options = [
+                u for u in ("innings", "balls") if u in pace
+                and pace[u]["players"] >= 10 and pace[u]["rank"] <= 3
+                and 2 * pace[u]["slower"] >= pace[u]["players"]
+            ]
+            if not options:
+                continue
+            unit = min(options, key=lambda u: (pace[u]["rank"], -pace[u]["slower"]))
+            result = pace[unit]
+            rank, players = result["rank"], result["players"]
+            label = ("bowling innings" if bowling else "batting innings") if unit == "innings" else (
+                "legal balls bowled" if bowling else "balls faced"
+            )
+            position = "joint rank" if result["tied"] else "rank"
+            points = {
+                "pace rank": 35 - 5 * rank,
+                "comparison size": min(15, players // 2),
+                "recency": max(0, 25 - age),
+            }
+            yield {
+                "category": "Milestone research", "kind": "milestone", "subject": hit["match_id"],
+                "date": hit["date"], "team": hit["team"], "gender": hit["gender"],
+                "competition": hit["competition"], "format": hit["format"],
+                "topic": metric, "player_id": hit["player_id"], "sha256": hit["sha256"],
+                "crossing": crossing, "pace_unit": unit, "rank": rank,
+                "points": points, "score": sum(points.values()), "research_only": True,
+                "summary": (
+                    f"{hit['player']} reached {crossing['target']:,} {metric} in "
+                    f"{result['count']:,} {label} in the recorded sample. "
+                    f"That was {position} {rank} of {players} qualifiers through {hit['date']}. "
+                    f"{result['slower']} needed more {unit}."
+                ),
+            }
+
+
 def preview_score(story, matches, latest, today):
     """Reward evidence, never infer rarity from a position in a totals table."""
     age = (today - date.fromisoformat(latest)).days
@@ -150,7 +204,7 @@ def competition_links(catalog, fixtures, today):
 
 
 def shortlist(
-    root, limit=5, term="", platform=None, days=None, *, mix=False, fixtures=(), recent=None, scheduled=()
+    root, limit=5, term="", platform=None, days=None, *, mix=False, fixtures=(), recent=None, scheduled=(), achievements=()
 ):
     if not 1 <= limit <= 10:
         raise ValueError("Choose 1 to 10 leads")
@@ -295,6 +349,12 @@ def shortlist(
                 candidate["recent_publication_penalty"] = 12
     # Publication history for calendar stories was checked during planning.
     pool.extend(scheduled)
+    milestones = list(milestone_candidates(achievements, today))
+    for candidate in milestones:
+        team = team_key(candidate["competition"], candidate["team"])
+        candidate["fixture_link"] = (candidate["gender"], candidate["format"], team) in teams
+        candidate["competition_link"] = team in linked.get(candidate["subject"], ())
+    pool.extend(milestones)
     eligible = len(pool)
     selected = []
     counts = Counter()
@@ -318,6 +378,10 @@ def shortlist(
             result["repeated category"] = -12 * counts["source", source(c)]
         return result
 
+    def subject(c):
+        # A recap and a milestone from the same match compete for one slot.
+        return ("match" if c["kind"] == "milestone" else c["kind"], c["subject"])
+
     while pool and len(selected) < limit:
         best = min(
             pool,
@@ -339,7 +403,7 @@ def shortlist(
         pool = [
             c
             for c in pool
-            if (c["kind"], c["subject"]) != (best["kind"], best["subject"])
+            if subject(c) != subject(best)
         ]
     for c in selected:
         c.pop("_lead", None)
@@ -352,7 +416,8 @@ def shortlist(
         "synced": sync[0],
         "catalog_version": sync[1],
         "as_of": today.isoformat(),
-        "candidates": len(candidates) + len(scheduled),
+        "candidates": len(candidates) + len(scheduled) + len(milestones),
+        "milestone_candidates": len(milestones),
         "picks": selected,
     }
 

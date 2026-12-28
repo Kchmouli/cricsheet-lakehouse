@@ -445,6 +445,21 @@ that scope within the previous 180 days. Figures are grouped by Cricsheet
 player ID across teams and seasons in the same competition, gender, level,
 format and balls per over. The cutoff is yesterday in India.
 
+Completed crossings can also compete for a daily research slot. The
+provisional filter requires a named six-ball domestic T20 competition,
+a match in the last 30 completed IST days and a replayed crossing for runs,
+fours, sixes or bowling wickets. At least ten players must have reached
+the threshold in the recorded sample by the match date. Require a top-three
+rank by innings or balls with at least half the sample strictly slower.
+When both qualify, prefer the better rank, then more slower qualifiers,
+then innings. A milestone and recap from one match share a single slot.
+
+The base score awards 30, 25 or 20 points for rank, one point per two
+qualifiers up to 15, and up to 25 for recency. The usual schedule and
+diversity adjustments apply. `milestone_candidates` counts candidates before
+selection. These recommendations are research only. Check historical
+coverage and publication history separately. No draft key is issued.
+
 The read-only `achieved_milestones` section works without scheduled fixtures.
 It checks matches starting in the previous seven India calendar days plus
 older IDs in the latest catalog batch or changed recap list. An older match

@@ -4,6 +4,13 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-29 | Milestone research in daily ranking
+
+Replayed domestic T20 crossings compete with other ideas for a single slot
+per match. Three qualified in the local schedule simulation, none in the top
+five. Passed 126 targeted tests. No drafts or decisions. Next, calibrate
+editorial thresholds and connect daily research to owner review.
+
 ## 2026-12-29 | Daily ranking
 
 Replaced fixed daily category order with score-based selection including
@@ -33,12 +40,3 @@ Added five research-only domestic T20 rates with season and pooled minimums.
 Exact ratios determine rank before display rounding. Verified all five metrics
 against the local IPL and WPL catalog and passed 115 targeted tests. Next,
 establish metric and edition coverage checks before enabling draft selection.
-
-## 2026-12-28 | Statistical integrity
-
-Scoped franchise filters and fixture matching share aliases. Basic international
-aggregates stay in research. Sample ranks preserve ties across result limits.
-Verified 135 targeted checks on the historical catalog plus the separate Spark
-team test. Live BBL has 670 fixtures against the pinned 668. Live Kohli, Rayudu,
-World Cup and WPL checks matched expectations. Next, verify coverage per metric
-and edition before lifting holds. No exports or approval changes.

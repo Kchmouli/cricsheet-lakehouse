@@ -556,7 +556,7 @@ def daily(root, rows, day, limit=5, platform=None, away=(), archives=None):
         )
     report = shortlist(
         root, limit=limit, platform=platform, mix=True, fixtures=requests, recent=recent,
-        scheduled=scheduled,
+        scheduled=scheduled, achievements=achievements,
     )
     if version != report["catalog_version"] or report["as_of"] != today.isoformat():
         raise ValueError("Date or catalog changed during selection. Retry.")
@@ -747,7 +747,12 @@ p{white-space:pre-wrap}strong{font: bold 1.5rem Georgia}em{color:#bf2313}</style
             f"<small>Selection score {item['selection_score']} &middot; "
             f"{esc(', '.join(factors) or 'No scoring factors')}</small>"
         )
-        if "slot" not in item:
+        if item["kind"] == "milestone":
+            parts.append(
+                f"<small>Research only &middot; Match {esc(item['subject'])} &middot; "
+                "Verify competition coverage and prior posts before use.</small>"
+            )
+        elif "slot" not in item:
             parts.append(
                 f"<small>Editorial score {item['score']}/100 · {esc(item['suggested_format'])} · {esc(item['kind'])} {esc(item['subject'])} · rank {item['rank']}</small>"
             )

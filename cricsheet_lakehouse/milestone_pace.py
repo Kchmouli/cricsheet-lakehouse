@@ -50,6 +50,7 @@ def rank(value, sample):
     return {
         "count": value, "rank": 1 + sum(v < value for v in sample),
         "tied": sample.count(value) > 1, "players": len(sample), "fastest": min(sample),
+        "slower": sum(v > value for v in sample),
     }
 
 
