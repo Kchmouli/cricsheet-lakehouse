@@ -61,7 +61,7 @@ def comparison(records, minimum):
     }
 
 
-def responses(topic, minimum, needed, documents):
+def responses(topic, minimum, needed, documents, *, eligible=None):
     players = defaultdict(list)
     used = 0
     for mid, doc in documents:
@@ -75,9 +75,16 @@ def responses(topic, minimum, needed, documents):
                     values = counts[name]
                     values[2 * trigger] += 1
                     values[2 * trigger + 1] += int(hit)
-        used += bool(counts)
+        by_id = {}
         for name, values in counts.items():
-            players[people[name]].append(
+            pid = people[name]
+            if eligible is not None and pid not in eligible[mid]:
+                continue
+            _, combined = by_id.setdefault(pid, (name, [0] * 4))
+            for i, value in enumerate(values):
+                combined[i] += value
+        for pid, (name, values) in by_id.items():
+            players[pid].append(
                 {
                     "match_id": mid,
                     "sha256": needed[mid],
@@ -85,6 +92,7 @@ def responses(topic, minimum, needed, documents):
                     "counts": values,
                 }
             )
+        used += bool(by_id)
     candidates = []
     for pid, records in players.items():
         stats = comparison(records, minimum)
@@ -134,3 +142,40 @@ def display(report):
             f"{c['player']} {a}/{n} ({c['baseline_pct']}%) -> {b}/{m} ({c['response_pct']}%) | gap {c['gap_pp']} pp | leave-one-out {c['leave_one_out_pp']}"
         )
         print(f"  {'Reviewed' if c['reviewed'] else 'New'} {c['review_key']}")
+
+
+def scoped_responses(db, scope, people, topic, archives):
+    """Read only archives for selected player appearances. Keep eligibility per match."""
+    import hashlib
+    import json
+
+    from .discover import sources
+
+    eligible = defaultdict(set)
+    needed = {}
+    for pid, rows in people.items():
+        for row in rows:
+            mid = row["match_id"]
+            needed[mid] = row["sha256"]
+            eligible[mid].add(pid)
+    report = responses(topic, 50, needed, sources(needed, archives), eligible=eligible)
+    scope.update(
+        t20_profile=topic,
+        examined_matches=len(needed),
+        observed_matches=report["fixtures_with_observations"],
+        minimum_attempts_per_group=report["minimum"],
+        minimum_matches_per_group=report["minimum_matches_per_group"],
+        counts_order=report["counts_order"],
+        baseline="one dot" if topic == "dots" else "non-boundary conceded",
+        response="three consecutive dots" if topic == "dots" else "boundary conceded",
+        measure="next delivery boundary rate in the same over",
+    )
+    tag = hashlib.sha256(json.dumps(scope, sort_keys=True).encode()).hexdigest()[:16]
+    for item in report["candidates"]:
+        item["topic"] = topic
+        item["id"] = f"response-{topic}-{tag}-{item['player_id']}"
+    return {
+        "scope": scope,
+        "candidates": report["candidates"],
+        "catalog_version": db.execute("SELECT version FROM checkpoint").fetchone()[0],
+    }

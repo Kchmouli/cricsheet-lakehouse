@@ -18,6 +18,109 @@ def ball(runs=0, **changes):
 
 
 class Responses(unittest.TestCase):
+    def test_on_demand_responses(self):
+        import hashlib
+        import json
+        import sqlite3
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from zipfile import ZipFile
+
+        from cricsheet_lakehouse import catalog, on_demand
+
+        tmp = TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        root = Path(tmp.name)
+        z = root / "landing" / "test" / "source.zip"
+        z.parent.mkdir(parents=True)
+        db = sqlite3.connect(root / "analytics.sqlite", isolation_level=None)
+        self.addCleanup(db.close)
+        db.executescript(catalog.SCHEMA)
+        db.execute("INSERT INTO checkpoint VALUES(1,'','')")
+        with ZipFile(z, "w") as archive:
+            for i in range(10):
+                mid = str(i)
+                day = f"2025-01-{i + 1:02}"
+                doc = {
+                    "info": {
+                        "dates": [day],
+                        "registry": {"people": {"A": "bat", "B": "bowl"}},
+                    },
+                    "innings": [
+                        {
+                            "overs": [
+                                {
+                                    "deliveries": [
+                                        ball(),
+                                        ball(),
+                                        ball(),
+                                        ball(4),
+                                        ball(4),
+                                        ball(4),
+                                    ]
+                                }
+                            ]
+                            * 5
+                        }
+                    ],
+                }
+                raw = json.dumps(doc).encode()
+                archive.writestr(mid + ".json", raw)
+                db.execute(
+                    "INSERT INTO matches VALUES(?,?,2025,'2025','Cup','club','T20','female',6,'Ground','A','B','A','win',?)",
+                    (mid, day, hashlib.sha256(raw).hexdigest()),
+                )
+                for name, pid, other in [("A", "bat", "B"), ("B", "bowl", "A")]:
+                    db.execute(
+                        "INSERT INTO figures VALUES(?,1,?,?,?,?,1,10,6,0,0,0,0,0,0,0)",
+                        (mid, name, other, pid, name),
+                    )
+
+        for topic, pid, expected in (
+            ("dots", "bat", [50, 0, 50, 50]),
+            ("boundaries", "bowl", [150, 50, 100, 100]),
+        ):
+            opts = {"competition": "Cup", "response": topic, "player": pid}
+            result = on_demand.query(root, **opts)
+            (candidate,) = result["candidates"]
+            self.assertEqual(candidate["counts"], expected)
+            self.assertEqual(candidate["source_matches"], 10)
+            self.assertEqual(candidate["topic"], topic)
+            self.assertEqual(candidate["player_id"], pid)
+            self.assertEqual(
+                on_demand.query(root, as_of="2025-01-09", **opts)["candidates"], []
+            )
+        self.assertFalse(
+            on_demand.query(root, competition="Cup", response="dots", team="B")[
+                "candidates"
+            ]
+        )
+        with self.assertRaises(ValueError):
+            on_demand.query(root, competition="Cup", response="dots", metric="runs")
+        db.execute("UPDATE matches SET sha256='changed' WHERE match_id='1'")
+        with self.assertRaisesRegex(ValueError, "Missing matching source"):
+            on_demand.query(root, competition="Cup", response="boundaries")
+
+    def test_registry_aliases_count_as_one_match(self):
+        deliveries = [ball(), ball(), ball(), ball(4)]
+        doc = {
+            "info": {"registry": {"people": {"A": "p", "Alias": "p"}}},
+            "innings": [
+                {
+                    "overs": [
+                        {"deliveries": [{**d, "batter": name} for d in deliveries]}
+                        for name in ("A", "Alias")
+                    ]
+                }
+            ],
+        }
+        needed = {str(i): "hash" for i in range(10)}
+        docs = [(mid, doc) for mid in needed]
+        self.assertEqual(responses("dots", 1, needed, docs[:9])["qualified"], 0)
+        result = responses("dots", 1, needed, docs)["candidates"][0]
+        self.assertEqual(result["counts"], [20, 0, 20, 20])
+        self.assertEqual(len(result["evidence"]), 10)
+
     def test_exact_streak(self):
         seq = [ball()] * 4 + [ball(6)]
         self.assertEqual(

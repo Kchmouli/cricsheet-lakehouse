@@ -95,7 +95,12 @@ def story(c, competition="IPL"):
 def scoped_story(c, scope):
     if "t20_profile" in scope:
         parts = story(c, scope["competition"])
-        parts = (scope["competition"] + " / " + parts[0], *parts[1:])
+        title = scope["competition"]
+        if "on_demand" in scope:
+            title = " / ".join(
+                x for x in (title, scope.get("team"), scope.get("opponent")) if x
+            )
+        parts = (title + " / " + parts[0], *parts[1:])
     else:
         parts = _scoped_story(c, scope)
     if "preview" in scope and "profile" in scope["schedule"]:
@@ -210,6 +215,28 @@ def matchup_caption(c, scope):
 
 def export_caption(parts, label, dates, c, scope):
     if scope and "on_demand" in scope:
+        if c["topic"] in ("dots", "boundaries"):
+            n, a, m, b = c["counts"]
+            compare = (
+                ("3 dots", "1 dot", "hit")
+                if c["topic"] == "dots"
+                else ("boundary", "non-boundary", "conceded")
+            )
+            event = " / ".join(
+                x
+                for x in (
+                    scope["competition"],
+                    scope.get("team"),
+                    scope.get("opponent"),
+                )
+                if x
+            )
+            return (
+                f"{event} | {label} | {dates}\n"
+                f"{c['player']} | Next-ball boundaries {compare[2]} (same over)\n"
+                f"After {compare[0]} {b}/{m} ({c['response_pct']:g}%) vs after {compare[1]} {a}/{n} ({c['baseline_pct']:g}%)."
+                "\nCricsheet https://cricsheet.org/ | ODC-By https://opendatacommons.org/licenses/by/1-0/"
+            )
         fact = f"{parts[1]} | {parts[2]} {parts[3]}"
         detail = parts[4] if "headline" in c else dates
         return (

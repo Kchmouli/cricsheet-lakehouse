@@ -181,7 +181,15 @@ def _run(root, edition, limit, filters, select):
             if date.fromisoformat(cutoff) >= today:
                 raise ValueError("Use a cutoff before today in India")
             filters["as_of"] = cutoff
-            raw = context(db, **filters)
+            archives = (
+                sorted(
+                    (root / "landing").glob("*/source.zip"),
+                    key=lambda p: -p.stat().st_size,
+                )
+                if filters.get("response")
+                else None
+            )
+            raw = context(db, archives=archives, **filters)
             report = {"state": "research", "scope": raw["scope"], "candidates": []}
             for item in raw["candidates"][:limit]:
                 fact = {
@@ -252,6 +260,11 @@ def main():
         parser.add_argument("--" + key)
     for key in ("year", "last-seasons", "balls-per-over"):
         parser.add_argument("--" + key, type=int)
+    parser.add_argument(
+        "--response",
+        choices=("dots", "boundaries"),
+        help="Compare same-over next-delivery boundary rates in a T20 competition",
+    )
     parser.add_argument("--metric", choices=METRICS)
     parser.add_argument("--highlights", action="store_true", default=None)
     parser.add_argument("--select", help="Selection key from the same query")

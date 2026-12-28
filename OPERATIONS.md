@@ -689,3 +689,35 @@ Edition export requires a current local recap queue. Research works
 without it. Preflight replays the selected evidence. Check text length,
 wording and graphics separately for each platform before owner review.
 Selection never records approval, schedules a post or publishes anything.
+
+### Next-delivery responses
+
+Run either query against a named six-ball T20 or IT20 competition.
+The command reads matching local Cricsheet ZIP records on demand, checks
+their catalog hashes and prints research only. Add --player with an ID or
+unique name fragment to read just that player's matching appearances.
+Team and matchup filters, dates and season windows work as for scorecards.
+
+```sh
+python -m cricsheet_lakehouse.on_demand --competition IPL --response dots
+python -m cricsheet_lakehouse.on_demand --competition IPL --response boundaries
+```
+
+- Dots measures the same batter's next-delivery boundary rate after
+  exactly three consecutive dots versus one. A dot requires zero total
+  runs, no extras and no wicket. The bowler and batter must remain the same.
+- Boundaries measures a bowler's next-delivery boundary concession rate
+  after a batter boundary versus a non-boundary. The bowler must remain
+  the same. The batter may change.
+
+Both use consecutive recorded attempts within an over, including illegal
+next attempts. Neither crosses overs or includes Super Overs. All-run
+fours and sixes are excluded as boundaries. Counts are baseline attempts,
+baseline boundaries, response attempts and response boundaries, in order.
+
+Require at least 50 attempts and 10 distinct matches in each group.
+Removing any single match must preserve the direction of the difference.
+An empty list can mean insufficient observations or an unstable difference.
+These comparisons describe associations. They do not adjust for field
+settings, match phase or opponent quality. Use the same --select and --out
+workflow only when a draft is wanted.

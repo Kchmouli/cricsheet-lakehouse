@@ -51,13 +51,20 @@ def replay(db, archives, entry, scope, today):
             "balls_per_over",
             "metric",
             "highlights",
+            "response",
         }
         require(
             set(filters) <= allowed and date.fromisoformat(filters["as_of"]) < today,
             "Invalid on-demand filters",
         )
         report = checked_card(
-            context(db, **filters), filters, request["selection"], archives, today
+            context(
+                db, archives=archives if filters.get("response") else None, **filters
+            ),
+            filters,
+            request["selection"],
+            archives,
+            today,
         )
         require(
             report["scope"] == scope and report["candidates"] == [entry["story"]],

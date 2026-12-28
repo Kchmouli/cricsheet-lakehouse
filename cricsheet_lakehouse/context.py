@@ -42,6 +42,7 @@ def context(
     since=None,
     as_of=None,
     metric=None,
+    response=None,
     match_id=None,
     highlights=False,
     odi=None,
@@ -111,7 +112,32 @@ def context(
     if result and not fourth_innings:
         raise ValueError("Use --result with a fourth-innings profile")
     needs_deliveries = test_recovery or test_bowling
-    if bool(archives) != bool(needs_deliveries or hundred):
+    if response is not None:
+        if (
+            response not in ("dots", "boundaries")
+            or not competition
+            or not archives
+            or any(
+                (
+                    needs_deliveries,
+                    hundred,
+                    one_day,
+                    odi,
+                    multi_day,
+                    metric,
+                    highlights,
+                    fourth_innings,
+                    match_id,
+                )
+            )
+            or format not in (None, "T20", "IT20")
+            or balls_per_over not in (None, 6)
+        ):
+            raise ValueError(
+                "Responses need a named six-ball T20 competition and local archives without other analysis modes"
+            )
+        balls_per_over = 6
+    if bool(archives) != bool(needs_deliveries or hundred or response):
         raise ValueError(
             "Supply --archive only for recovery, workload, pressure or Hundred profiles"
         )
@@ -177,6 +203,8 @@ def context(
         raise ValueError("Use --metric for aggregate stories only")
     where = ["1=1"]
     values = []
+    if response:
+        where.append("m.format IN ('T20','IT20')")
     if match_id is not None:
         where.append("m.match_id=?")
         values.append(str(match_id))
@@ -318,6 +346,10 @@ def context(
         first=fixtures[1],
         last=fixtures[2],
     )
+    if response:
+        from .responses import scoped_responses
+
+        return scoped_responses(db, scope, people, response, archives)
     if test_bowling:
         from .pressure import build
 
