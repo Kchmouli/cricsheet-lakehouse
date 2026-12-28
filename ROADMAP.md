@@ -18,11 +18,12 @@ Use [project status](https://github.com/Kchmouli/cricsheet-lakehouse/blob/main/P
 
 - v0.6.0: [Local IPL story discovery](https://github.com/Kchmouli/cricsheet-lakehouse/releases/tag/v0.6.0).
 
+- v0.7.0: [On-demand cricket research and local drafts](https://github.com/Kchmouli/cricsheet-lakehouse/releases/tag/v0.7.0).
+
 ## Next releases in order
 
 | Version | Scope | Completion evidence |
 | --- | --- | --- |
-| 0.7.0 | Generate local graphics and captions, including [completed match and series reviews](#completed-match-and-series-reviews). | Reproducible, attributed draft posts linked to supporting records. |
 | 0.8.0 | Schedule and publish approved content. | Approval queue, manual fallback and explicit authorization before external posting. |
 | 0.9.0 | Engagement analysis and multilingual content. | Measure audience response and check numerical consistency across languages. |
 | 1.0.0 | Reassess public dashboard and API. | Use audience evidence, cost estimates and a security review before deployment. |

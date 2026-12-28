@@ -1,6 +1,6 @@
 # Project status
 
-**0.7.0 prepared locally on 28 December 2026.** All 243 pinned acceptance tests passed without skips. Both browser suites, the isolated wheel and the source package checks passed. The standalone source test run skipped 59 checks requiring optional inputs. Windows Delta logged checksum warnings. Offline Docker tests passed with 59 skips. Spark and Delta persisted data across two offline containers. Hosted CI remains unverified. No tag or publication.
+**[v0.7.0](https://github.com/Kchmouli/cricsheet-lakehouse/releases/tag/v0.7.0) published on GitHub on 28 December 2026.** All 243 pinned acceptance tests passed without skips. Both browser suites, the isolated wheel and the source package checks passed. The standalone source test run skipped 59 checks requiring optional inputs. Windows Delta logged checksum warnings. Offline Docker tests passed with 59 skips. Spark and Delta persisted data across two offline containers. Both hosted workflows passed at 177482a. Verified packages and checksums are local in data/dist070verified/release. All three GitHub asset hashes verified.
 
 [On-demand insights](OPERATIONS.md#on-demand-insights) reads one local snapshot per request and returns research without writing drafts, visuals or candidate history. [Explicit selection](OPERATIONS.md#export-one-selected-insight) can export one checked local draft. [Dot-ball and boundary responses](OPERATIONS.md#next-delivery-responses) use local archives on demand. League shortcuts and two-sided matchups are supported. A refresh with the insight store now builds the recap queue once.
 
@@ -28,7 +28,7 @@
 
 **Local checkpoint 2026-12-27.** Optional A2.2 graphics integrated locally.
 See [local graphics](LAUNCH.md#optional-local-a2-graphics). Private files
-remain external. No release or posting approval.
+remain external. Social posting still requires owner approval.
 
 **Checkpoint 2026-12-26.** [v0.6.0](https://github.com/Kchmouli/cricsheet-lakehouse/releases/tag/v0.6.0)
 published at 34fd6b3. Both asset hashes verified. All 122 acceptance
