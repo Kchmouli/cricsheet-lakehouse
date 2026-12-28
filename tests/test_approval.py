@@ -1,10 +1,13 @@
+import io
+import json
 import sqlite3
 import unittest
+from contextlib import chdir
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from cricsheet_lakehouse.approval import ledger, record, snapshot, status
+from cricsheet_lakehouse.approval import check, ledger, main, record, snapshot, status
 
 
 class Approval(unittest.TestCase):
@@ -81,6 +84,48 @@ class Approval(unittest.TestCase):
         record(self.db, self.folder, "x", snapshot(self.folder, "x")[0], "defer")
         caption.write_bytes(b"draft")
         self.assertEqual(self.state(), "published")
+
+    def test_check_cli_blocks_stale_evidence(self):
+        self.gate.side_effect = ValueError("Stale evidence")
+        argv = ["approval", str(self.folder), "x", "check"]
+        with (
+            patch("sys.argv", argv),
+            patch("sys.stdout", new_callable=io.StringIO) as output,
+            chdir(self.folder),
+            self.assertRaises(SystemExit) as error,
+        ):
+            main()
+        self.assertEqual(error.exception.code, 2)
+        self.assertIn("Stale evidence", json.loads(output.getvalue())["blockers"][0])
+
+    def test_check_without_log(self):
+        path = self.folder / "absent.sqlite"
+        self.gate.return_value = {"warnings": ["Review wording"]}
+        result = check(self.folder, "x", path)
+        self.assertEqual(result["decision"], "pending")
+        self.assertEqual(result["warnings"], ["Review wording"])
+        self.assertEqual(result["blockers"], [])
+        self.assertFalse(path.exists())
+
+    def test_check_published_and_stale(self):
+        self.decide("approve")
+        self.decide("published", "ref")
+        path = self.folder / "test.sqlite"
+        db = sqlite3.connect(path)
+        self.db.backup(db)
+        db.close()
+        self.gate.side_effect = ValueError("Stale evidence")
+        result = check(self.folder, "x", path)
+        self.assertEqual(result["decision"], "published")
+        self.assertIn("Stale evidence", result["blockers"][0])
+        self.assertIn("Already recorded", result["blockers"][1])
+        self.assertEqual(len(check(self.folder, "instagram", path)["blockers"]), 1)
+        self.gate.side_effect = None
+        self.gate.return_value = {}
+        (self.folder / "01-runs.txt").write_bytes(b"edited")
+        result = check(self.folder, "x", path)
+        self.assertEqual(result["decision"], "changed")
+        self.assertIn("Draft changed", result["blockers"][0])
 
     def test_change(self):
         self.decide("approve")

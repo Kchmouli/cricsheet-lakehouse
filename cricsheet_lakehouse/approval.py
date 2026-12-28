@@ -117,6 +117,39 @@ def record(db, folder, platform, version, action, note=""):
         )
 
 
+REVIEW_ERRORS = (
+    OSError, ValueError, KeyError, TypeError, sqlite3.Error, EOFError,
+    BadZipFile, IndexError, AttributeError,
+)
+
+
+def check(folder, platform, path):
+    """Replay evidence independently of the read-only publication lookup."""
+    version, _ = snapshot(folder, platform)
+    blockers = []
+    try:
+        report = preflight(folder, platform, version)
+    except REVIEW_ERRORS as exc:
+        report = {}
+        blockers.append(f"Evidence or draft validation failed: {exc}")
+    state = "pending"
+    try:
+        path.stat()
+    except FileNotFoundError:
+        pass
+    else:
+        with closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+            state = status(db, folder, platform, version)
+    if state == "published":
+        blockers.append(f"Already recorded as published on {platform}")
+    if state == "changed":
+        blockers.append("Draft changed since the last decision. Review this version again.")
+    return {
+        **report, "platform": platform, "version": version,
+        "decision": state, "blockers": blockers,
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path)
@@ -130,12 +163,16 @@ def main():
     parser.add_argument("--note", default="")
     args = parser.parse_args()
     try:
-        if args.action in ("check", "approve", "published"):
+        path = Path("data/owner-decisions.sqlite")
+        if args.action == "check":
+            report = check(args.folder, args.platform, path)
+            print(json.dumps(report, indent=2))
+            if report["blockers"]:
+                parser.exit(2)
+            return
+        if args.action in ("approve", "published"):
             checked = snapshot(args.folder, args.platform)[0]
             print(json.dumps(preflight(args.folder, args.platform, checked), indent=2))
-            if args.action == "check":
-                return
-        path = Path("data/owner-decisions.sqlite")
         path.parent.mkdir(exist_ok=True)
         with closing(sqlite3.connect(path)) as db:
             ledger(db)
@@ -164,17 +201,7 @@ def main():
                 raise ValueError("No decision recorded")
             record(db, args.folder, args.platform, version, args.action, args.note)
             print("Recorded locally. Nothing was sent.")
-    except (
-        OSError,
-        ValueError,
-        KeyError,
-        TypeError,
-        sqlite3.Error,
-        EOFError,
-        BadZipFile,
-        IndexError,
-        AttributeError,
-    ) as exc:
+    except REVIEW_ERRORS as exc:
         parser.error(str(exc))
 
 

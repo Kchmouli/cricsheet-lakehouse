@@ -32,6 +32,14 @@ Run the read-only check on an existing local export for each platform.
 
     python -m cricsheet_lakehouse.approval data/social/kohli-carousel x check
 
+The read-only check reports the platform decision and export version.
+Exit code 2 means validation failed, the export changed since review,
+or the same export was already recorded as published on this platform.
+Read all JSON blockers together. Missing or unreadable draft files and
+unreadable logs may produce a command error instead. A missing log
+means pending. A successful check never grants permission to post.
+Only the owner can approve a version or publish it.
+
 Use instagram for the other caption. Cricsheet remains the delivery
 source. If publication lags, use only a dated historical snapshot that
 passes replay. The latest catalog date is informational. A global HOLD

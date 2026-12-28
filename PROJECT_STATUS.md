@@ -1,6 +1,6 @@
 # Project status
 
-**0.8.0 work.** Review status recognizes exact exports recorded as published across folders on the same platform. Similar stories still need manual review.
+**0.8.0 work.** Review status recognizes exact exports recorded as published across folders on the same platform. The read-only final check combines replay failures, changed versions and duplicate warnings. Similar stories still need manual review.
 
 **[v0.7.0](https://github.com/Kchmouli/cricsheet-lakehouse/releases/tag/v0.7.0) published on GitHub on 28 December 2026.** All 243 pinned acceptance tests passed without skips. Both browser suites, the isolated wheel and the source package checks passed. The standalone source test run skipped 59 checks requiring optional inputs. Windows Delta logged checksum warnings. Offline Docker tests passed with 59 skips. Spark and Delta persisted data across two offline containers. Both hosted workflows passed at 177482a. Verified packages and checksums are local in data/dist070verified/release. All three GitHub asset hashes verified.
 
