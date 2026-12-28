@@ -577,3 +577,25 @@ These are historical counts, not predictions.
 Delivery replay across 77 games confirmed 34 eligible WBBL and 32 ILT20
 chases in 2026/27. At 50+ required, WBBL had two wins, ten losses and
 one tie. ILT20 had one win, fourteen losses and one tie.
+
+## Chase contributions
+
+Expand each chase group in the daily review for batting and bowling from
+over 16 until the end of the regulation chase. Figures use registry IDs
+and match-day names. Batting shows runs and balls faced excluding wides.
+Bowling shows credited wickets, runs charged and legal deliveries.
+Byes and leg byes are excluded from bowling runs. Run-outs do not
+credit the bowler. Missing identities or inconsistent legal ball totals
+suppress the player breakdown without removing the team result.
+
+For games requiring 50 or more off 30, select two independent examples
+when available. In successful chases, feature the most runs after 15 overs
+among batters facing at least one ball, preferring fewer balls on ties.
+In successful defences, feature the most credited wickets among bowlers
+taking a wicket in at least six legal balls, then fewer runs conceded and
+more legal balls. Match and player IDs break remaining ties. Regulation
+ties are visible in review but excluded from both selections. The examples
+describe the finishing phase only and do not estimate causal impact.
+
+Archive replay for 2026/27 verified 263 WBBL and 231 ILT20 player lines
+across 66 chases. Use the team equation and player numbers together.

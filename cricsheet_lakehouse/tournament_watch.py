@@ -376,6 +376,7 @@ def chase_sample(db, entry):
             "left": 10 - down,
             "state": state,
             "unused": 120 - balls,
+            "players": chase_figures(db, mid, team, opp, balls - 90),
             "target": target,
         }
     return games or None
@@ -401,3 +402,96 @@ def chase_lead(games):
             f"{g['team']} needed {g['need']} with {g['left']} wickets left and won {finish}."
         ),
     }
+
+
+def chase_figures(db, mid, team, opp, legal):
+    """Second innings phase 3 only. Keep the registry ID for every line."""
+    batting = []
+    bowling = []
+    seen = set()
+    for pid, name, side, runs, faced, balls, conceded, wickets in db.execute(
+        """
+        SELECT p.player_id,f.player,f.team,p.runs,p.balls,p.legal_balls,p.conceded,p.wickets
+        FROM phases p LEFT JOIN figures f USING(match_id,number,player_id)
+        WHERE p.match_id=? AND p.number=2 AND p.phase=3 ORDER BY p.player_id""",
+        (mid,),
+    ):
+        if not pid or not name or pid in seen:
+            return None
+        seen.add(pid)
+        if side == team:
+            batting.append({"id": pid, "name": name, "runs": runs, "balls": faced})
+        elif side == opp:
+            bowling.append(
+                {
+                    "id": pid,
+                    "name": name,
+                    "wickets": wickets,
+                    "conceded": conceded,
+                    "balls": balls,
+                }
+            )
+        else:
+            return None
+    if (
+        not batting
+        or not bowling
+        or sum(b["balls"] for b in bowling) != legal
+        or sum(b["balls"] for b in batting) < legal
+    ):
+        return None
+    batting.sort(key=lambda b: (-b["runs"], b["balls"]))
+    bowling.sort(key=lambda b: (-b["wickets"], b["conceded"], -b["balls"]))
+    return {"batting": batting, "bowling": bowling}
+
+
+def chase_player_leads(games):
+    """Select descriptive highlights from regulation wins needing 50+ off 30."""
+    batters = []
+    bowlers = []
+    for mid, g in (games or {}).items():
+        if g["need"] < 50 or not g.get("players"):
+            continue
+        if g["state"] == "won":
+            batters.extend(
+                (mid, p) for p in g["players"]["batting"] if p["runs"] and p["balls"]
+            )
+        elif g["state"] == "lost":
+            bowlers.extend(
+                (mid, p)
+                for p in g["players"]["bowling"]
+                if p["wickets"] and p["balls"] >= 6
+            )
+    leads = []
+    for role, options in (("batting", batters), ("bowling", bowlers)):
+        if not options:
+            continue
+        if role == "batting":
+            mid, p = min(
+                options, key=lambda x: (-x[1]["runs"], x[1]["balls"], x[0], x[1]["id"])
+            )
+            action = f"{p['name']} scored {p['runs']} off {p['balls']} from over 16 as {games[mid]['team']} won."
+        else:
+            mid, p = min(
+                options,
+                key=lambda x: (
+                    -x[1]["wickets"],
+                    x[1]["conceded"],
+                    -x[1]["balls"],
+                    x[0],
+                    x[1]["id"],
+                ),
+            )
+            action = f"{p['name']} took {p['wickets']} for {p['conceded']} in {p['balls']} legal balls from over 16 to help {games[mid]['opponent']} win."
+        g = games[mid]
+        leads.append(
+            {
+                "topic": "chase_player",
+                "role": role,
+                "player": p,
+                "match_id": mid,
+                "team": g["team"] if role == "batting" else g["opponent"],
+                "summary": f"{g['team']} needed {g['need']} off 30 with {g['left']} wickets left. {action}",
+            }
+        )
+    return leads

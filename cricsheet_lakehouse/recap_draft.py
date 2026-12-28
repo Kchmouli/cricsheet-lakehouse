@@ -22,6 +22,18 @@ def panel(lead, period):
         title = "Five overs to rebuild"
         value = f"{rebound['runs']}/0"
         unit = f"overs {rebound['first_over']}–{rebound['last_over']}"
+    elif topic == "chase_player":
+        p = lead["player"]
+        title = p["name"]
+        batting = lead["role"] == "batting"
+        value = (
+            f"{p['runs']} off {p['balls']}"
+            if batting
+            else f"{p['wickets']} for {p['conceded']}"
+        )
+        unit = (
+            "from over 16" if batting else f"in {p['balls']} legal balls from over 16"
+        )
     elif topic == "chase_pressure":
         title = "Thirty balls left"
         g = lead["sample"][lead["match_id"]]

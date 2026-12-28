@@ -49,6 +49,55 @@ class Recaps(unittest.TestCase):
     def run_queue(self, old=None):
         return build(self.db, self.series, date(2025, 2, 20), old)
 
+    def test_chase_players(self):
+        from cricsheet_lakehouse.daily import chase_table
+        from cricsheet_lakehouse.insight_rank import score
+        from cricsheet_lakehouse.recap_draft import panel
+        from cricsheet_lakehouse.tournament_watch import (
+            chase_figures,
+            chase_player_leads,
+        )
+
+        self.add(1)
+        for pid, side, other in [("p1", "B", "A"), ("p2", "A", "B")]:
+            self.db.execute(
+                "INSERT INTO figures VALUES('1',2,?,?,?,?,0,0,0,0,0,0,0,0,0,0)",
+                (side, other, pid, "<shared>"),
+            )
+        for phase in (2, 3):
+            self.db.execute(
+                "INSERT INTO phases VALUES('1',2,?,'p1',16,7,0,0,0)", (phase,)
+            )
+            self.db.execute(
+                "INSERT INTO phases VALUES('1',2,?,'p2',0,0,6,18,2)", (phase,)
+            )
+        self.assertIsNone(chase_figures(self.db, "1", "B", "A", 7))
+        players = chase_figures(self.db, "1", "B", "A", 6)
+        game = {
+            "team": "B",
+            "opponent": "A",
+            "need": 50,
+            "left": 5,
+            "state": "won",
+            "players": players,
+            "unused": 0,
+            "target": 151,
+        }
+        games = {"1": game, "2": {**game, "state": "lost"}}
+        bat, bowl = chase_player_leads(games)
+        self.assertEqual((bat["player"]["id"], bowl["player"]["id"]), ("p1", "p2"))
+        self.assertEqual(panel(bat, "2025")["value"], "16 off 7")
+        self.assertEqual(panel(bowl, "2025")["value"], "2 for 18")
+        self.assertEqual(score(bowl, 1)["context"], 6)
+        self.assertIn("&lt;shared&gt;", "".join(chase_table(games)))
+        self.assertFalse(
+            chase_player_leads(
+                {"1": {**game, "state": "tie"}, "2": {**game, "need": 49}}
+            )
+        )
+        self.db.execute("DELETE FROM figures WHERE player_id='p1'")
+        self.assertIsNone(chase_figures(self.db, "1", "B", "A", 6))
+
     def test_chase_pressure(self):
         from cricsheet_lakehouse.daily import chase_table
         from cricsheet_lakehouse.insight_rank import score

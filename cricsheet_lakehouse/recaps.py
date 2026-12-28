@@ -14,6 +14,7 @@ from .tournament_watch import (
     champion_lead,
     champion_windows,
     chase_lead,
+    chase_player_leads,
     chase_sample,
     finishing_lead,
     finishing_sample,
@@ -198,6 +199,8 @@ def build(db, editions, today, previous, *, lookup=None):
             entry["chases"] = chase_sample(db, entry)
             if lead := chase_lead(entry["chases"]):
                 entry["insights"].append(lead)
+
+            entry["insights"].extend(chase_player_leads(entry["chases"]))
 
     linked = tours(db, editions, series, matches)
 

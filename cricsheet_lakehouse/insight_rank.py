@@ -46,6 +46,12 @@ def score(lead, age):
     elif topic == "tour_result":
         impact = 10
         support = min(15, len(lead["matches"]))
+    elif topic == "chase_player":
+        player = lead["player"]
+        impact = (
+            player["runs"] / 2 if lead["role"] == "batting" else 7 * player["wickets"]
+        )
+        support = min(15, player["balls"])
     elif topic == "chase_pressure":
         support = min(15, len(lead["sample"]))
         impact = lead["sample"][lead["match_id"]]["need"] / 3

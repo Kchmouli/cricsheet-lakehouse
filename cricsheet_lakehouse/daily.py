@@ -188,6 +188,18 @@ def chase_table(games):
                 f"<p><b>{escape(g['team'])}</b> v {escape(g['opponent'])} · {escape(mid)}<br>"
                 f"Target {g['target']} · Needed {g['need']} off 30 ({g['need'] / 5:.1f} per over) · {g['left']} wickets left · {g['state']}{finish}</p>"
             )
+            if players := g.get("players"):
+                bat = " · ".join(
+                    f"{escape(p['name'])} {p['runs']} ({p['balls']})"
+                    for p in players["batting"]
+                )
+                bowl = " · ".join(
+                    f"{escape(p['name'])} {p['wickets']}/{p['conceded']} ({p['balls']} legal balls)"
+                    for p in players["bowling"]
+                )
+                yield f"<small>From over 16 · Batting · {bat}<br>Bowling · {bowl}</small>"
+            else:
+                yield "<small>Player figures unavailable</small>"
         yield "</details>"
 
 
