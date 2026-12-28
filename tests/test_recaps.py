@@ -466,6 +466,12 @@ class Recaps(unittest.TestCase):
         self.db.execute("UPDATE partnerships SET runs=59 WHERE stand=2")
         self.assertFalse(self.run_queue()["matches"]["1"]["insights"])
 
+    def standard_targets(self):
+        self.db.execute("""
+            INSERT OR IGNORE INTO chase_targets
+            SELECT match_id,20,20,runs+1,NULL FROM innings WHERE number=1
+        """)
+
     def test_partnership_history_counts_innings_once(self):
         self.add(1)
         lead = {"topic": "partnership", "innings": 1, "runs": 60}
@@ -484,9 +490,29 @@ class Recaps(unittest.TestCase):
             )
         self.db.execute("INSERT INTO partnerships VALUES('p00',1,2,'b','c',65,37)")
         self.db.execute("INSERT INTO partnerships VALUES('p01',1,2,'b','c',60,37)")
+        self.standard_targets()
         history = share_history(self.db, "1", lead)
         self.assertEqual(len(history["sample"]), 20)
         self.assertEqual(history["hits"], 2)
+        for change in ("method='D/L'", "method='DLS'", "target_overs=18",
+                       "scheduled=15,target_overs=15", "target_runs=149", "target_runs=NULL"):
+            for mid in ("1", "p02"):
+                with self.subTest(change=change, mid=mid):
+                    self.db.execute(f"UPDATE chase_targets SET {change} WHERE match_id=?", (mid,))
+                    self.assertIsNone(share_history(self.db, "1", lead))
+                    self.db.execute("DELETE FROM chase_targets WHERE match_id=?", (mid,))
+                    self.standard_targets()
+        self.db.execute("UPDATE matches SET result='no result' WHERE match_id='p02'")
+        self.assertIsNone(share_history(self.db, "1", lead))
+        self.db.execute("UPDATE matches SET result='tie' WHERE match_id='p02'")
+        self.assertIsNotNone(share_history(self.db, "1", lead))
+        for fmt in ("ODI", "ODM"):
+            self.db.execute("UPDATE matches SET format=?", (fmt,))
+            self.assertIsNone(share_history(self.db, "1", lead))
+            self.db.execute("UPDATE chase_targets SET scheduled=50,target_overs=50")
+            self.assertIsNotNone(share_history(self.db, "1", lead))
+            self.db.execute("UPDATE chase_targets SET scheduled=20,target_overs=20")
+        self.db.execute("UPDATE matches SET format='T20'")
         self.db.execute("DELETE FROM partnerships WHERE match_id='p02'")
         self.assertIsNone(share_history(self.db, "1", lead))
 
@@ -515,10 +541,17 @@ class Recaps(unittest.TestCase):
         self.db.execute(
             "INSERT INTO figures VALUES('b00',1,'B','A','y','Second',0,0,0,0,24,18,0,0,0,0)"
         )
+        self.standard_targets()
         history = bowling_history(self.db, "1", lead)
         self.assertEqual(len(history["sample"]), 21)
         self.assertEqual(history["hits"], 2)
         self.assertEqual(len({r["id"] for r in history["sample"]}), 20)
+        self.db.execute("UPDATE chase_targets SET method='DLS' WHERE match_id='b00'")
+        self.assertIsNone(bowling_history(self.db, "1", lead))
+        self.db.execute("UPDATE chase_targets SET method=NULL")
+        self.db.execute("DELETE FROM chase_targets WHERE match_id='1'")
+        self.assertIsNone(bowling_history(self.db, "1", lead))
+        self.standard_targets()
         self.db.execute("UPDATE matches SET gender='male' WHERE match_id='1'")
         self.assertIsNone(bowling_history(self.db, "1", lead))
 
@@ -550,6 +583,7 @@ class Recaps(unittest.TestCase):
                 f"UPDATE matches SET {field}=? WHERE match_id=?", (value, mid)
             )
         self.db.execute("UPDATE innings SET runs=99 WHERE match_id='p51'")
+        self.standard_targets()
         result = share_history(self.db, "1", lead)
         self.assertEqual(result["hits"], 1)
         self.assertEqual(len(result["sample"]), 50)

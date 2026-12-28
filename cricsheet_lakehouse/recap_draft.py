@@ -174,19 +174,14 @@ def compose(db, root, request, today, archives):
         partnership = leads[0]["topic"] == "partnership"
         if partnership:
             runs = leads[0]["runs"]
-            summary = f"Of the last {count} recorded {label} innings of 100+ runs, {hits} had a stand of at least {runs}."
-            if hits == 0:
-                summary = f"No pair added {runs} or more in the last {count} recorded {label} innings of 100+ runs."
+            summary = f"In {hits} of the last {count} eligible {label} innings of 100+ runs, a pair added at least {runs}."
         elif bowling:
             balls = leads[0]["legal_balls"]
             runs = leads[0]["conceded"]
-            summary = f"Of the last {count} eligible wicketless {label}-innings performances of {balls} legal balls, {hits} cost {runs} runs or fewer."
-            if not hits:
-                summary = f"The last {count} eligible wicketless {label}-innings performances of {balls} legal balls all cost more than {runs} runs."
+            summary = f"Of {count} eligible wicketless {label}-innings performances of {balls} legal balls, {hits} cost at most {runs} runs."
         else:
-            summary = f"A batter matched or beat that share in {hits} of the last {count} recorded {label} innings of 100+ runs."
-            if not hits:
-                summary = f"No batter matched that share in the last {count} recorded {label} innings of 100+ runs."
+            summary = f"A batter matched or beat that share in {hits} of the last {count} eligible {label} innings of 100+ runs."
+        summary += " Standard targets only."
         leads.append(
             {
                 "topic": "partnership_history"

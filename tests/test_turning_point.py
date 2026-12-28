@@ -38,6 +38,14 @@ class Reversal(unittest.TestCase):
         self.assertEqual(result["sides"][1]["after15"], 90)
         self.assertLessEqual(len(result["posts"][0]), 280)
 
+    def test_target_revision_without_method(self):
+        for target in ({"overs": 19, "runs": 121}, {"overs": 20, "runs": 112}, {}):
+            self.doc["innings"][1]["target"] = target
+            with self.assertRaisesRegex(ValueError, "target"):
+                draft("1", "hash", self.doc)
+        self.doc["innings"][1]["target"] = {"overs": 20, "runs": 121}
+        self.assertEqual(draft("1", "hash", self.doc)["swing"], 120)
+
     def test_invalid(self):
         self.doc["info"]["outcome"]["method"] = "D/L"
         with self.assertRaises(ValueError):

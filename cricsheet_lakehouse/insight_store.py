@@ -12,7 +12,7 @@ from pathlib import Path
 from . import recaps
 from .timing import india_today
 
-RULES = 1
+RULES = 2
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS revisions(
  id INTEGER PRIMARY KEY, kind TEXT NOT NULL, subject TEXT NOT NULL,

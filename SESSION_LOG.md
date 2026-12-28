@@ -4,6 +4,14 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-29 | Comparable match conditions
+
+Rebuilt the derived recap queue and insight store with rules v2. All 48,240
+match leads retained. Verified 13,041 comparison samples covering 603,226
+observations and replayed three example comparisons in memory. Passed 98
+targeted checks and reran 23 after wording edits. No social exports or
+approval changes. Next, unify fixture and historical candidate scoring.
+
 ## 2026-12-29 | IPL and WPL leader checks
 
 All 23 reviewed fixture sets and 46 leading totals matched. Held missing or
@@ -32,9 +40,3 @@ and edition before lifting holds. No exports or approval changes.
 
 Configured the private A2.2 default locally. Re-rendered one historical Rayudu preview separately.
 Verified desktop and mobile request copying and access to 58 older exports. No decisions or publishing.
-
-## 2026-12-28 | Simpler draft review
-
-Rebuilt the checked owner page with a list, preview and optional launch
-plan. Tested the 129-entry queue in Edge at 320, 375 and 1280 px.
-26 targeted tests passed. Confirmed the template ships in the wheel.

@@ -35,12 +35,30 @@ def recovery(points, start, runs):
     }
 
 
+def _standard_match(alias):
+    # Compare scheduled opportunities, not overs actually used. A successful
+    # early chase or an all-out innings may finish well before the quota.
+    return f"""({alias}.format IN ('T20','ODI','ODM') AND {alias}.balls_per_over=6
+        AND {alias}.result IN ('win','tie')
+        AND EXISTS (
+            SELECT 1 FROM chase_targets t
+            JOIN innings first ON first.match_id=t.match_id AND first.number=1
+            WHERE t.match_id={alias}.match_id AND t.method IS NULL
+              AND t.scheduled=CASE WHEN {alias}.format='T20' THEN 20 ELSE 50 END
+              AND t.target_overs=t.scheduled AND t.target_runs=first.runs+1
+              AND first.forfeited=0
+        ))"""
+
+
+_COMPARABLE = _standard_match("current") + " AND " + _standard_match("m")
+
+
 def share_history(db, mid, lead):
     """Compare like innings in up to 50 preceding limited-overs matches."""
     if lead["topic"] not in ("batting_share", "partnership"):
         return None
     rows = db.execute(
-        """
+        f"""
         SELECT m.match_id,m.date,m.sha256,i.runs,
             CASE WHEN ? THEN (SELECT max(p.runs) FROM partnerships p
                 WHERE p.match_id=i.match_id AND p.number=i.number)
@@ -52,7 +70,7 @@ def share_history(db, mid, lead):
             AND m.balls_per_over=current.balls_per_over AND m.date<current.date
         JOIN innings i ON i.match_id=m.match_id AND i.number=?
         WHERE current.match_id=? AND current.competition!=''
-            AND current.format IN ('T20','ODI','ODM')
+            AND {_COMPARABLE}
             AND i.forfeited=0 AND i.runs>=100 AND i.legal_balls>0
         ORDER BY m.date DESC,m.match_id DESC LIMIT 50
     """,
@@ -75,7 +93,7 @@ def share_history(db, mid, lead):
 def bowling_history(db, mid, lead):
     """One observation per bowler per innings, with identical workload."""
     rows = db.execute(
-        """
+        f"""
         SELECT m.match_id,m.date,m.sha256,f.player_id,f.conceded
         FROM matches current JOIN matches m ON
             m.competition=current.competition AND m.level=current.level
@@ -84,7 +102,7 @@ def bowling_history(db, mid, lead):
         JOIN innings i ON i.match_id=m.match_id AND i.number=?
         JOIN figures f ON f.match_id=i.match_id AND f.number=i.number AND f.team=i.opponent
         WHERE current.match_id=? AND current.competition!=''
-            AND current.format IN ('T20','ODI','ODM') AND i.forfeited=0
+            AND {_COMPARABLE} AND i.forfeited=0
             AND f.wickets=0 AND f.legal_balls=? AND i.legal_balls-f.legal_balls>=36
         ORDER BY m.date DESC,m.match_id DESC,f.player_id LIMIT 50
     """,

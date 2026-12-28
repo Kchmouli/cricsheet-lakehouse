@@ -280,6 +280,22 @@ precedes today in India are eligible. Captions cover the evidence range.
 The evidence file includes all source dates and hashes. Refresh the queue
 and generate a new draft if a source changes. Approval remains separate.
 
+### Standard targets in recap comparisons
+
+For batting share, partnerships and wicketless bowling, apply the same
+rules to the featured match and earlier matches before taking the latest
+50 qualifying observations. Require six-ball overs, a win or regulation
+tie, and a recorded target of first-innings runs plus one. Scheduled
+and target lengths must both be 20 overs for T20 or 50 for ODI and ODM.
+Exclude results with a special method, reduced quotas, no results and
+missing targets. Early chases and all-outs can qualify. Super Over
+deliveries never contribute to regulation figures. A match can still
+supply a standalone observation without qualifying for a comparison.
+
+Run `python -m cricsheet_lakehouse.recaps` after upgrading a configured
+recap queue. Rules version 2 recomputes the comparison samples and
+preserves existing revision history. Recheck old comparison drafts.
+
 ### Historical batting share
 
 After refreshing the recap queue, select one batting_share rank with a

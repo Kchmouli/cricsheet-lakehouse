@@ -44,6 +44,11 @@ def split(inn):
 def draft(mid, digest, doc):
     info = doc["info"]
     a, b = map(split, doc["innings"])
+    target = doc["innings"][1].get("target")
+    if target is not None and (
+        target.get("overs") != 20 or target.get("runs") != a["final"] + 1
+    ):
+        raise ValueError("Revised or incomplete T20 target")
     margin = a["final"] - b["final"]
     lead = b["after15"] - a["after15"]
     if (
