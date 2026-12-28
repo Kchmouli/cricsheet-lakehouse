@@ -789,6 +789,36 @@ grant posting approval. The existing scheduled refresh and saved shortlist
 remain separate from this command.
 
 
+### Qualified T20 rate research
+
+Use a named six-ball domestic or club T20 competition. For example, compare
+the pooled IPL sample with one WPL season.
+
+```powershell
+python -m cricsheet_lakehouse.on_demand --competition IPL --metric strike_rate --limit 5
+python -m cricsheet_lakehouse.on_demand --competition WPL --season 2026 --metric economy
+```
+
+These are editorial minimums for research. They do not establish official
+award eligibility or completeness of the underlying matches.
+
+| Metric | Denominator | Single season | Pooled | Better |
+| --- | --- | ---: | ---: | --- |
+| strike_rate | Balls faced | 100 | 500 | Higher |
+| batting_average | Dismissals | 5 | 20 | Higher |
+| economy | Legal deliveries | 60 | 300 | Lower |
+| bowling_average | Wickets | 5 | 25 | Lower |
+| bowling_strike_rate | Wickets | 5 | 25 | Lower |
+
+Select a single season with `--season` or `--last-seasons 1`. All other
+windows use pooled limits, including calendar years that may span editions.
+Ranks compare exact ratios across qualified players before display rounding
+and truncation. Player-specific queries keep minimums and omit rankings.
+Read `scope.qualification` for the sample requirement and counts. An empty
+result can indicate that nobody qualified. These results have no selection
+key and cannot be exported. Existing specialist analyses retain their own
+sample rules.
+
 ### Export one selected insight
 
 Run a research query first. Choose the selection key printed alongside

@@ -9,7 +9,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from zipfile import BadZipFile
 
-from .eligibility import require_draft
+from .eligibility import RATE_RULES, require_draft
 from .context import METRICS, context
 from .discover import review_key, sources
 from .fixtures import FEEDS
@@ -176,6 +176,15 @@ def _run(root, edition, limit, filters, select):
         latest = db.execute(
             "SELECT max(date) FROM matches WHERE date<?", (today.isoformat(),)
         ).fetchone()[0]
+        metadata = {
+            "source": "Cricsheet",
+            "catalog_version": checkpoint[0],
+            "as_of_ist": today.isoformat(),
+            "latest_catalog_date": latest,
+            "catalog_lag_days": (today - date.fromisoformat(latest)).days
+            if latest
+            else None,
+        }
         if edition is not None:
             report = edition_report(db, root, edition, today, limit)
         else:
@@ -193,6 +202,11 @@ def _run(root, edition, limit, filters, select):
             )
             raw = context(db, archives=archives, **filters)
             report = {"state": "research", "scope": raw["scope"], "candidates": []}
+            if filters.get("metric") in RATE_RULES:
+                if select is not None:
+                    require_draft(raw["scope"])
+                report["candidates"] = raw["candidates"][:limit]
+                return {**metadata, **report}
             # Count before limiting so a tie across the cutoff remains visible.
             positions = {}
             if not filters.get("player"):
@@ -237,16 +251,7 @@ def _run(root, edition, limit, filters, select):
                 }
                 return "edition", compose(db, root, request, today, archives)
             return "card", checked_card(raw, filters, select, archives, today)
-        return {
-            "source": "Cricsheet",
-            "catalog_version": checkpoint[0],
-            "as_of_ist": today.isoformat(),
-            "latest_catalog_date": latest,
-            "catalog_lag_days": (today - date.fromisoformat(latest)).days
-            if latest
-            else None,
-            **report,
-        }
+        return {**metadata, **report}
 
 
 def main():
@@ -281,7 +286,7 @@ def main():
         choices=("dots", "boundaries"),
         help="Compare same-over next-delivery boundary rates in a T20 competition",
     )
-    parser.add_argument("--metric", choices=METRICS)
+    parser.add_argument("--metric", choices=(*METRICS, *RATE_RULES))
     parser.add_argument("--highlights", action="store_true", default=None)
     parser.add_argument("--select", help="Selection key from the same query")
     parser.add_argument(

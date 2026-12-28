@@ -84,6 +84,62 @@ class Eligibility(unittest.TestCase):
         single = context(self.db, **filters, as_of="2015-07-11")
         self.assertNotIn("research_only", single["scope"])
 
+    def test_rate_thresholds_and_research_only(self):
+        self.add("a", "2025-01-01", IPL, NEW, "A", 134, 5)
+        self.add("b", "2025-01-02", IPL, NEW, "B", 99, 4)
+        self.db.execute("UPDATE figures SET balls=100,outs=5,legal_balls=60,conceded=70")
+        self.db.execute(
+            "UPDATE figures SET balls=99,outs=4,legal_balls=59,conceded=1 WHERE player_id='B'"
+        )
+        self.db.commit()
+        for metric, value in [
+            ("strike_rate", 134), ("batting_average", 26.8), ("economy", 7),
+            ("bowling_average", 14), ("bowling_strike_rate", 12),
+        ]:
+            with self.subTest(metric=metric):
+                result = query(self.root, competition=IPL, season="2025", metric=metric)
+                self.assertEqual(result["scope"]["qualification"]["below_minimum"], 1)
+                self.assertEqual(len(result["candidates"]), 1)
+                row = result["candidates"][0]
+                self.assertEqual((row["player"], row["value"]), ("A", value))
+                self.assertNotIn("selection", row)
+                pooled = query(self.root, competition=IPL, metric=metric)
+                self.assertEqual(pooled["candidates"], [])
+        out = self.root / "unapproved"
+        with self.assertRaisesRegex(ValueError, "research only"):
+            export_selected(self.root, competition=IPL, last_seasons=1,
+                            metric="economy", out=out, select="invented")
+        self.assertFalse(out.exists())
+
+    def test_rates_rank_exact_ratios_and_filter_small_samples(self):
+        for pid, runs, balls in [("a", 500, 500), ("b", 600, 600),
+                                 ("c", 30001, 30000), ("d", 8, 2)]:
+            self.add(pid, "2025-01-01", WPL, OLD, pid, runs, 25)
+            self.db.execute(
+                "UPDATE figures SET balls=?,legal_balls=300,conceded=? WHERE player_id=?",
+                (balls, runs, pid),
+            )
+        self.db.commit()
+        args = dict(competition=WPL, team=NEW, metric="strike_rate")
+        report = query(self.root, **args)
+        self.assertEqual(report["scope"]["qualification"]["minimum"], 500)
+        rows = report["candidates"]
+        self.assertEqual([r["value"] for r in rows], [100, 100, 100])
+        self.assertEqual([r["sample_rank"] for r in rows], [1, 2, 2])
+        self.assertEqual([r["tied"] for r in rows], [False, True, True])
+        self.assertEqual(query(self.root, **args, player="d")["candidates"], [])
+        self.assertNotIn("sample_rank", query(self.root, **args, player="a")["candidates"][0])
+        for metric in ("economy", "bowling_average"):
+            first = query(self.root, competition=WPL, metric=metric, limit=1)["candidates"][0]
+            self.assertEqual(first["player"], "d")
+        tied = query(self.root, competition=WPL, metric="bowling_strike_rate", limit=1)
+        self.assertEqual(tied["candidates"][0]["joint_leaders"], 4)
+
+    def test_rate_rules_do_not_apply_to_other_formats(self):
+        self.add("a", "2025-01-01", "Tour", "India", "A", 134)
+        with self.assertRaisesRegex(ValueError, "six-ball club"):
+            query(self.root, competition="Tour", metric="strike_rate")
+
     def test_world_cup_and_tied_wickets(self):
         for mid in ("1", "2"):
             self.add(mid, "2023-10-1" + mid, "ICC Cricket World Cup", "India", "Kohli", 50)

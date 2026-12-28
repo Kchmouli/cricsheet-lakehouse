@@ -4,6 +4,13 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-28 | Qualified rate research
+
+Added five research-only domestic T20 rates with season and pooled minimums.
+Exact ratios determine rank before display rounding. Verified all five metrics
+against the local IPL and WPL catalog and passed 115 targeted tests. Next,
+establish metric and edition coverage checks before enabling draft selection.
+
 ## 2026-12-28 | Statistical integrity
 
 Scoped franchise filters and fixture matching share aliases. Basic international
@@ -30,9 +37,3 @@ Review --check combines per-platform replay and publication warnings with
 decisions for recaps, standalone cards and calendar exports. 57 tests passed.
 Edge checks passed at 375 and 1280 px with temporary drafts. Next review
 the manual handoff for X and Instagram.
-
-## 2026-12-28 | Bowling milestone pace
-
-63 targeted tests passed. Independent replay of 1,242 IPL matches agreed
-on all 122 eligible comparisons at 50, 100, 150 and 200 wickets. Next
-review the unified owner approval queue.

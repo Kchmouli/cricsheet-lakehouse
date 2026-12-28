@@ -13,7 +13,7 @@ from zipfile import BadZipFile
 from . import brand
 from .coverage import FIELDS
 from .discover import shortlist
-from .eligibility import aggregate_restriction, franchise_names
+from .eligibility import RATE_RULES, aggregate_restriction, franchise_names, qualified_rates
 
 METRICS = ("runs", "wickets", "catches", "stumpings", "run_outs")
 LABELS = {
@@ -292,9 +292,12 @@ def context(
             team,
             opponent,
         )
-    columns = ",".join("f." + k for k in METRICS)
-    if highlights:
-        columns += ",f.balls,f.conceded,f.legal_balls"
+    fields = METRICS
+    if highlights or metric in RATE_RULES:
+        fields += ("balls", "conceded", "legal_balls")
+    if metric in RATE_RULES:
+        fields += ("outs",)
+    columns = ",".join("f." + k for k in fields)
     rows = db.execute(
         f"""SELECT f.player_id,f.player,m.match_id,m.date,m.sha256,f.team,f.opponent,f.number,{columns}
         FROM matches m CROSS JOIN figures f USING(match_id) WHERE {selection} ORDER BY m.date,m.match_id,f.number,f.team,f.player_id""",
@@ -302,7 +305,6 @@ def context(
     )
     people = defaultdict(list)
     names = defaultdict(set)
-    fields = (*METRICS, "balls", "conceded", "legal_balls") if highlights else METRICS
     for pid, name, mid, day, digest, side, other, number, *counts in rows:
         names[pid].add(name)
         people[pid].append(
@@ -356,6 +358,11 @@ def context(
         first=fixtures[1],
         last=fixtures[2],
     )
+    if metric in RATE_RULES:
+        return {
+            "scope": scope,
+            "candidates": qualified_rates(scope, people, metric, bool(player)),
+        }
     if response:
         from .responses import scoped_responses
 
