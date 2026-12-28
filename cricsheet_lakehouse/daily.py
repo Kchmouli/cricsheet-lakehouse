@@ -794,7 +794,9 @@ p{white-space:pre-wrap}strong{font: bold 1.5rem Georgia}em{color:#bf2313}</style
         parts.append("<p>No eligible recommendations.</p>")
     for i, item in enumerate(report["picks"], 1):
         parts.append(f"<article>{pick_html(i, item)}</article>")
-    if report.get("stopped_early"):
+    if report.get("below_floor"):
+        parts.append("<p>Older stories outside the scheduled matchup need at least 60 selection points.</p>")
+    elif report.get("stopped_early"):
         parts.append("<p>The remaining ideas scored zero or below after adjustments.</p>")
     if report.get("lineup_conflict_matches"):
         ids = ", ".join(esc(mid) for mid in report["lineup_conflict_matches"])

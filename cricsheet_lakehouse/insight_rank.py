@@ -247,6 +247,54 @@ def recent_facts(root, today, platform):
         )}
 
 
+def matchup_links(catalog, fixtures, today):
+    """Use both sides from one fixture, allowing international meetings across events."""
+    def key(event, gender, fmt, level, balls, a, b):
+        competition = None if level == "international" else event
+        return gender, fmt, level, balls, competition, tuple(sorted(
+            (team_key(event, a), team_key(event, b))
+        ))
+
+    pairs = {
+        key(r.get("competition"), r["gender"], r["format"], r.get("level"),
+            r.get("balls_per_over"), r["team"], r["opponent"])
+        for r in fixtures if r.get("kind") != "evergreen" and r.get("team") and r.get("opponent")
+    }
+    if not pairs:
+        return {}
+    matches = {}
+    for mid, *fields in catalog.execute(
+        """SELECT match_id,competition,gender,format,level,balls_per_over,team1,team2
+           FROM matches WHERE date < ?""", (today.isoformat(),)
+    ):
+        pair = key(*fields)
+        if pair in pairs:
+            matches[mid] = pair
+    return matches
+
+
+def match_story(data, lead):
+    """Describe the recorded result without inferring cause or a normal target."""
+    innings = data.get("innings", [])
+    winner = data.get("winner")
+    if data.get("result") != "win" or len(innings) != 2 or not winner:
+        return "", 0
+    first, second = innings
+    if {first["team"], second["team"]} != set(data["teams"]) or winner not in data["teams"]:
+        return "", 0
+    scores = " vs ".join(f"{i['team']} {i['runs']}/{i['wickets']}" for i in innings)
+    outcome = f"{scores}. {winner} won."
+    if lead["topic"] in ("batting_share", "partnership"):
+        if (lead["topic"] == "partnership" and second["team"] == winner == lead["team"]
+                and second["wickets"] == 0 and second["runs"] == lead["runs"]):
+            return f"{first['team']} made {first['runs']}/{first['wickets']}. {winner} won without losing a wicket.", 12
+        if lead["runs"] * 2 >= lead["team_runs"]:
+            if lead["team"] != winner:
+                return f"{winner} still won. {scores}.", 10
+            return outcome, 8
+    return outcome, 0
+
+
 def competition_links(catalog, fixtures, today):
     """Match recent historical evidence to a scheduled side, never infer live status."""
     sides = {}
@@ -323,6 +371,7 @@ def shortlist(
             ):
                 raise ValueError("Insight repository is behind the catalog")
             linked = competition_links(catalog, fixtures, today)
+            pairs = matchup_links(catalog, fixtures, today) if mix else {}
         for kind, key, revision, payload in db.execute(
             "SELECT kind,subject,id,payload FROM latest"
         ):
@@ -357,9 +406,14 @@ def shortlist(
                     data.get("format"),
                     team_key(event, lead["team"]),
                 ) in teams
+                story = {}
+                if mix and kind == "match":
+                    result, impact = match_story(data, lead)
+                    story = {"outcome": result, "story_points": impact, "matchup": pairs.get(key)}
                 history = lead.get("comparison")
                 candidates.append(
                     {
+                        **story,
                         "fixture_link": relevant,
                         "competition_link": kind == "match" and team_key(event, lead["team"])
                         in linked.get(key, ()),
@@ -438,8 +492,17 @@ def shortlist(
         result = {}
         if c.get("recent_publication_penalty"):
             result["recent publication"] = -c["recent_publication_penalty"]
-        if c["fixture_link"]:
+        if pair := c.get("matchup"):
+            result["same opponents"] = 25
+            if counts["matchup", pair]:
+                result["repeated matchup"] = -25 * counts["matchup", pair]
+        elif c["fixture_link"]:
             result["scheduled team"] = 12
+        if mix and c["kind"] == "match":
+            if c["story_points"]:
+                result["result context"] = c["story_points"]
+            if c["points"]["rarity"]:
+                result["rarity discount"] = -round(c["points"]["rarity"] / 3)
         if c["competition_link"]:
             result["recent competition"] = 6
         for k, weight in (("topic", 12), ("team", 10), ("competition", 6), ("gender", 3)):
@@ -454,7 +517,14 @@ def shortlist(
         # A recap and a milestone from the same match compete for one slot.
         return ("match" if c["kind"] == "milestone" else c["kind"], c["subject"])
 
+    # Leave dated evergreen requests and direct meetings eligible independently.
+    dated = (today - timedelta(days=7)).isoformat()
+    def clears_floor(c, total):
+        older = teams and c["date"] < dated and c["kind"] in ("match", "series", "tour", "milestone")
+        return total > 0 and (not older or bool(c.get("matchup")) or total >= 60)
+
     stopped_early = False
+    below_floor = False
     while pool and len(selected) < limit:
         best = min(
             pool,
@@ -469,10 +539,19 @@ def shortlist(
         best["adjustments"] = adjustments(best)
         best["selection_score"] = best["score"] + sum(best["adjustments"].values())
         if mix:
-            if best["selection_score"] <= 0:
+            if not clears_floor(best, best["selection_score"]):
                 stopped_early = True
-                break
+                if best["selection_score"] <= 0:
+                    break
+                below_floor = True
+                pool = [c for c in pool if clears_floor(c, c["score"] + sum(adjustments(c).values()))]
+                continue
             best["why_selected"] = selection_reason(best)
+            if best.get("matchup"):
+                counts["matchup", best["matchup"]] += 1
+                best["why_selected"] = "Previous meeting of the scheduled sides. " + best["why_selected"]
+            if best.get("outcome"):
+                best["summary"] += " " + best["outcome"]
         for k in ("topic", "team", "competition", "gender"):
             value = team_key(best["competition"], best[k]) if k == "team" else best[k]
             counts[k, value] += 1
@@ -491,7 +570,8 @@ def shortlist(
         if latest
         else None,
         "eligible": eligible,
-        "stopped_early": stopped_early,
+        "stopped_early": stopped_early and len(selected) < limit,
+        "below_floor": below_floor,
         "synced": sync[0],
         "catalog_version": sync[1],
         "as_of": today.isoformat(),

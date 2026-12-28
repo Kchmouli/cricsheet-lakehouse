@@ -4,6 +4,12 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-29 | Daily matchup ranking
+
+82 targeted tests passed. Checked snapshot returned four stories, three
+from the scheduled matchups. No drafts created. Next, evaluate repeated
+story angles and compare results across fixture days before tuning weights.
+
 ## 2026-12-29 | Review exclusions
 
 30 tests and two Edge widths passed. Checked snapshot excludes 71 incomplete entries, eight unsupported totals and 21 additional blocked drafts. All 30 remaining exports have older artwork. Both Rayudu examples are absent.
@@ -28,10 +34,3 @@ Daily ranking skips plain totals without a supported angle and can leave
 slots empty. All 127 targeted tests passed. Local simulation explained
 five picks from 48,274 candidates. Current claims remain on hold.
 Next, connect daily research to owner review without automatic approval.
-
-## 2026-12-29 | Milestone research in daily ranking
-
-Replayed domestic T20 crossings compete with other ideas for a single slot
-per match. Three qualified in the local schedule simulation, none in the top
-five. Passed 126 targeted tests. No drafts or decisions. Next, calibrate
-editorial thresholds and connect daily research to owner review.

@@ -585,7 +585,15 @@ across at least five contributing matches. That concentration adds 15
 points. Manual research and standalone calendar requests remain available.
 These weights and thresholds are provisional editorial choices.
 
-In daily review a scheduled team adds 12 selection points. Evergreen
+Daily review awards 25 points for both opponents from one scheduled fixture
+or 12 for one side. Matchups require matching gender, level, format and balls
+per over. Club meetings also require the same competition. Each earlier pick
+from the same matchup costs 25 points. Daily match ranking discounts rarity
+by one third and adds 8 to 12 points for a major share of the innings with
+a known outcome or an unbeaten stand covering the entire winning chase.
+On fixture days, stored match, series, tour and milestone ideas older than
+seven days need 60 adjusted points unless the match links both opponents.
+Explicit evergreen requests stay eligible under their own rules. Evergreen
 requests receive no schedule bonus. A recent same-competition link adds
 6 for stored matches. Recent publication costs 12 points. Alongside the
 topic, team, competition and gender adjustments above, each earlier daily

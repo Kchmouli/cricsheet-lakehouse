@@ -805,6 +805,36 @@ class Store(unittest.TestCase):
         with self.assertRaises(ValueError):
             insight_rank.preview_score({}, 1, day.isoformat(), day)
 
+    def test_fixture_pair_and_older_story_floor(self):
+        fixture = dict(team="B", opponent="A", gender="female", format="T20",
+                       competition="Cup", level="club", balls_per_over=6)
+        day = date(2025, 2, 10)
+        def linked(*rows):
+            return insight_rank.matchup_links(self.db, rows, day)
+        self.assertEqual(set(linked(fixture)), {"a", "b"})
+        self.assertFalse(linked(dict(fixture, opponent="C"), dict(fixture, team="D")))
+        for change in (dict(gender="male"), dict(format="ODI"), dict(level="international"),
+                       dict(balls_per_over=8), dict(kind="evergreen")):
+            self.assertFalse(linked(dict(fixture, **change)))
+        insight_store.refresh(self.root)
+        with patch.object(insight_rank, "india_today", return_value=day):
+            report = insight_rank.shortlist(self.root, mix=True, fixtures=[fixture])
+            unrelated = insight_rank.shortlist(self.root, mix=True, fixtures=[dict(fixture, team="X", opponent="Y")])
+            self.assertTrue(unrelated["below_floor"])
+            self.assertFalse(unrelated["picks"])
+            self.assertEqual([p["subject"] for p in report["picks"]], ["b"])
+            self.assertIn("same opponents", report["picks"][0]["adjustments"])
+        self.db.execute("UPDATE matches SET level='international'")
+        self.assertEqual(len(linked(dict(fixture, level="international"))), 3)
+
+    def test_match_story(self):
+        lead = dict(topic="partnership", team="B", runs=145, team_runs=145)
+        data = dict(teams=["A", "B"], result="win", winner="B", innings=[
+            dict(team="A", runs=144, wickets=4), dict(team="B", runs=145, wickets=0)])
+        self.assertIn("without losing a wicket", insight_rank.match_story(data, lead)[0])
+        self.assertEqual(insight_rank.match_story(dict(data, result="tie"), lead), ("", 0))
+        self.assertIn("B still won", insight_rank.match_story(data, dict(lead, team="A", runs=100))[0])
+
     def test_daily_mix(self):
         for mid in ("a", "b", "c"):
             self.db.execute(
