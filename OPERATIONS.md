@@ -585,6 +585,16 @@ across at least five contributing matches. That concentration adds 15
 points. Manual research and standalone calendar requests remain available.
 These weights and thresholds are provisional editorial choices.
 
+Daily bowling research uses recorded six-ball T20 meetings of scheduled
+opponents over five years. Require 12 legal balls by the bowler and 36
+by teammates, reconciled innings totals and no lineup conflicts. A single
+spell needs three wickets, at least half the credited wickets and an
+economy no worse than teammates. Club samples need 54 balls, five wickets,
+wickets in three games and a wicket rate at least 1.5 times that of
+teammates. International samples stay single-match. These are research
+suggestions only. Check source coverage and prior publications manually.
+The JSON spells list retains the figures for each match.
+
 Daily review awards 25 points for both opponents from one scheduled fixture
 or 12 for one side. Matchups require matching gender, level, format and balls
 per over. Club meetings also require the same competition. Each earlier pick

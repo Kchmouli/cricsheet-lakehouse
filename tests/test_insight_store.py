@@ -835,6 +835,39 @@ class Store(unittest.TestCase):
         self.assertEqual(insight_rank.match_story(dict(data, result="tie"), lead), ("", 0))
         self.assertIn("B still won", insight_rank.match_story(data, dict(lead, team="A", runs=100))[0])
 
+    def test_daily_bowling_samples(self):
+        day = date(2025, 1, 5)
+        fixture = dict(team="B", opponent="A", gender="female", format="T20",
+                       competition="Cup", level="club", balls_per_over=6)
+        self.db.execute("UPDATE matches SET competition='Cup'")
+        for mid, wickets in (("a", 3), ("b", 2), ("c", 2)):
+            for pid, balls, runs, wk in (("Pat", 18, 17, wickets), ("Other", 102, 130, 2)):
+                self.db.execute(
+                    "INSERT INTO figures VALUES(?,1,'B','A',?,?,0,0,0,0,?,?,?,0,0,0)",
+                    (mid, pid, pid, balls, runs, wk),
+                )
+
+        def angles():
+            links = insight_rank.matchup_links(self.db, [fixture], day)
+            return {p["topic"]: p for p in insight_rank.bowling_angles(self.db, links, day)}
+
+        picks = angles()
+        self.assertIn("3 for 17", picks["strike_bowling"]["summary"])
+        matchup = picks["bowling_matchup"]
+        self.assertIn("7 wickets in 54", matchup["summary"])
+        self.assertIn("51.0 balls per wicket", matchup["angle"])
+        self.assertTrue(matchup["research_only"])
+        self.assertIn("a, b, c", daily.pick_html(1, dict(matchup, why_selected=matchup["angle"],
+                                                      adjustments={}, selection_score=55)))
+        self.db.execute("UPDATE matches SET level='international'")
+        fixture["level"] = "international"
+        self.assertEqual(set(angles()), {"strike_bowling"})
+        self.db.execute("UPDATE figures SET legal_balls=100 WHERE player_id='Other'")
+        self.assertFalse(angles())
+        self.db.execute("UPDATE figures SET legal_balls=102 WHERE player_id='Other'")
+        self.db.execute("INSERT INTO lineup_conflicts VALUES('a','Pat')")
+        self.assertFalse(angles())
+
     def test_daily_wording(self):
         data = dict(teams=["A", "B"], result="win", winner="B", innings=[
             dict(team="A", runs=158, wickets=7, balls=120),

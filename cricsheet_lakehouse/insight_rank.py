@@ -348,6 +348,79 @@ def daily_story(data, lead):
     return lead["summary"] + " " + outcome, points
 
 
+def bowling_angles(catalog, pairs, today):
+    """Research only. Compare credited wickets and charged runs in matched innings."""
+    groups = {}
+    cutoff = today.replace(year=today.year - 5, day=28 if (today.month, today.day) == (2, 29) else today.day)
+    for mid, pair in pairs.items():
+        gender, fmt, level, balls, event, _ = pair
+        if fmt != "T20" or balls != 6:
+            continue
+        rows = catalog.execute(
+            """SELECT m.date,m.competition,f.team,f.opponent,f.player_id,f.player,
+                      f.legal_balls,f.conceded,f.wickets,i.legal_balls
+               FROM figures f JOIN matches m USING(match_id)
+               JOIN innings i USING(match_id,number)
+               WHERE f.match_id=? AND m.date>=? AND f.number IN (1,2)
+                 AND i.opponent=f.team AND i.team=f.opponent AND i.forfeited=0
+                 AND NOT EXISTS (SELECT 1 FROM lineup_conflicts WHERE match_id=m.match_id)
+               ORDER BY f.number,f.player_id""", (mid, cutoff.isoformat())
+        ).fetchall()
+        for day, competition, team, opponent, pid, name, legal, cost, wickets, total in rows:
+            if not pid or not name or legal < 12 or total - legal < 36:
+                continue
+            others = [r for r in rows if r[2] == team and r[4] != pid]
+            rest = sum(r[6] for r in others)
+            if rest + legal != total:
+                continue
+            charged = sum(r[7] for r in others)
+            other_wickets = sum(r[8] for r in others)
+            key = (pair, team_key(event, team), pid)
+            groups.setdefault(key, []).append((day, mid, name, team, opponent, legal, cost,
+                                               wickets, rest, charged, other_wickets, competition))
+    for (pair, _, pid), spells in groups.items():
+        spells.sort()
+        samples = [[s] for s in spells if s[7] >= 3]
+        if pair[2] == "club" and len({s[1] for s in spells}) == len(spells) >= 3:
+            samples.append(spells)
+        for sample in samples:
+            day, mid, name, team, opponent, *_ = sample[-1]
+            legal, cost, wickets, rest, charged, others = (
+                sum(s[i] for s in sample) for i in range(5, 11)
+            )
+            n = len(sample)
+            if n > 1:
+                if legal < 54 or wickets < 5 or sum(s[7] > 0 for s in sample) < 3:
+                    continue
+                if 2 * wickets * rest < 3 * others * legal:
+                    continue
+                topic = "bowling_matchup"
+                summary = (f"{name} took {wickets} wickets in {legal} legal balls for {team} "
+                           f"against {opponent} across {n} qualifying games. "
+                           f"That is a wicket every {legal / wickets:.1f} balls.")
+                reason = (f"Other {team} bowlers needed {rest / others:.1f} balls per wicket "
+                          "in those innings." if others else f"No other {team} bowler took a wicket in those innings.")
+            else:
+                if cost * rest > charged * legal or wickets < others:
+                    continue
+                topic = "strike_bowling"
+                summary = (f"{name} took {wickets} for {cost} in {legal} legal balls against {opponent}. "
+                           f"The other {team} bowlers conceded {charged} in {rest} legal balls "
+                           f"and took {others} {'wicket' if others == 1 else 'wickets'}.")
+                reason = f"{wickets} of {wickets + others} bowler-credited wickets from {legal} of {legal + rest} legal balls."
+            points = {"wicket share": round(40 * wickets / (wickets + others)),
+                      "sample": min(20, 5 * n), "wickets": min(25, 5 * wickets),
+                      "recency": max(0, 10 - (today - date.fromisoformat(day)).days // 90)}
+            yield dict(kind="bowling", category="Bowling research", topic=topic,
+                       subject=mid if n == 1 else f"{pid}-{mid}", team=team, player_id=pid,
+                       gender=pair[0], format=pair[1], competition=sample[-1][-1], date=day,
+                       matchup=pair, fixture_link=True, competition_link=False, rank=1,
+                       summary=summary, angle=reason, points=points, score=sum(points.values()),
+                       research_only=True, matches=[s[1] for s in sample], first=sample[0][0],
+                       spells=[dict(match=s[1], balls=s[5], runs=s[6], wickets=s[7],
+                                    other_balls=s[8], other_runs=s[9], other_wickets=s[10]) for s in sample])
+
+
 def competition_links(catalog, fixtures, today):
     """Match recent historical evidence to a scheduled side, never infer live status."""
     sides = {}
@@ -425,6 +498,7 @@ def shortlist(
                 raise ValueError("Insight repository is behind the catalog")
             linked = competition_links(catalog, fixtures, today)
             pairs = matchup_links(catalog, fixtures, today) if mix else {}
+            bowling = list(bowling_angles(catalog, pairs, today)) if not (term or days) else []
         for kind, key, revision, payload in db.execute(
             "SELECT kind,subject,id,payload FROM latest"
         ):
@@ -528,6 +602,7 @@ def shortlist(
                 candidate["recent_publication_penalty"] = 12
     # Publication history for calendar stories was checked during planning.
     pool.extend(scheduled)
+    pool.extend(bowling)
     milestones = list(milestone_candidates(achievements, today))
     for candidate in milestones:
         team = team_key(candidate["competition"], candidate["team"])
@@ -567,6 +642,8 @@ def shortlist(
         return result
 
     def subject(c):
+        if c["kind"] == "bowling" and len(c["matches"]) == 1:
+            return "match", c["subject"]
         # A recap and a milestone from the same match compete for one slot.
         return ("match" if c["kind"] == "milestone" else c["kind"], c["subject"])
 
@@ -613,6 +690,8 @@ def shortlist(
             c
             for c in pool
             if subject(c) != subject(best)
+            and not (best["kind"] == c["kind"] == "bowling" and (
+                best["topic"] == c["topic"] or best["player_id"] == c["player_id"]))
             and not (mix and best.get("story_points") and c["kind"] == "match"
                      and c["topic"] == best["topic"])
         ]
@@ -629,7 +708,7 @@ def shortlist(
         "synced": sync[0],
         "catalog_version": sync[1],
         "as_of": today.isoformat(),
-        "candidates": len(candidates) + len(scheduled) + len(milestones),
+        "candidates": len(candidates) + len(scheduled) + len(milestones) + len(bowling),
         "milestone_candidates": len(milestones),
         "picks": selected,
     }
