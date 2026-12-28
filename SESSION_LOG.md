@@ -4,6 +4,13 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-29 | Ranked ideas in owner review
+
+Optional live ranking shares daily evidence and explanations. Draft and
+alternate requests stay manual. Checked local snapshot contains five ideas.
+57 tests passed plus narrow and desktop Edge checks. Next, verify fresh
+catalog coverage and fixture inputs before selecting a launch idea.
+
 ## 2026-12-29 | Daily editorial quality
 
 Daily ranking skips plain totals without a supported angle and can leave
@@ -32,11 +39,3 @@ match leads retained. Verified 13,041 comparison samples covering 603,226
 observations and replayed three example comparisons in memory. Passed 98
 targeted checks and reran 23 after wording edits. No social exports or
 approval changes. Next, unify fixture and historical candidate scoring.
-
-## 2026-12-29 | IPL and WPL leader checks
-
-All 23 reviewed fixture sets and 46 leading totals matched. Held missing or
-changed evidence and tested joint leaders. Passed 116 targeted tests and
-temporary X and Instagram replay for 2026 IPL runs and WPL wickets. No
-retained exports or decisions. Next, extend eligibility to exceptional match
-conditions before widening the approved statistical scope.

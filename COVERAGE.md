@@ -767,8 +767,16 @@ command and open the resulting HTML file.
 python -m cricsheet_lakehouse.review data/social --check
 ```
 
-Open `data/social/review.html` locally. Keep daily research in a separate
-file such as `daily-ideas.html`. Run from the repository root so evidence
+Open `data/social/review.html` locally. To include ranked ideas, run
+`python -m cricsheet_lakehouse.review data/social --check --ideas data/fixture-week.json`
+with your updated schedule. The snapshot uses the current India date.
+Rebuild after data or schedule changes. Expand Ranked ideas, choose a
+platform and request a draft or a different angle. Edit the request and
+copy it to chat. Skip hides an idea until restore or reload. These actions
+leave approvals unchanged. The separate daily report includes additional
+trackers and skipped requests.
+
+Run from the repository root so evidence
 checks use the local data directory. Omit `--check` for a quick snapshot
 with no evidence replay. The quick inventory counts existing decisions.
 

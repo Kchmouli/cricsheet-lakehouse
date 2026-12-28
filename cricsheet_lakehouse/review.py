@@ -233,7 +233,32 @@ def readiness(plan, inventory):
     )
 
 
-def build(root, ledger=Path("data/owner-decisions.sqlite"), *, verify=False):
+def ideas_panel(report):
+    from .daily import pick_html
+
+    picks = report["picks"]
+    parts = [
+        f'<details id="ideas"><summary>Ranked ideas ({len(picks)}) &middot; {escape(str(report["posting_day"]))} IST</summary>',
+        f'<p>Research only. Catalog through {escape(str(report["latest_catalog_date"]))}. '
+        'Verify coverage and fixtures before use. Skips reset on reload.</p>',
+    ]
+    if not report["queue_available"]:
+        parts.append("<p>Recap queue unavailable. Saved matches are research only.</p>")
+    for index, item in enumerate(picks, 1):
+        parts.append(
+            f'<article><div>{pick_html(index, item)}</div>'
+            '<button data-action="draft">Request draft</button> '
+            '<button data-action="alternative">Request another angle</button> '
+            '<button data-action="skip">Skip</button></article>'
+        )
+    if not picks:
+        parts.append("<p>No eligible recommendations.</p>")
+    else:
+        parts.append('<button id="restoreIdeas" hidden>Restore skipped ideas</button>')
+    return "".join(parts) + "</details>"
+
+
+def build(root, ledger=Path("data/owner-decisions.sqlite"), *, verify=False, ideas=None):
     out = root / "review.html"
     if out.is_symlink() or (
         out.exists() and not out.read_text(encoding="utf-8").startswith(MARKER)
@@ -264,6 +289,7 @@ def build(root, ledger=Path("data/owner-decisions.sqlite"), *, verify=False):
     template = Path(__file__).with_name("review.html").read_text(encoding="utf-8")
     before, after = template.split("{{cards}}")
     before = before.replace("{{options}}", options).replace("{{plan}}", panel)
+    before = before.replace("{{ideas}}", ideas_panel(ideas) if ideas is not None else "")
     page = MARKER + before + "".join(cards) + after.replace("{{stamp}}", stamp)
     out.write_text(page, encoding="utf-8")
     return out
@@ -273,10 +299,20 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("root", nargs="?", type=Path, default=Path("data/social"))
     parser.add_argument("--check", action="store_true", help="Replay evidence per platform and check publication history")
+    parser.add_argument("--ideas", type=Path, metavar="SCHEDULE", help="Rank daily ideas from a schedule JSON file")
+    parser.add_argument("--data-root", type=Path, default=Path("data"))
     args = parser.parse_args()
     try:
-        print(build(args.root, verify=args.check))
-    except (OSError, ValueError, sqlite3.Error) as exc:
+        ideas = None
+        if args.ideas:
+            from .daily import daily, india_today
+
+            rows = json.loads(args.ideas.read_text(encoding="utf-8-sig"))
+            if not isinstance(rows, list):
+                raise ValueError("Expected a schedule list")
+            ideas = daily(args.data_root, rows, india_today())
+        print(build(args.root, verify=args.check, ideas=ideas))
+    except (OSError, ValueError, KeyError, TypeError, sqlite3.Error) as exc:
         parser.error(str(exc))
 
 

@@ -23,6 +23,25 @@ class Review(unittest.TestCase):
         (self.folder / "x-01.txt").write_text("<script>caption</script>")
         (self.folder / "instagram.txt").write_text("IG draft")
 
+    def test_ranked_ideas_are_separate_from_draft_decisions(self):
+        report = dict(posting_day="2026-12-29", latest_catalog_date="2026-12-21",
+                      queue_available=False, picks=[])
+        def render():
+            return build(self.root, self.db, ideas=report).read_text(encoding="utf8")
+
+        self.assertIn("No eligible recommendations", render())
+        report["picks"].append(dict(category="Milestone", competition="Cup", topic="runs",
+            summary="<script>invalid</script>", date="2026-12-20", why_selected="Top three",
+            points={"sample": 10}, adjustments={}, selection_score=10, kind="milestone",
+            subject="123"))
+        html = render()
+        self.assertIn("Recap queue unavailable", html)
+        self.assertIn("&lt;script&gt;invalid", html)
+        self.assertIn("Top three", html.split("<main>")[0])
+        self.assertIn("Request another angle", html)
+        self.assertFalse(self.db.exists())
+        self.assertNotIn('id="ideas"', build(self.root, self.db).read_text(encoding="utf8"))
+
     def page(self):
         return build(self.root, self.db).read_text(encoding="utf-8")
 

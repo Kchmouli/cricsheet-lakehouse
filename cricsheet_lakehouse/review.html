@@ -58,6 +58,12 @@ body:not(.reading) main,.reading aside{display:none}.reading #back{padding:8px}#
 }
 .art{font-size:13px;color:var(--dim);margin-bottom:8px}
 [data-art="unverified"] .art{color:#8d390f}
+#ideas{background:white;margin-top:16px;padding:14px 18px;border:1px solid var(--line);border-radius:12px}
+#ideas summary{font-weight:600}
+#ideas article{padding:16px 0;border-top:1px solid var(--line)}
+#ideas small{display:block}
+#ideas button{margin-top:8px}
+#ideas button[data-action=draft]{background:var(--red);color:white}
 #requestBox{background:white;border:1px solid var(--line);padding:14px 18px;border-radius:12px;margin-top:16px}
 #requestBox summary{font-weight:600;color:var(--red)}
 #requestBox label{display:block;margin:10px 0}
@@ -69,6 +75,7 @@ textarea{display:block;margin-top:6px;width:100%;padding:12px;border:1px solid v
 <div class="wrap">
 <div id="plan" hidden>{{plan}}</div>
 <div class="bar"><h1>Draft review</h1><div class="switch" aria-label="Platform"><button id="x" aria-pressed="true">X</button><button id="instagram" aria-pressed="false">Instagram</button></div></div>
+{{ideas}}
 <details id="requestBox"><summary>Request a change or a new post</summary>
 <label>Request <select id="requestType"><option value="edit">Revise selected draft</option><option value="new">New post</option></select></label>
 <small id="reference"></small>
@@ -109,6 +116,29 @@ function reference(){
  $('feedback').textContent='Paste the request into this chat or send it to Dot. Nothing is submitted or approved here.';
 }
 $('requestType').onchange=reference;
+if($('ideas')) $('ideas').onclick=e=>{
+ const button=e.target.closest('button');
+ if(!button)return;
+ if(button.id==='restoreIdeas'){
+  for(const idea of $('ideas').querySelectorAll('article'))idea.hidden=false;
+  button.hidden=true;
+  return;
+ }
+ const idea=button.closest('article');
+ if(button.dataset.action==='skip'){
+  idea.hidden=true;
+  $('restoreIdeas').hidden=false;
+  return;
+ }
+ const prompt=button.dataset.action==='draft'?'Develop this idea':'Find a different angle on this subject';
+ const brief=$('brief');
+ if(brief.value.trim()&&!confirm('Replace the current request text?'))return;
+ $('requestType').value='new';
+ $('requestBox').open=true;
+ reference();
+ brief.value=prompt+' after verifying the latest data.\n'+idea.firstElementChild.innerText;
+ brief.focus();
+};
 $('copyRequest').onclick=async()=>{
  const brief=$('brief').value.trim();
  if(!brief){$('brief').focus();$('feedback').textContent='Describe what you want first.';return}

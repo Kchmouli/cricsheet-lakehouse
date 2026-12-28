@@ -716,6 +716,58 @@ def window_table(sample):
         )
 
 
+def pick_html(i, item):
+    def esc(value):
+        return escape(str(value))
+
+    parts = []
+    parts.append(
+        f"<b>{i} / {esc(item['category'])}</b><h2>{esc(item['competition'] or item['topic'])} · {esc(item['topic'].replace('_', ' '))}</h2><p>{esc(item['summary'])}</p><small>Evidence date {esc(item['date'])}</small>"
+    )
+    parts.append(f"<p><b>Why this pick</b> &middot; {esc(item['why_selected'])}</p>")
+    factors = [
+        f"{key} {value:+}" for group in (item["points"], item["adjustments"])
+        for key, value in group.items() if value
+    ]
+    parts.append(
+        f"<small>Selection score {item['selection_score']} &middot; "
+        f"{esc(', '.join(factors) or 'No scoring factors')}</small>"
+    )
+    if item["kind"] == "milestone":
+        parts.append(
+            f"<small>Research only &middot; Match {esc(item['subject'])} &middot; "
+            "Verify competition coverage and prior posts before use.</small>"
+        )
+    elif "slot" not in item:
+        parts.append(
+            f"<small>Editorial score {item['score']}/100 · {esc(item['suggested_format'])} · {esc(item['kind'])} {esc(item['subject'])} · rank {item['rank']}</small>"
+        )
+        if item.get("recent_publication_penalty"):
+            parts.append(
+                "<small>Matching evidence logged as published in the last 14 days. "
+                "Ranking reduced by 12 points. Check the earlier post.</small>"
+            )
+        if item.get("competition_link"):
+            parts.append(
+                "<small>Scheduled team in the same competition within the past 30 days. "
+                "Historical match only. Confirm the current fixture and edition.</small>"
+            )
+        elif item["fixture_link"]:
+            parts.append("<small>Team in the selected schedule</small>")
+        c = item["comparison"]
+        if c:
+            parts.append(
+                f"<small>Comparison period {esc(c['first'])} to {esc(c['last'])} &middot; {esc(c['criterion'])}</small>"
+            )
+    else:
+        parts.append(
+            f"<small>Editorial score {item['score']}/100 &middot; {item['evidence_matches']} source matches · calendar slot {item['slot']}</small>"
+        )
+    if item.get("recent_publication"):
+        parts.append("<small>Matching evidence logged as published in the last 14 days. Review before reuse.</small>")
+    return "".join(parts)
+
+
 def page(report):
     def esc(value):
         return escape(str(value))
@@ -737,51 +789,7 @@ p{white-space:pre-wrap}strong{font: bold 1.5rem Georgia}em{color:#bf2313}</style
     if not report["picks"]:
         parts.append("<p>No eligible recommendations.</p>")
     for i, item in enumerate(report["picks"], 1):
-        parts.append(
-            f"<article><b>{i} / {esc(item['category'])}</b><h2>{esc(item['competition'] or item['topic'])} · {esc(item['topic'].replace('_', ' '))}</h2><p>{esc(item['summary'])}</p><small>Evidence date {esc(item['date'])}</small>"
-        )
-        parts.append(f"<p><b>Why this pick</b> &middot; {esc(item['why_selected'])}</p>")
-        factors = [
-            f"{key} {value:+}" for group in (item["points"], item["adjustments"])
-            for key, value in group.items() if value
-        ]
-        parts.append(
-            f"<small>Selection score {item['selection_score']} &middot; "
-            f"{esc(', '.join(factors) or 'No scoring factors')}</small>"
-        )
-        if item["kind"] == "milestone":
-            parts.append(
-                f"<small>Research only &middot; Match {esc(item['subject'])} &middot; "
-                "Verify competition coverage and prior posts before use.</small>"
-            )
-        elif "slot" not in item:
-            parts.append(
-                f"<small>Editorial score {item['score']}/100 · {esc(item['suggested_format'])} · {esc(item['kind'])} {esc(item['subject'])} · rank {item['rank']}</small>"
-            )
-            if item.get("recent_publication_penalty"):
-                parts.append(
-                    "<small>Matching evidence logged as published in the last 14 days. "
-                    "Ranking reduced by 12 points. Check the earlier post.</small>"
-                )
-            if item.get("competition_link"):
-                parts.append(
-                    "<small>Scheduled team in the same competition within the past 30 days. "
-                    "Historical match only. Confirm the current fixture and edition.</small>"
-                )
-            elif item["fixture_link"]:
-                parts.append("<small>Team in the selected schedule</small>")
-            c = item["comparison"]
-            if c:
-                parts.append(
-                    f"<small>Comparison period {esc(c['first'])} to {esc(c['last'])} &middot; {esc(c['criterion'])}</small>"
-                )
-        else:
-            parts.append(
-                f"<small>Editorial score {item['score']}/100 &middot; {item['evidence_matches']} source matches · calendar slot {item['slot']}</small>"
-            )
-        if item.get("recent_publication"):
-            parts.append("<small>Matching evidence logged as published in the last 14 days. Review before reuse.</small>")
-        parts.append("</article>")
+        parts.append(f"<article>{pick_html(i, item)}</article>")
     if report.get("stopped_early"):
         parts.append("<p>The remaining ideas scored zero or below after adjustments.</p>")
     if report.get("lineup_conflict_matches"):
