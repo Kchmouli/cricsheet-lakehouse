@@ -62,6 +62,8 @@ series reviews and require fresh approval for changed drafts.
 
 ## Analytics catalogue
 
+See the [topic audit and prioritised backlog](ANALYTICS_AUDIT.md) for implementation, test coverage and daily selection paths.
+
 These 48 topics guide research across releases. Coverage varies by format
 and season. [Next-delivery responses](OPERATIONS.md#next-delivery-responses) are available
 on demand for eligible T20 competitions.

@@ -1,5 +1,7 @@
 # Project status
 
+**29 December audit.** [All 48 analytics topics](ANALYTICS_AUDIT.md) mapped. Next, reconcile the data cutoff and fixture coverage before rehearsing daily selection across formats.
+
 **28 December refresh.** Health passed. Catalog and insight store agree at version 1. Latest match date remains 21 December. Current claims are on HOLD. Dated historical review remains available.
 
 **Story research.** The locations command reuses reviewed tour schedules across players, separates verified home, away and neutral fixtures and flags missing classifications. The career subcommand compares innings between consecutive sourced run or wicket milestones and compares pace across uneven intervals. It checks optional dated gaps against catalog totals. Optional storycraft --remember excludes subjects for seven days and discounts recent angles for three. [Delivery analysis and editorial feedback](STORYTELLING.md) are integrated with daily ranking. The local 24-example set and calculation JSON are in data/story-lab-20261229.*. No new drafts or owner actions.

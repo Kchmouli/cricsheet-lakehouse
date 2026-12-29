@@ -4,6 +4,12 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-29 | Analytics audit
+
+Mapped 48 topics to routes, evidence, tests and remaining gaps. 163 checks
+passed and five Spark checks skipped. No pipeline or draft changes.
+Next, reconcile fixture coverage and the data cutoff per competition.
+
 ## 2026-12-29 | Reusable venue schedules
 
 Five private rules matched the existing 17 match classifications across
@@ -27,9 +33,3 @@ Dec 26 to Jan 1 ranking simulation using explicitly remembered shortlists.
 Summed intersections of consecutive angle sets fell from 19 to 2 with
 34 unique subjects in both runs. Temporary history only. Evaluate with
 editor ratings before inferring any change in audience interest.
-
-## 2026-12-29 | Weekly repetition
-
-Dec 26 to Jan 1 ranking simulation on a fixed catalog. Remembering each
-shortlist produced 34 distinct subjects in 34 slots versus 25 in 35.
-Temporary history only. Next, assess recurring topics across days.
