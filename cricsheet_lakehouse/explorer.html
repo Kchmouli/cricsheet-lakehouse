@@ -365,6 +365,83 @@ async function splits(f){
  }
  return [...nodes,details,against]
 }
+const intervalText=ci=>ci?ci.map(v=>(100*v).toFixed(1)+'%').join('–'):'—';
+const intervalNote='95% Wilson intervals assume independent results. Repeated teams and venues can make the ranges too narrow.';
+function rateCell(rate,ci,n,wins){
+ if(!n)return null;
+ const box=el('div',(rate*100).toFixed(1)+'%'+(wins==null?'':' ('+wins+'/'+n+')'));
+ box.append(el('br'),el('small',intervalText(ci)));
+ if(n<20)box.append(el('br'),el('small','Small sample'));
+ return box
+}
+function stageComparison(scope){
+ const section=el('section'),output=el('div');
+ output.setAttribute('aria-live','polite');
+ const action=button('Compare knockout and group stages',async()=>{
+  action.disabled=true;output.textContent='Checking tournament editions…';
+  try{
+   const [report]=await get('knockout',scope);
+   const {knockout:k,group:g,excluded_stage_counts:excluded}=report;
+   if(!k.matches&&!g.matches){
+    output.textContent='No group or knockout matches in qualifying tournament editions for this selection.';return
+   }
+   const player=report.subject_type==='player',diff=report.knockout_minus_group;
+   const rows=[['Matches',k.matches,g.matches,null]];
+   if(player){
+    for(const [label,key] of [['Batting innings','batting_innings'],['Runs','runs'],['Batting average','batting_average'],
+      ['Strike rate','strike_rate'],['Legal balls bowled','legal_balls'],['Wickets','wickets'],
+      ['Runs / 6 balls','economy'],['Bowling average','bowling_average']]){
+     rows.push([label,k[key],g[key],diff[key]])
+    }
+   }else{
+    const rate=(v,unit='%')=>v==null?null:(v*100).toFixed(1)+unit;
+    rows.push(['Decisive matches',k.decisive_matches,g.decisive_matches,null],['Wins',k.wins,g.wins,null],
+     ['Win rate',rateCell(k.win_rate,k.win_rate_ci95,k.decisive_matches),
+      rateCell(g.win_rate,g.win_rate_ci95,g.decisive_matches),rate(report.knockout_minus_group_win_rate,' pp')])
+   }
+   const note=player?'Rate differences need 5 knockout and 10 group matches, plus 5 and 10 batting innings or 30 and 60 legal balls bowled, respectively.':
+    'Win rates use decisive matches. The difference needs 5 knockout and 10 group decisions and is shown in percentage points.';
+   output.replaceChildren(el('p','Only tournament editions with a recorded knockout qualify. Unlabelled stages count as group games. Excluded '+excluded.placement+' placement games and '+excluded.other+' games at other stages.'),
+    table(['Measure','Knockout','Group','Knockout minus group'],rows),el('p',note))
+   if(!player)output.append(el('p',intervalNote+' Small samples have fewer than 20 decisive matches.'))
+   else if([k,g].some(s=>s.matches>0&&s.matches<20))
+    output.append(el('p','Small sample. At least one stage has fewer than 20 matches. Check batting innings and legal balls before comparing rates.'))
+  }catch(e){output.textContent=e.message}
+  finally{action.disabled=false}
+ });
+ section.append(action,output);return section
+}
+function historicalForm(f){
+ const section=el('section'),controls=el('div',null,'row'),output=el('div');
+ const role=select('Form discipline',[['batting','Batting'],['bowling','Bowling']],'batting',clear);
+ const size=select('Form window',[5,10,20].map(n=>[n,n+' innings']),10,clear);
+ const cutoff=el('input'),label=el('label','Completed before');
+ cutoff.type='date';cutoff.oninput=clear;label.append(cutoff);
+ output.setAttribute('aria-live','polite');
+ let request=0;
+ function clear(){request++;output.replaceChildren()}
+ async function load(){
+  if(!cutoff.reportValidity())return;
+  const id=++request,bat=role.value==='batting',n=Number(size.value);
+  output.textContent='Loading form…';
+  try{
+   const rows=await get('form-cycles',{...f,year:'',role:role.value,window:n,as_of:cutoff.value,limit:10});
+   if(id!==request)return;
+   if(!rows.length){output.textContent='This selection needs at least '+(2*n)+' qualifying innings.';return}
+   const key=bat?'runs_per_innings':'economy';
+   output.replaceChildren(el('p','Latest windows first. Prior results use only matches ending before each window began. Peers exclude this player.'),
+    table(['Start','End',bat?'Runs / innings':'Runs / 6 balls','Prior self','Prior innings','Peers','Peer innings','Difference vs peers'],
+     rows.map(w=>[w.start_date,w.end_date,w[key],w['prior_'+key],w.prior_self_innings,w.prior_peer_baseline[key],
+      w.prior_peer_baseline.innings,w.delta_vs_prior_peers])))
+   if(n<10||rows.some(w=>w.prior_peer_baseline.innings>0&&w.prior_peer_baseline.innings<10))
+    output.append(el('p','Small sample. A window or peer group contains fewer than 10 innings.'))
+   output.append(el('p','Adjacent windows overlap. Prior self rates require at least '+n+' earlier innings.'))
+  }catch(e){if(id===request)output.textContent=e.message}
+ }
+ controls.append(role,size,label,button('Compare form',load,'primary'));
+ section.append(el('h3','Historical form'),el('p','Uses all years in this competition selection. Leave the date blank to use today in India.'),controls,output);
+ return section
+}
 function profile(r){
  const f={...filters(),player_id:r.player_id};
  show(r.player+' / '+r.player_id,async()=>{
@@ -387,7 +464,7 @@ function profile(r){
   const matchups=duels.length?[el('h3','Batting matchups'),el('p','Top 15 by balls faced. Only bowler-credited dismissals count.'),search,results]:[];
   const heading=el('div',null,'row');
   heading.append(el('h3','Recent form'),select('Recent matches',[5,10,20].map(n=>[n,'Last '+n]),5,recent));
-  return [heading,block,...matchups,...await splits(f),el('h3','Yearly '+ranks[order].toLowerCase()+' / all years in this competition selection'),bars(trend.map(x=>[x.year,x[order]]))]
+  return [heading,block,historicalForm(f),stageComparison(f),...matchups,...await splits(f),el('h3','Yearly '+ranks[order].toLowerCase()+' / all years in this competition selection'),bars(trend.map(x=>[x.year,x[order]]))]
  })
 }
 async function matches(){
@@ -467,6 +544,47 @@ function scoringChart(teams,series){
  new ResizeObserver(draw).observe(chart);draw();
  return box
 }
+function bowlingSpells(match_id){
+ const section=el('section'),output=el('div');
+ output.setAttribute('aria-live','polite');
+ const load=button('View bowling spells',async()=>{
+  load.disabled=true;output.textContent='Verifying deliveries against the scorecard…';
+  try{
+   const innings=await get('bowling-spells',{match_id});
+   if(!innings.length){output.textContent='No qualifying innings.';return}
+   const controls=el('div',null,'row'),body=el('div');
+   const pick=select('Batting innings',innings.map((i,n)=>[n,i.batting_team+' batting']),0,draw);
+   const filter=select('Spell selection',[['all','All spells'],['return','Return spells']], 'all',draw);
+   controls.append(pick,filter);
+   function draw(){
+    const inn=innings[+pick.value],rows=inn.spells.filter(s=>filter.value==='all'||s.is_return);
+    const chase=inn.spells.some(s=>s.entry_rrr!=null);
+    const headers=['Bowler','Spell','Overs bowled','Entry score','Balls','Runs','Wickets','Economy','Dot %'];
+    if(chase)headers.push('Required at entry','Required at exit');
+    body.replaceChildren(el('p','Overs start at 1. Runs exclude byes and leg byes. A return follows a break in the bowling spell.'),
+     table(headers,rows.map(s=>[s.bowler,s.spell_number,s.overs.join(', '),s.start_score+'/'+s.start_wickets,
+      s.legal_balls,s.charged_runs,s.wickets,s.economy,s.dot_pct,...(chase?[s.entry_rrr,s.exit_rrr]:[])])));
+    if(rows.some(s=>s.legal_balls<12))
+     body.append(el('p','Small sample. Some spells have fewer than 12 legal balls. One boundary can change the economy rate sharply.'))
+    if(inn.shortened||inn.interrupted){
+     body.prepend(el('p','Reduced or interrupted innings. Peer comparisons are omitted. Required rates use the recorded target.'));
+     return
+    }
+    if(filter.value==='return')return;
+    body.append(el('h4','Economy in similar situations'),
+     el('p','Spells are grouped by wickets in hand and '+(chase?'required run rate':'phase')+' at entry. Each comparison needs 12 balls by the bowler and 24 by other bowlers in this innings. Positive savings mean fewer runs per over.'),
+     table(['Bowler','Entry group','Balls','Economy','Peer balls','Peer economy','Runs saved / over'],
+      inn.comparisons.map(c=>[c.bowler,c.state_bucket.split(':')[1].replace('phase=','').replace('rrr=','Required ').replace('|wih=',', ')+' in hand',
+       c.legal_balls,c.economy,c.peer_legal_balls,c.peer_economy,c.economy_saved])))
+   }
+   output.replaceChildren(controls,body);draw();load.hidden=true
+  }catch(e){
+   output.textContent=e.message.includes('catalog changed')?e.message:'Bowling spells unavailable. Check the local source archive and scorecard totals.';
+   load.disabled=false
+  }
+ });
+ section.append(load,output);return section
+}
 function scorecard(match_id){
  show('Scorecard / '+match_id,async()=>{
   const [m]=await get('matches',{match_id});if(!m)return [el('p','Match ID not found.')];
@@ -474,6 +592,7 @@ function scorecard(match_id){
   const points=await allRows('progression',{match_id});
   const partnerships=await allRows('partnerships',{match_id});
   const parts=[el('p',[m.date,m.competition||m.format,m.venue,m.winner?m.winner+' won':m.result].join(' / '))];
+  if(m.balls_per_over===6&&['T20','IT20','ODI','ODM'].includes(m.format))parts.push(bowlingSpells(match_id));
   if(innings.length===2){
    const series=innings.map(i=>points.filter(p=>p.number===i.number));
    if(series.every(rows=>rows.length>1))parts.push(scoringChart(innings.map(i=>i.team),series))
@@ -569,12 +688,38 @@ async function pressure(f,p){
  }
  render();p.append(summary);panelRows.append(list);return [p,panelRows]
 }
+let venueMinimum=10;
+async function tossInsight(f,p){
+ const [overall,...venues]=await allRows('toss',{...f,minimum:venueMinimum});
+ p.append(el('p','Only decisive matches with contested tosses, full quotas and standard targets qualify. These results do not isolate the effect of winning the toss from team strength or conditions.'));
+ if(!overall){p.append(el('p','Select at least 20 qualifying matches by widening the year or competition filter.'));return [p]}
+ const pct=v=>v==null?'—':(100*v).toFixed(1)+'%';
+ p.append(cards([['Qualifying matches',overall.matches],['Toss winner won',pct(overall.toss_win_rate)],
+  ['Chasing team won',pct(overall.chase_win_rate)],['Chose to field',pct(overall.chose_field_share)]]),
+  el('p','95% intervals for toss winners and chasing teams are '+intervalText(overall.toss_win_rate_ci95)+' and '+intervalText(overall.chase_win_rate_ci95)+', respectively.'));
+ const comparison=panel('Venue comparison',select('Venue minimum',[5,10,20].map(n=>[n,n+'+ matches']),venueMinimum,v=>{venueMinimum=+v;update()}));
+ comparison.append(el('p','Bat and field columns show wins by the toss winner after each choice. The gap is the venue toss win rate minus the overall rate, in percentage points.'));
+ const search=el('input'),results=el('div');
+ search.placeholder='Find a venue';search.setAttribute('aria-label','Find a venue');
+ function draw(){
+  const matches=venues.filter(r=>r.venue.toLowerCase().includes(search.value.trim().toLowerCase()));
+  results.replaceChildren(table(['Venue','Matches','Toss winner won','Gap (pp)','Chose bat','Chose field','Chase won'],
+   matches.map(r=>[r.venue,r.matches,rateCell(r.toss_win_rate,r.toss_win_rate_ci95,r.matches),(100*r.toss_win_vs_scope).toFixed(1),
+    rateCell(r.chose_bat_win_rate,r.chose_bat_win_rate_ci95,r.chose_bat_matches,r.chose_bat_wins),
+    rateCell(r.chose_field_win_rate,r.chose_field_win_rate_ci95,r.chose_field_matches,r.chose_field_wins),
+    rateCell(r.chase_win_rate,r.chase_win_rate_ci95,r.matches)])))
+ }
+ search.oninput=draw;draw();comparison.append(el('p',intervalNote+' Small samples have fewer than 20 matches for that rate.'),search,results);
+ return [p,comparison]
+}
 async function insights(){
- const f=filters(),p=panel(insight==='batter'?'Batter pressure':insight==='pressure'?'Chase pressure':'Recovery after a wicket over',
-  select('Insight',[['recovery','Post-wicket recovery'],['pressure','Chase pressure'],['batter','Batter pressure']],insight,v=>{insight=v;team='';page=0;update()}));
+ const titles={batter:'Batter pressure',pressure:'Chase pressure',recovery:'Recovery after a wicket over',toss:'Toss advantage'};
+ const f=filters(),p=panel(titles[insight],
+  select('Insight',[['recovery','Post-wicket recovery'],['pressure','Chase pressure'],['batter','Batter pressure'],['toss','Toss advantage']],insight,v=>{insight=v;team='';page=0;update()}));
  if(f.balls_per_over!=='6'||!['ODI','ODM','IT20','T20'].includes(f.format)){
   p.append(el('p','Select a six-ball T20 or one-day format to explore these insights.'));return [p]
  }
+ if(insight==='toss')return tossInsight(f,p);
  if(insight==='batter')return batterPressure(f,p);
  if(insight==='pressure')return pressure(f,p);
  const rows=await allRows('recovery',{...f,minimum});
@@ -641,6 +786,7 @@ async function teams(){
  const rows=opponent?await get('teams',{...filters(),team,opponent}):all.filter(r=>!team||r.team===team);
  p.append(el('p','Regulation ties decided by a tie-break count as wins and losses. Team names follow source records.'),
  table(['Team','Played','Wins','Losses','Draws','Ties','No result'],rows.map(r=>[r.team,r.played,r.wins,r.losses,r.draws,r.ties,r.no_results])));
+ if(team)p.append(stageComparison({...filters(),team,opponent}));
  if(!['T20','IT20','ODI','ODM'].includes(filters().format))return [p];
  const data=await allRows('chases',{...filters(),team,opponent});
  const panel2=panel('Chasing and venue scores');

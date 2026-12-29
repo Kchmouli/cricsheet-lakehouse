@@ -13,6 +13,7 @@ Covers:
 
 import argparse
 import json
+import math
 import sqlite3
 from collections import defaultdict
 from contextlib import closing
@@ -311,6 +312,23 @@ def batting_order_splits(docs, *, player=None, min_innings=3):
 # ---------------------------------------------------------------------------
 
 
+def wilson95(wins, matches):
+    """Two-sided Wilson score interval for a binomial proportion, in fractions."""
+    if not 0 <= wins <= matches:
+        raise ValueError("Invalid win count")
+    if not matches:
+        return None
+    z = 1.959963984540054
+    denominator = matches + z * z
+    center = (wins + z * z / 2) / denominator
+    margin = z * math.sqrt(wins * (matches - wins) / matches + z * z / 4) / denominator
+    return [round(max(0, center - margin), 4), round(min(1, center + margin), 4)]
+
+
+class InsufficientTossHistory(ValueError):
+    """Too few decisive matches for the requested toss comparison."""
+
+
 def toss_advantage(
     db,
     canonical_fmt,
@@ -323,6 +341,8 @@ def toss_advantage(
     min_matches=20,
     min_venue_matches=10,
     exclude_revised=True,
+    explorer_scope=None,
+    year=None,
 ):
     """Analyze toss outcomes by venue.
 
@@ -338,6 +358,12 @@ def toss_advantage(
         "NOT EXISTS (SELECT 1 FROM lineup_conflicts x WHERE x.match_id=m.match_id)",
     ]
     params = [canonical_fmt, gender]
+    if explorer_scope:
+        where.extend(["m.level=?", "m.format=?", "m.balls_per_over=?"])
+        params.extend(explorer_scope)
+    if year is not None:
+        where.append("m.year=?")
+        params.append(year)
     if competition is not None:
         where.append("m.competition=?")
         params.append(competition)
@@ -380,7 +406,7 @@ def toss_advantage(
         decisive.append((mid, vkey or "Unknown", tw, dec, winner, bat1))
 
     if len(decisive) < min_matches:
-        raise ValueError(
+        raise InsufficientTossHistory(
             f"Only {len(decisive)} decisive contested-toss matches found; require at least {min_matches}"
         )
 
@@ -397,6 +423,10 @@ def toss_advantage(
             "matches": n,
             "toss_winner_wins": tw_wins,
             "toss_win_rate": round(tw_wins / n, 4),
+            "toss_win_rate_ci95": wilson95(tw_wins, n),
+            "chose_bat_win_rate_ci95": wilson95(bat_wins, len(bat_rows)),
+            "chose_field_win_rate_ci95": wilson95(fld_wins, len(fld_rows)),
+            "chase_win_rate_ci95": wilson95(chase_wins, n),
             "chose_bat_matches": len(bat_rows),
             "chose_bat_wins": bat_wins,
             "chose_bat_win_rate": round(bat_wins / len(bat_rows), 4) if bat_rows else None,
@@ -458,18 +488,36 @@ def knockout_performance(
     before=None,
     min_ko_matches=5,
     min_group_matches=10,
+    explorer_scope=None,
+    year=None,
+    opponent=None,
 ):
     """Compare knockout vs group-stage outcomes strictly inside editions with recorded knockouts."""
     if not player_id and not team:
         raise ValueError("Supply player_id or team for knockout performance analysis")
     ko_ph = ",".join("?" for _ in KNOCKOUT_STAGES)
     ko_list = sorted(KNOCKOUT_STAGES)
+    edition_scope = ""
+    if explorer_scope:
+        edition_scope = "AND m.level=? AND m.format=? AND m.balls_per_over=?"
+        ko_list.extend(explorer_scope)
     where = [
         "mc.canonical_format=?",
         "m.gender=?",
         "NOT EXISTS (SELECT 1 FROM lineup_conflicts x WHERE x.match_id=m.match_id)",
     ]
     params = [canonical_fmt, gender]
+    if explorer_scope:
+        where.extend(["m.level=?", "m.format=?", "m.balls_per_over=?"])
+        params.extend(explorer_scope)
+    if year is not None:
+        where.append("m.year=?")
+        params.append(year)
+    if opponent:
+        if not team or team == opponent or player_id:
+            raise ValueError("Choose two distinct teams")
+        where.append("(m.team1=? OR m.team2=?)")
+        params.extend([opponent, opponent])
     if competition is not None:
         where.append("m.competition=?")
         params.append(competition)
@@ -487,6 +535,7 @@ def knockout_performance(
             SELECT DISTINCT m.competition, m.season, mc.canonical_format, m.gender
             FROM matches m JOIN match_context mc USING(match_id)
             WHERE m.competition IS NOT NULL AND mc.stage COLLATE NOCASE IN ({ko_ph})
+              {edition_scope}
         )
     """
 
@@ -592,6 +641,7 @@ def knockout_performance(
             "decisive_matches": len(dec),
             "wins": wins,
             "win_rate": round(wins / len(dec), 4) if dec else None,
+            "win_rate_ci95": wilson95(wins, len(dec)),
         }
 
     ko_stats = agg_team(buckets["knockout"])
@@ -621,6 +671,10 @@ def knockout_performance(
 # ---------------------------------------------------------------------------
 
 
+class InsufficientFormHistory(ValueError):
+    """The selected scope has too few qualifying innings for a comparison."""
+
+
 def form_cycles(
     db,
     player_id,
@@ -632,6 +686,7 @@ def form_cycles(
     window=10,
     min_career_innings=25,
     role="batting",
+    explorer_scope=None,
 ):
     """Compare rolling windows to prior innings and report a separate full-period benchmark."""
     if window < 3:
@@ -652,6 +707,9 @@ def form_cycles(
         "NOT EXISTS (SELECT 1 FROM lineup_conflicts x WHERE x.match_id=m.match_id)",
     ]
     params = [canonical_fmt, cutoff]
+    if explorer_scope:
+        where.extend(["m.level=?", "m.format=?", "m.balls_per_over=?"])
+        params.extend(explorer_scope)
     if gender is not None:
         where.append("m.gender=?")
         params.append(gender)
@@ -689,7 +747,7 @@ def form_cycles(
         ).fetchall()
 
     if len(rows) < min_career_innings:
-        raise ValueError(
+        raise InsufficientFormHistory(
             f"Only {len(rows)} qualifying {role} innings found; require at least {min_career_innings}"
         )
 
@@ -703,6 +761,9 @@ def form_cycles(
         "NOT EXISTS (SELECT 1 FROM lineup_conflicts x WHERE x.match_id=m.match_id)",
     ]
     peer_params = [canonical_fmt, eff_gender, first_date, last_date]
+    if explorer_scope:
+        peer_where.extend(["m.level=?", "m.format=?", "m.balls_per_over=?"])
+        peer_params.extend(explorer_scope)
     if competition is not None:
         peer_where.append("m.competition=?")
         peer_params.append(competition)
@@ -796,6 +857,7 @@ def form_cycles(
             round(w_stat[metric] - peers[metric], 2) if peers[metric] is not None else None
         )
         prior = [r for r in rows[: end_idx - window] if r[7] < w_stat["start_date"]]
+        w_stat["prior_self_innings"] = len(prior)
         if len(prior) >= window:
             p_stat = summarize_slice(prior)
             if role == "batting":

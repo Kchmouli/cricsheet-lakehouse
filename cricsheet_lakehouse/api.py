@@ -22,16 +22,89 @@ FILTERS = {
 }
 
 
-def query(db, path, params):
+def query(db, path, params, *, landing=None):
     params = dict(params)
     limit = int(params.pop("limit", "50"))
     offset = int(params.pop("offset", "0"))
     if not 1 <= limit <= 500 or not 0 <= offset <= 1000000:
         raise ValueError("Invalid pagination")
+    if path == "/v1/bowling-spells":
+        from .bowling_spells import scorecard_spells
+
+        if set(params) != {"match_id"} or not params["match_id"] or landing is None:
+            raise ValueError("Supply a match ID and configure a landing directory")
+        return scorecard_spells(db, params["match_id"], landing)[offset:offset + limit]
     if path == "/v1/recovery":
         from .recovery import recovery
 
         return recovery(db, params, limit, offset)
+    if path == "/v1/knockout":
+        from .descriptive_analytics import knockout_performance
+        from .eligibility import canonical_format
+
+        required = {"format", "level", "gender", "balls_per_over"}
+        if (not all(params.get(k) for k in required)
+                or params.keys() - required - {"competition", "year", "player_id", "team", "opponent"}
+                or bool(params.get("team")) == bool(params.get("player_id"))
+                or int(params["balls_per_over"]) <= 0):
+            raise ValueError("Choose a player or a team and a valid scope")
+        report = knockout_performance(
+            db, canonical_fmt=canonical_format(params["format"], params["level"]),
+            gender=params["gender"], competition=params.get("competition"),
+            player_id=params.get("player_id") or None, team=params.get("team") or None,
+            opponent=params.get("opponent"), year=int(params["year"]) if "year" in params else None,
+            explorer_scope=(params["level"], params["format"], int(params["balls_per_over"])),
+        )
+        return [] if offset else [report]
+    if path == "/v1/toss":
+        from .descriptive_analytics import InsufficientTossHistory, LIMITED_FORMATS, toss_advantage
+        from .eligibility import canonical_format
+
+        required = {"format", "level", "gender", "balls_per_over"}
+        if (not all(params.get(k) for k in required)
+                or params.keys() - required - {"competition", "year", "minimum"}
+                or params["format"] not in LIMITED_FORMATS
+                or str(params["balls_per_over"]) != "6"):
+            raise ValueError("Invalid toss scope")
+        minimum = int(params.get("minimum", 10))
+        if minimum not in (5, 10, 20):
+            raise ValueError("Invalid venue minimum")
+        try:
+            report = toss_advantage(
+                db, canonical_format(params["format"], params["level"]), params["gender"],
+                competition=params.get("competition"), min_venue_matches=minimum,
+                explorer_scope=(params["level"], params["format"], 6),
+                year=int(params["year"]) if "year" in params else None,
+            )
+        except InsufficientTossHistory:
+            return []
+        rows = [{"venue": None, **report["overall"]}, *report["by_venue"]]
+        return rows[offset:offset + limit]
+    if path == "/v1/form-cycles":
+        from datetime import date
+        from .descriptive_analytics import InsufficientFormHistory, form_cycles
+        from .eligibility import canonical_format
+
+        required = {"player_id", "format", "level", "gender", "balls_per_over"}
+        if (not all(params.get(k) for k in required)
+                or params.keys() - required - {"competition", "role", "window", "as_of"}):
+            raise ValueError("Invalid form scope")
+        window = int(params.get("window", 10))
+        balls = int(params["balls_per_over"])
+        if window not in (5, 10, 20) or balls <= 0:
+            raise ValueError("Invalid form window or over length")
+        cutoff = date.fromisoformat(params["as_of"]) if "as_of" in params else None
+        try:
+            report = form_cycles(
+                db, params["player_id"], canonical_format(params["format"], params["level"]),
+                gender=params["gender"], competition=params.get("competition"),
+                role=params.get("role", "batting"), window=window,
+                min_career_innings=2 * window, as_of=cutoff,
+                explorer_scope=(params["level"], params["format"], balls),
+            )
+        except InsufficientFormHistory:
+            return []
+        return report["series"][::-1][offset:offset + limit]
     allowed = FILTERS
     predicates = []
     values = []
@@ -370,7 +443,7 @@ def query(db, path, params):
     return rows
 
 
-def fetch(file, path, params):
+def fetch(file, path, params, *, landing=None):
     with closing(
         sqlite3.connect(file.resolve().as_uri() + "?mode=ro", uri=True, timeout=5)
     ) as db:
@@ -379,11 +452,13 @@ def fetch(file, path, params):
         row = db.execute("SELECT version FROM checkpoint").fetchone()
         if not row:
             raise sqlite3.DatabaseError("Missing snapshot")
-        return {"version": row[0], "rows": query(db, path, params)}
+        return {"version": row[0], "rows": query(db, path, params, landing=landing or file.parent / "landing")}
 
 
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self):
+        from .bowling_spells import SpellSourceUnavailable
+
         try:
             url = urlsplit(self.path)
             if url.path == "/":
@@ -402,8 +477,10 @@ class Handler(BaseHTTPRequestHandler):
             items = parse_qsl(url.query, keep_blank_values=True, max_num_fields=16)
             if len(items) != len(dict(items)):
                 raise ValueError("Duplicate filter")
-            response = fetch(self.server.database, url.path, dict(items))
+            response = fetch(self.server.database, url.path, dict(items), landing=self.server.landing)
             status = 200
+        except SpellSourceUnavailable:
+            status, response = 503, {"error": "Verified bowling spell data unavailable"}
         except LookupError:
             status, response = 404, {"error": "Unknown route"}
         except ValueError:
@@ -419,9 +496,10 @@ class Handler(BaseHTTPRequestHandler):
         self.wfile.write(payload)
 
 
-def server(database, port=8765):
+def server(database, port=8765, *, landing=None):
     http = ThreadingHTTPServer(("127.0.0.1", port), Handler)
     http.database = database
+    http.landing = landing
     return http
 
 
@@ -429,11 +507,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--database", type=Path, default=Path("data/analytics.sqlite"))
     parser.add_argument("--port", type=int, default=8765)
+    parser.add_argument("--landing", type=Path, help="Local archive directory for bowling spells (default beside database)")
     parser.add_argument(
         "--open", action="store_true", help="Open Explorer in the default browser"
     )
     args = parser.parse_args()
-    with server(args.database, args.port) as http:
+    with server(args.database, args.port, landing=args.landing) as http:
         print(f"http://127.0.0.1:{http.server_port}/", flush=True)
         if args.open:
             import webbrowser

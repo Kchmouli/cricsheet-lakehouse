@@ -18,6 +18,39 @@ python -m unittest discover -s tests -v
 Tests that need Spark or historical data skip when their inputs are absent.
 Check the skip count before drawing conclusions about a change.
 
+## Run the historical regression
+
+Use this from the repository root when the December 2026 archive, linked
+Bronze and Silver tables, live Gold baseline, reference Gold tables,
+version-zero dashboard and schema 9 historical catalog are available.
+The [replay guide](REPLAY.md) covers the base snapshots. The separate
+Gold batting, bowling, fielding, team, NRR, matchup and phase matchup
+outputs must also exist under the selected root.
+
+```powershell
+. .\setup-spark.ps1
+.\.venv\Scripts\python.exe -m cricsheet_lakehouse.regression --check
+if ($LASTEXITCODE) { throw 'Check historical inputs' }
+.\.venv\Scripts\python.exe -m cricsheet_lakehouse.regression
+if ($LASTEXITCODE) { throw 'Historical regression incomplete' }
+```
+
+The runner defaults to `data`. Use `--root` for another snapshot tree and
+`--catalog` to select its version-zero SQLite file. By default it prefers
+`historical-schema9/analytics.sqlite` under that root, then checks
+`analytics.sqlite`. A daily catalog above version zero will fail validation.
+The runner verifies archive and catalog identities and checks the Silver
+and live Gold links. It selects the most recently modified matching
+version-zero reference manifests and dashboard, following the NRR and
+phase matchup manifests to their original team and matchup tables.
+
+Temporary copies of the fielding and matchup outputs and the live Gold
+commit point to a private copy of the version-zero incremental commit.
+Daily updates and the original manifests stay in place. `--check` stages
+these inputs without starting Spark. A full run repeats setup and fails
+on discovery errors, empty suites, failed tests or skips. Run the
+[browser checks](API.md#historical-regression-after-daily-updates) separately.
+
 ## Choose checks for your change
 
 | Change | What to check |

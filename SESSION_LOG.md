@@ -4,22 +4,22 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
-## 2026-12-29 | Historical regression
+## 2026-12-29 | Historical regression automation
 
-Resolved the historical BBL count. Version zero has 668 matches and the first verified update adds 1545504 and 1545505. Created an isolated schema 9 catalog at `data/historical-schema9/analytics.sqlite` by excluding 15 additions from a copy. All 23,645 baseline match IDs and digests matched the pinned manifest after the void exclusion. Foreign keys passed and refresh processed zero. Corrected API.md setup. All 103 tests across ten suites passed without skips using this snapshot.
+Added `python -m cricsheet_lakehouse.regression` and `--check` in CONTRIBUTING.md. Verified the pinned archive and schema 9 catalog, rejected the daily catalog, and isolated version-zero Gold and Silver links without editing original snapshots. After correcting a runner test, all 373 tests passed in one run (286.445 s, zero skips), including Spark, Delta and historical inputs. Windows Delta checksum writes warned about unset HADOOP_HOME. Browser checks remain separate. Next proposed step is v0.7.1 release preparation.
 
-## 2026-12-29 | Completion dates and historical form
+## 2026-12-29 | Explorer uncertainty and sample sizes
 
-Schema 9 stores the final recorded match date from verified archives. Form cutoffs and prior self/peer comparisons exclude matches ending on or after the boundary. Backed up schema 8 and upgraded 23,660 matches (3,243 multi-day). Repeat refresh processed zero. JE Root had 245 eligible Test innings before July 31, 2023 and 247 before August 1. Across ten suites 102 checks passed including historical reconciliation. One historical snapshot assertion expects 668 BBL matches while both catalogs return 670. Resolve the snapshot mismatch separately.
+Added 95% Wilson intervals for toss and team stage win rates, prior self innings counts for form and small-sample guidance across all four Explorer integrations. Passed 37 focused tests without skips and Edge at 1280 and 390 pixels. Intervals assume independent outcomes and apply to individual rates only. Next proposed work is regression environment automation.
 
-## 2026-12-29 | Historical form CLI
+## 2026-12-29 | Explorer bowling spells
 
-Added an exclusive match-start cutoff to the form CLI with `--as-of YYYY-MM-DD`. Verified JE Root Test results before 2024-01-01 (247 innings, latest start 2023-07-27) and fixture parity with the corresponding full-series prefix. Passed 15 checks with one historical snapshot skip. Multi-day completion dates remain unavailable.
+Added on-demand bowling spells to six-ball limited-overs scorecards and `/v1/bowling-spells`. Replay verifies source hashes and innings totals. Return spells, entry pressure and within-innings peer comparisons are available, with comparisons omitted for interrupted or reduced innings. Passed 36 focused tests without skips and Edge at 1280 and 390 pixels, including 24 and 11 spells in match 1384439. A matching local archive is required. Next proposed work is statistical confidence indicators.
 
-## 2026-12-29 | Rolling peer comparisons
+## 2026-12-29 | Knockout comparisons
 
-Form windows now compare batting runs per innings or bowling economy with other players from the selected career span before each window starts. The full-span summary remains available. Match start dates can overlap in multi-day cricket, so completion-time forecasting remains unverified. Passed 15 tests with one historical snapshot skip. Independent latest-window counts matched for JE Root (19,836 peer innings) and JM Anderson (14,909).
+Added `/v1/knockout` and stage comparisons in player profiles and Teams, including opponent filtering. Only editions with recorded knockouts in the selected competition, format, level, gender and over length qualify. Year filters restrict displayed matches within editions. Verified 30 tests without skips and Edge at 1280 and 390 pixels, including India ODI knockout counts (32 overall, 9 against Australia). Next proposed integration is bowling spell effectiveness.
 
-## 2026-12-29 | Analytics correctness review
+## 2026-12-29 | Explorer toss comparisons
 
-Verified standard limited-overs quotas and targets by default in toss analysis (IPL 1,185 decisive matches, previously 1,195). Separated placement games from title knockouts and aligned case handling. Labelled the full-span peer benchmark including the player. Ten suites passed with 98 successes and 3 historical-data skips. Next decision is whether historical comparisons need per-window peer benchmarks.
+Added Insights → Toss advantage and `/v1/toss` for six-ball limited-overs matches. Venue search and 5, 10 or 20 match minimums preserve the overall baseline. Verified 1,185 qualifying IPL matches, decision splits, scope and pagination. All 29 focused tests passed plus Edge at 1280 and 390 pixels. Next proposed integration is knockout versus group results.

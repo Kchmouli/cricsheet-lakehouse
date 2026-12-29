@@ -56,6 +56,9 @@ and a tournament winner card derived from each season's final.
 | /v1/teams | Team records. Supply team and opponent together for head-to-head results. |
 | /v1/figures | Recorded player contributions by innings. Requires match_id. |
 | /v1/form | Most recent matches for player_id. Use limit for the form window. |
+| /v1/knockout | Supply level, format, gender, balls_per_over and either player_id or team. Optional competition, year and team-only opponent. Returns one comparison with match counts, rates, thresholds and excluded stage counts. |
+| /v1/toss | Supply level, gender, format (T20, IT20, ODI or ODM) and balls_per_over=6. Optional competition, year and minimum venue matches (5, 10 or 20, default 10). Fewer than 20 eligible matches returns no rows. The first row has a null venue and covers all qualifying matches. Venue rows follow in descending sample size. Rates and differences are fractions. |
+| /v1/form-cycles | Rolling innings windows, newest first. Supply player_id, level, format, gender and balls_per_over. Optional competition, role (batting or bowling), window (5, 10 or 20, default 10) and as_of (exclusive completion date, YYYY-MM-DD, default today in India). Requires twice the window in qualifying innings or returns no rows. Prior comparisons exclude matches ending on or after the window start. Peer rates exclude the selected player. Bowling rates use six legal balls. |
 | /v1/trends | Yearly totals for player_id, separated by format and category. |
 
 Use q for a substring search of recorded player labels on /v1/players.
@@ -78,6 +81,7 @@ between pages and restart pagination if the snapshot changes.
 | [/v1/competitions](http://127.0.0.1:8765/v1/competitions?level=international) | Match counts by competition, level, match format, gender and balls per over |
 | [/v1/matches](http://127.0.0.1:8765/v1/matches?competition=Big%20Bash%20League) | Match metadata and outcomes, newest first |
 | [/v1/innings](http://127.0.0.1:8765/v1/innings?match_id=1152848) | Regulation scores, dismissals, legal balls and forfeitures |
+| [/v1/bowling-spells](http://127.0.0.1:8765/v1/bowling-spells?match_id=1384439) | Supply match_id for a six-ball T20, IT20, ODI or ODM scorecard. Each row contains one regulation innings with spells and same-innings comparisons. |
 | [/v1/players](http://127.0.0.1:8765/v1/players?level=international&format=ODI&player_id=ba607b88) | Batting, bowling and fielding totals by person, level, format, gender and balls per over |
 
 Filters are exact matches for year (match start), season, competition, level,
@@ -87,6 +91,47 @@ stumpings, legal_balls or run_outs. Values in queries must be URL encoded.
 Unknown filters, repeated parameters or invalid pagination return HTTP 400.
 
 ## Interpretation
+
+### Win rates and sample sizes
+
+The toss report includes `toss_win_rate_ci95`, `chose_bat_win_rate_ci95`,
+`chose_field_win_rate_ci95` and `chase_win_rate_ci95`. Team stage reports
+include `win_rate_ci95` for each stage. Each field contains the lower and
+upper 95% Wilson bounds as fractions, or null when there are no observations.
+Decision splits use only matches with that decision. Team stage rates use
+decisive matches. These intervals describe individual rates. They assume
+independent results and may understate uncertainty when teams or venues
+repeat. They do not establish a causal advantage or measure uncertainty
+in a difference between rates.
+
+Explorer flags samples below 20 matches for toss and stage results, below
+10 innings for form windows or peer groups, and below 12 legal balls for
+individual spells. These display rules leave the eligibility criteria
+unchanged. Form rows include `prior_self_innings` even when there are too
+few prior innings to show a rate. Adjacent windows share observations.
+
+### Bowling spells
+
+Open a limited-overs scorecard and select **View bowling spells**. The local
+server looks for `*/source.zip` under the database's sibling `landing`
+directory. For a separate historical catalog, pass `--landing data/landing`
+to the API command. Missing or mismatched archives and innings totals that
+fail reconciliation return HTTP 503 for this endpoint. Other scorecard
+features still use the catalog.
+
+Overs are numbered from one. Runs charged exclude byes and leg byes.
+The required rate at exit reflects the entire match passage, including
+overs from other bowlers. For shortened or interrupted innings, recorded
+targets may differ from the targets known at the time. Comparisons are
+omitted for those innings.
+
+Within an innings, compare bowlers entering with similar wickets in hand
+and either a similar required rate or the same phase. Each comparison
+combines that bowler's spells in the group and requires at least 12 legal
+balls from the bowler and 24 from others. Savings equal peer economy minus
+bowler economy. These are descriptive differences.
+
+### Scorecard conventions
 
 The 2008-2026 IPL regression is one subset. The broader historical catalog
 contains 11,008 international and 12,637 club matches after excluding void

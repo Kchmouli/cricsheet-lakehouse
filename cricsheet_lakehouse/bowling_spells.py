@@ -496,6 +496,44 @@ def compare_state_matched_spells(
     return rows
 
 
+class SpellSourceUnavailable(Exception):
+    """A requested match cannot be verified against its local archive."""
+
+
+def scorecard_spells(db, mid, landing):
+    """Return verified limited-overs innings, with peers drawn from that innings only."""
+    row = db.execute("SELECT sha256,format,balls_per_over FROM matches WHERE match_id=?", (mid,)).fetchone()
+    if not row or row[1] not in STANDARD_QUOTA or row[2] != 6:
+        return []
+    expected = {
+        number: (runs, wickets, balls)
+        for number, runs, wickets, balls in db.execute(
+            "SELECT number,runs,wickets,legal_balls FROM innings WHERE match_id=? AND forfeited=0",
+            (mid,),
+        )
+    }
+    if not expected:
+        return []
+    try:
+        archives = sorted(landing.glob("*/source.zip"), key=lambda p: -p.stat().st_size)
+        doc = dict(sources({mid: row[0]}, archives))[mid]
+        innings = analyze_match_spells(doc, expected_by_innings=expected)
+    except (ValueError, BadZipFile, OSError, KeyError) as exc:
+        raise SpellSourceUnavailable from exc
+    if {i["innings"] for i in innings} != set(expected):
+        raise SpellSourceUnavailable
+    result = []
+    for inn in innings:
+        spells = sorted(inn["spells"], key=lambda s: s["entry_legal_balls"])
+        result.append({
+            "innings": inn["innings"], "batting_team": inn["batting_team"],
+            "shortened": inn["shortened"], "interrupted": inn["interrupted"],
+            "spells": spells,
+            "comparisons": [] if inn["interrupted"] else compare_state_matched_spells(spells),
+        })
+    return result
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--root", type=Path, default=Path("data"))

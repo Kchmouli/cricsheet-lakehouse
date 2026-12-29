@@ -97,6 +97,15 @@ class DescriptiveAnalyticsTests(unittest.TestCase):
         self.assertEqual(dnb_splits["did_not_bat"], 1)
         self.assertEqual(dnb_splits["positions"], [])
 
+    def test_wilson_intervals(self):
+        self.assertIsNone(da.wilson95(0, 0))
+        self.assertEqual(da.wilson95(0, 10), [0, 0.2775])
+        self.assertEqual(da.wilson95(10, 10), [0.7225, 1])
+        self.assertEqual(da.wilson95(5, 10), [0.2366, 0.7634])
+        self.assertEqual(da.wilson95(50, 100), [0.4038, 0.5962])
+        with self.assertRaises(ValueError):
+            da.wilson95(2, 1)
+
     def test_row24_toss_advantage_excludes_uncontested_and_revised(self):
         # 12 games at ChasePark (chase wins 10/12), 10 at BatPark (bat-first wins 8/10),
         # plus 1 uncontested toss and 1 D/L match (both must be excluded!).
