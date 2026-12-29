@@ -266,12 +266,24 @@ def ideas_panel(report):
     if not report["queue_available"]:
         parts.append("<p>Recap queue unavailable. Saved matches are research only.</p>")
     if report.get("milestones"):
+        lag = (
+            date.fromisoformat(str(report["posting_day"]))
+            - date.fromisoformat(str(report["latest_catalog_date"]))
+        ).days
         parts.append('<details><summary>Upcoming milestones in recorded matches</summary>'
                      '<p>Check official totals and current squads. Teams reflect the latest appearance.</p>')
+        if lag > 1:
+            parts.append(
+                f"<p><strong>Catalog lag warning ({lag} days):</strong> Catalog ends "
+                f"{escape(str(report['latest_catalog_date']))} while research is for "
+                f"{escape(str(report['posting_day']))}. Verify recent matches before claiming an upcoming milestone.</p>"
+            )
         for m in report["milestones"]:
-            parts.append(f"<p>{escape(m['player'])} · {escape(m['team'])} · {m['gap']} short of "
+            prio = f"[{m.get('priority', 'medium').upper()}] "
+            extra = f" {m['double_context']}" if m.get("double_context") else ""
+            parts.append(f"<p>{prio}{escape(m['player'])} · {escape(m['team'])} · {m['gap']} short of "
                          f"{m['target']:,} {escape(m['metric'])} in {escape(m['competition'] or m['format'])}. "
-                         f"{m['matches']} matches from {escape(m['first'])} to {escape(m['last'])}.</p>")
+                         f"{m['matches']} matches from {escape(m['first'])} to {escape(m['last'])}.{escape(extra)}</p>")
         parts.append('</details>')
     parts.append('<div class="researchTools"><label>Explore <select id="researchView">'
                  + ''.join(f'<option>{escape(v)}</option>' for v in VIEWS)

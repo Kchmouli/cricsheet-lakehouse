@@ -189,6 +189,36 @@ def record_leaders(rows):
     return leaders
 
 
+def milestone_priority(metric, target):
+    """Tier upcoming milestones so major career landmarks rank above minor awards."""
+    if metric in ("runs", "wickets", "centuries", "five-wicket hauls"):
+        return "high"
+    if metric == "matches played" and target >= 100:
+        return "high"
+    if metric == "Player of the Match awards" and target < 10:
+        return "low"
+    return "medium"
+
+
+def _double_club_summary(rows_all, run_target, wicket_target):
+    """Count and list players in the same competition scope who already reached both marks."""
+    members = sorted(
+        [
+            {
+                "player_id": r["player_id"],
+                "player": r["player"],
+                "runs": r["runs"],
+                "wickets": r["wickets"],
+                "matches": r["games"],
+            }
+            for r in rows_all
+            if (r["runs"] or 0) >= run_target and (r["wickets"] or 0) >= wicket_target
+        ],
+        key=lambda x: (x["matches"], -x["runs"], x["player_id"]),
+    )
+    return len(members), members[:5]
+
+
 def milestone_report(db, requests, today):
     """Calculate individual and combined targets from the same catalog snapshot."""
     doubles = []
@@ -260,10 +290,18 @@ def milestone_report(db, requests, today):
                             "holders": [{"player_id": pid, "player": name} for pid, name in holders],
                         })
                     targets = list(nearby_doubles(row["runs"], row["wickets"]))
-                    if targets:
+                    enriched_targets = []
+                    for t in targets:
+                        club_n, club_list = _double_club_summary(
+                            rows, t["run_target"], t["wicket_target"]
+                        )
+                        enriched_targets.append(
+                            {**t, "existing_club_count": club_n, "existing_club": club_list}
+                        )
+                    if enriched_targets:
                         doubles.append({
                             **identity, "runs": row["runs"], "wickets": row["wickets"],
-                            "targets": targets,
+                            "targets": enriched_targets,
                         })
                 for metric, (step, margin) in MILESTONES.items():
                     if metric not in columns:
@@ -271,14 +309,42 @@ def milestone_report(db, requests, today):
                     total = row[metric] or 0
                     gap = step - total % step
                     if gap <= margin:
+                        target_val = total + gap
+                        prio = milestone_priority(metric, target_val)
+                        double_note = None
+                        if source == "figures" and metric in ("runs", "wickets") and enriched_targets:
+                            for dt in sorted(
+                                enriched_targets,
+                                key=lambda x: (-x["run_target"], -x["wicket_target"]),
+                            ):
+                                if (metric == "runs" and dt["run_target"] == target_val) or (
+                                    metric == "wickets" and dt["wicket_target"] == target_val
+                                ):
+                                    if dt["existing_club_count"] == 0:
+                                        double_note = (
+                                            f"Would become the first player in recorded {scope[0]} matches "
+                                            f"to reach {dt['run_target']:,} runs and {dt['wicket_target']} wickets "
+                                            f"(currently {row['runs']:,} runs, {row['wickets']} wickets)."
+                                        )
+                                    else:
+                                        double_note = (
+                                            f"Would join {dt['existing_club_count']} recorded {scope[0]} "
+                                            f"player{'s' if dt['existing_club_count'] != 1 else ''} with "
+                                            f"{dt['run_target']:,}+ runs and {dt['wicket_target']}+ wickets."
+                                        )
+                                    break
                         results.append({
                             **identity,
                             "source": source,
+                            "priority": prio,
                             "missing_awards": row["missing_awards"] if source == "lineups" else None,
-                            "metric": metric, "total": total, "target": total + gap,
+                            "metric": metric, "total": total, "target": target_val,
                             "gap": gap,
+                            **({"double_context": double_note} if double_note else {}),
                         })
+    prio_rank = {"high": 0, "medium": 1, "low": 2}
     results.sort(key=lambda r: (
+        prio_rank.get(r.get("priority", "medium"), 1),
         r["gap"] / MILESTONES[r["metric"]][1],
         r["competition"], r["player_id"], r["metric"], r["gender"], r["level"],
         r["format"], r["balls_per_over"],
@@ -795,6 +861,26 @@ def batting_context(item):
     return ""
 
 
+def describe_rank(key, r):
+    """Plain-English explanation of an archive rank instead of terse 'Rank 2 of 627, 4 ties'."""
+    order = r["order"]
+    better = r["rank"] - 1
+    ties = r["prior_ties"]
+    denom = r["denominator"]
+    span = f"{r['first']} to {r['last']}"
+    cmp_word = "lower" if order == "lowest" else "higher"
+    if better == 0 and ties == 0:
+        lead = f"Top recorded ({order}) among {denom:,}"
+    elif better == 0:
+        lead = f"Joint {order} among {denom:,} ({ties:,} earlier equal)"
+    else:
+        lead = (
+            f"Only {better:,} earlier recorded ranked {cmp_word}; "
+            f"{ties:,} earlier equal (out of {denom:,})"
+        )
+    return f"{key.title()} · {lead}. Earlier sample {span}."
+
+
 def preview_text(title, summary):
     prefix = title.rstrip(".") + ". "
     return summary[len(prefix):] if summary.startswith(prefix) else summary
@@ -823,7 +909,7 @@ def pick_html(i, item, *, compact=False):
         f"<small>{esc(context)}Evidence date {esc(item['date'])}</small>"
     )
     context_line = batting_context(item)
-    if context_line:
+    if context_line and context_line[:35].lower() not in (item.get("why_selected") or "").lower():
         parts.append(f"<p>{esc(context_line)}</p>")
     parts.append(f"<p><b>Why this pick</b> &middot; {esc(item['why_selected'])}</p>")
     if compact:
@@ -860,7 +946,47 @@ def pick_html(i, item, *, compact=False):
                 star = "*" if c.get("not_out") else ""
                 parts.append(
                     f"<small>{esc(c['team'])} · {esc(c['display_name'])} {c['runs']}{star} "
-                    f"({c['balls']} balls, {c['fours']} fours, {c['sixes']} sixes)</small>"
+                    f"({c['balls']} balls, {c['fours']} four{'s' if c['fours'] != 1 else ''}, "
+                    f"{c['sixes']} six{'es' if c['sixes'] != 1 else ''})</small>"
+                )
+            for ff in ev.get("five_wicket_hauls") or ():
+                parts.append(
+                    f"<small>{esc(ff['team'])} · {esc(ff['display_name'])} {ff['wickets']}/{ff['conceded']} "
+                    f"({ff['legal_balls']} legal balls)</small>"
+                )
+            parts.append("</details>")
+        if ev.get("higher_ranked"):
+            parts.append("<details><summary>Who ranked higher?</summary>")
+            for hr in ev["higher_ranked"]:
+                star = "*" if hr.get("not_out") else ""
+                tgt = f", chasing {hr['target']}" if hr.get("target") else ""
+                sr_txt = f" (SR {hr['strike_rate']:.1f})" if hr.get("strike_rate") else ""
+                parts.append(
+                    f"<small>{esc(hr['player'])} · {hr['runs']}{star} off {hr['balls']}{sr_txt} "
+                    f"for {esc(hr['team'])} vs {esc(hr['opponent'])}{tgt} · {esc(hr['date'])} (match {esc(hr['match_id'])})</small>"
+                )
+            parts.append("</details>")
+        if ev.get("higher_century_matches") or ev.get("tied_century_matches"):
+            parts.append("<details><summary>Comparable earlier multi-century matches</summary>")
+            for hm in ev.get("higher_century_matches") or ():
+                parts.append(
+                    f"<small>Higher ({hm['centuries_count']} centuries) · {esc(hm['date'])} · "
+                    f"{esc(' vs '.join(hm['teams']))} (match {esc(hm['match_id'])}) · "
+                    f"{esc(', '.join(hm['centurions']))}</small>"
+                )
+            for tm in ev.get("tied_century_matches") or ():
+                parts.append(
+                    f"<small>Equal ({tm['centuries_count']} centuries) · {esc(tm['date'])} · "
+                    f"{esc(' vs '.join(tm['teams']))} (match {esc(tm['match_id'])}) · "
+                    f"{esc(', '.join(tm['centurions']))}</small>"
+                )
+            parts.append("</details>")
+        if ev.get("spells"):
+            parts.append("<details open><summary>Opposing spells</summary>")
+            for sp in ev["spells"]:
+                parts.append(
+                    f"<small>{esc(sp['team'])} · {esc(sp['player'])} {sp['wickets']}/{sp['charged_runs']} "
+                    f"({sp['legal_balls']} legal balls, {sp['dots']} dots, {sp['boundaries']} boundaries)</small>"
                 )
             parts.append("</details>")
         if ev.get("duels"):
@@ -881,9 +1007,7 @@ def pick_html(i, item, *, compact=False):
             parts.append("<p>Rank within available data through this performance. Only earlier completed matches "
                          "qualify. The total includes this result. Ties count earlier equals.</p>")
             for key, r in item["history"].items():
-                parts.append(f"<small>{esc(key.title())} · {r['order']} rank {r['rank']:,} of "
-                             f"{r['denominator']:,}, {r['prior_ties']:,} ties. "
-                             f"Earlier sample {r['first']} to {r['last']}.</small>")
+                parts.append(f"<small>{esc(describe_rank(key, r))}</small>")
         parts.append("<details><summary>Scorecard, follow-ups and source IDs</summary><pre>"
                      + esc(json.dumps([ev,item["history"]],ensure_ascii=False,indent=2)) + "</pre></details>")
     elif item["kind"] == "discovery":
@@ -974,7 +1098,9 @@ def pick_html(i, item, *, compact=False):
         for angle in item["related"]:
             parts.append(f"<p>{esc(angle['headline'])}</p><small>{esc(angle['summary'])}</small>")
             if angle.get("explanation"):
-                parts.append(f"<small>{esc(angle['explanation'])}</small><details><summary>Supporting evidence</summary><pre>"
+                if angle["explanation"] not in angle["summary"]:
+                    parts.append(f"<small>{esc(angle['explanation'])}</small>")
+                parts.append("<details><summary>Supporting evidence</summary><pre>"
                              + esc(json.dumps(angle,ensure_ascii=False,indent=2)) + "</pre></details>")
         parts.append("</details>")
     if item.get("before_copy"):
@@ -1107,20 +1233,29 @@ p{white-space:pre-wrap}strong{font: bold 1.5rem Georgia}em{color:#bf2313}</style
                 f"<small>{m['matches']} matches with figures &middot; {esc(m['first'])} to {esc(m['last'])}</small></article>"
             )
     if report.get("milestones"):
+        lag = (date.fromisoformat(report["posting_day"]) - date.fromisoformat(report["latest_catalog_date"])).days
+        lag_banner = (
+            f"<p><b>Catalog lag warning:</b> Catalog ends {esc(report['latest_catalog_date'])} "
+            f"({lag} days before {esc(report['posting_day'])}). Players near a mark may already have crossed it.</p>"
+            if lag > 1
+            else ""
+        )
         parts.append(
             "<h2>Player milestone watch</h2><p>Recorded competition figures across teams "
             "and seasons. Verify missing matches, official totals and squad selection "
-            "before use. The team shown is the last recorded team.</p>"
+            f"before use. The team shown is the last recorded team.</p>{lag_banner}"
         )
         for m in report["milestones"]:
             basis = "listed appearances" if m.get("source") == "lineups" else "matches with figures"
+            prio_tag = f" · {m.get('priority', 'medium').title()} priority"
             warning = ""
             if m["metric"] == "Player of the Match awards" and m["missing_awards"]:
                 warning = f"<small>Award unconfirmed in {m['missing_awards']} listed matches. Verify before use.</small>"
+            dbl = f"<small>{esc(m['double_context'])}</small>" if m.get("double_context") else ""
             parts.append(
-                f"<article><b>{esc(m['player'])} &middot; {esc(m['team'])}</b>"
+                f"<article><b>{esc(m['player'])} &middot; {esc(m['team'])}{prio_tag}</b>"
                 f"<p>{m['total']:,} {esc(m['metric'])} recorded &middot; "
-                f"{m['gap']} short of {m['target']:,}</p>"
+                f"{m['gap']} short of {m['target']:,}</p>{dbl}"
                 f"<small>{esc(m['competition'])} &middot; {esc(m['gender'])} &middot; "
                 f"{esc(m['level'])} &middot; {esc(m['format'])} &middot; {m['balls_per_over']} balls per over</small>"
                 f"<small>{m['matches']} {basis} &middot; {esc(m['first'])} to {esc(m['last'])}</small>{warning}</article>"

@@ -33,10 +33,16 @@ def rank(value, sample, *, low=False, members=False):
     """Sample contains strictly prior (value, start date, evidence key) triples."""
     if not sample:
         return None
-    better = sum((v < value if low else v > value) for v, _, _ in sample)
+    better_rows = [row for row in sample if (row[0] < value if low else row[0] > value)]
+    better = len(better_rows)
     ties = [key for v, _, key in sample if v == value]
     dates = [d for _, d, _ in sample]
     keys = [key for _, _, key in sample]
+    higher_ids = (
+        sorted(better_rows, key=lambda x: (x[0] if low else -x[0], x[1], x[2]))[:5]
+        if 0 < better <= 5
+        else []
+    )
     return dict(
         value=value,
         order="lowest" if low else "highest",
@@ -47,6 +53,7 @@ def rank(value, sample, *, low=False, members=False):
         first=min(dates),
         last=max(dates),
         tied_ids=ties[:5],
+        higher_ids=higher_ids,
         closest=sorted(sample, key=lambda x: abs(x[0] - value))[:3],
         coverage="available archive",
         membership=hashlib.sha256("\n".join(keys).encode()).hexdigest(),
@@ -100,6 +107,8 @@ def complete(cuts, start, end):
 
 QUALIFICATIONS = {
     "multi_century": "Individual centuries (100+ runs) recorded in a single match across all non-forfeited regulation innings.",
+    "centuries and five-wicket haul": "Recorded matches featuring both individual centuries and at least one five-wicket haul.",
+    "opposing_spells": "Lowest combined bowler-charged runs by two opposing bowlers each completing a full spell (24+ legal balls in T20/IT20, 48+ in ODI/ODM).",
     "wicket_haul": "Bowler wickets per innings, including spells with at least one legal ball or wicket.",
     "big_stand": "Runs in a recorded partnership, including extras during the stand.",
     "low_defence": "First-innings runs successfully defended in standard, unadjusted games.",
@@ -107,6 +116,147 @@ QUALIFICATIONS = {
     "early_collapse": "First-innings runs after six complete overs with at least three wickets down in standard T20s.",
     "late_surge": "First-innings runs in overs 16–20 with 90 legal balls at 15 and six in each remaining over in standard T20s.",
 }
+
+
+def _overs_text(legal_balls):
+    full, rem = divmod(int(legal_balls), 6)
+    return f"{full}.{rem}" if rem else str(full)
+
+
+def bowling_detail(inn, name):
+    """Exact bowler-charged runs, dots, boundaries conceded and dismissed batters from raw deliveries."""
+    legal = charged = dots = fours = sixes = wickets = 0
+    dismissed = []
+    for over in inn["overs"]:
+        for ball in over["deliveries"]:
+            if ball["bowler"] != name:
+                continue
+            ex = ball.get("extras", {})
+            bat_runs = ball["runs"]["batter"]
+            is_legal = "wides" not in ex and "noballs" not in ex
+            legal += is_legal
+            charged += bat_runs + ex.get("wides", 0) + ex.get("noballs", 0)
+            if is_legal and ball["runs"]["total"] == 0:
+                dots += 1
+            if not ball["runs"].get("non_boundary"):
+                fours += bat_runs == 4
+                sixes += bat_runs == 6
+            for w in ball.get("wickets", []):
+                if w["kind"] in CREDIT:
+                    wickets += 1
+                    dismissed.append(w["player_out"])
+    return {
+        "legal_balls": legal,
+        "charged_runs": charged,
+        "dots": dots,
+        "fours": fours,
+        "sixes": sixes,
+        "boundaries": fours + sixes,
+        "wickets": wickets,
+        "dismissed": dismissed,
+    }
+
+
+def phase_batters(inn, start, stop):
+    """Top batter scoring contributions within overs start..stop (1-based)."""
+    runs, balls, outs = Counter(), Counter(), Counter()
+    for over in inn["overs"]:
+        if not start <= over["over"] + 1 <= stop:
+            continue
+        for ball in over["deliveries"]:
+            bat = ball["batter"]
+            runs[bat] += ball["runs"]["batter"]
+            if "wides" not in ball.get("extras", {}):
+                balls[bat] += 1
+            for w in ball.get("wickets", []):
+                if w["kind"] not in NOT_OUT and w.get("player_out") == bat:
+                    outs[bat] += 1
+    return sorted(
+        [
+            {"player": p, "runs": runs[p], "balls": balls[p], "not_out": outs[p] == 0}
+            for p in runs
+            if balls[p] > 0
+        ],
+        key=lambda r: (-r["runs"], r["balls"], r["player"]),
+    )
+
+
+def describe_higher_batting(db, names, higher_ids):
+    """Resolve top strictly-higher batting records for automatic 'Who scored more?' answers."""
+    items = []
+    for val, dt, key in higher_ids or ():
+        parts = str(key).split("/")
+        if len(parts) != 3:
+            continue
+        mid, inn_no, pid = parts[0], int(parts[1]), parts[2]
+        row = db.execute(
+            """SELECT f.player, f.runs, f.balls, f.outs, i.team, i.opponent, t.target_runs
+               FROM figures f
+               JOIN innings i USING(match_id, number)
+               LEFT JOIN chase_targets t USING(match_id)
+               WHERE f.match_id=? AND f.number=? AND f.player_id=?""",
+            (mid, inn_no, pid),
+        ).fetchone()
+        if not row:
+            continue
+        player, runs, balls, outs, team, opp, target = row
+        sr = round(100 * runs / balls, 1) if balls else None
+        items.append(
+            {
+                "match_id": mid,
+                "date": dt,
+                "player_id": pid,
+                "player": resolve_name(player, pid, names),
+                "runs": runs,
+                "balls": balls,
+                "not_out": outs == 0,
+                "strike_rate": sr,
+                "team": team,
+                "opponent": opp,
+                "target": target if inn_no == 2 else None,
+            }
+        )
+    return items
+
+
+def describe_century_matches(db, names, match_keys):
+    """Resolve prior multi-century matches for curiosity follow-ups."""
+    out = []
+    for item in match_keys or ():
+        if isinstance(item, (list, tuple)):
+            val, dt, mid = item
+        else:
+            mid = str(item)
+            row_m = db.execute("SELECT date FROM matches WHERE match_id=?", (mid,)).fetchone()
+            dt = row_m[0] if row_m else ""
+            val = None
+        m_row = db.execute(
+            "SELECT team1, team2, winner, result FROM matches WHERE match_id=?", (mid,)
+        ).fetchone()
+        if not m_row:
+            continue
+        cents = db.execute(
+            """SELECT player_id, player, team, runs, balls, outs FROM figures
+               WHERE match_id=? AND batted=1 AND runs>=100 ORDER BY number, runs DESC""",
+            (mid,),
+        ).fetchall()
+        max_w = db.execute(
+            "SELECT MAX(wickets) FROM figures WHERE match_id=?", (mid,)
+        ).fetchone()[0] or 0
+        out.append(
+            {
+                "match_id": mid,
+                "date": dt,
+                "teams": [m_row[0], m_row[1]],
+                "centuries_count": val if val is not None else len(cents),
+                "had_five_fer": max_w >= 5,
+                "centurions": [
+                    f"{resolve_name(p, pid, names)} ({r}{'*' if o == 0 else ''} off {b})"
+                    for pid, p, _, r, b, o in cents
+                ],
+            }
+        )
+    return out
 
 
 def _possessive(name):
@@ -167,9 +317,20 @@ class History:
         self.bowling = []
         self.stands = []
         self.match_centuries = []
+        self.match_century_fivefer = []
+        self.opposing_spells = []
         for m in matches:
             mid = m["match_id"]
             centuries_in_match = 0
+            max_wkts_in_match = 0
+            full_min = (
+                24
+                if m["canonical_format"] in ("T20", "IT20")
+                else 48
+                if m["canonical_format"] in ("ODI", "ODM")
+                else 0
+            )
+            best_spell_by_inn = {}
             for i in rows(
                 db,
                 "SELECT * FROM innings WHERE match_id=? AND forfeited=0 ORDER BY number",
@@ -202,7 +363,13 @@ class History:
                         self.batting.append(record)
                         self.by_player[pid].append(record)
                     if f["legal_balls"] or f["wickets"]:
+                        if f["wickets"] > max_wkts_in_match:
+                            max_wkts_in_match = f["wickets"]
                         self.bowling.append((m, i, f, f"{key}/{pid}"))
+                        if full_min and f["legal_balls"] >= full_min:
+                            cur_best = best_spell_by_inn.get(n)
+                            if cur_best is None or f["conceded"] < cur_best:
+                                best_spell_by_inn[n] = f["conceded"]
                 if n != 1 or not standard(m):
                     continue
                 self.totals.append((m, i))
@@ -223,6 +390,13 @@ class History:
                 if complete(cuts, 15, 20):
                     self.finishes.append((m, i, cuts[20][0] - cuts[15][0]))
             self.match_centuries.append((m, centuries_in_match, mid))
+            self.match_century_fivefer.append(
+                (m, centuries_in_match if max_wkts_in_match >= 5 else 0, mid)
+            )
+            if full_min and 1 in best_spell_by_inn and 2 in best_spell_by_inn:
+                self.opposing_spells.append(
+                    (m, best_spell_by_inn[1] + best_spell_by_inn[2], mid)
+                )
 
     def match_compare(self, m, value, observations, *, low=False):
         """Compare a match-level count against strictly earlier completed matches."""
@@ -442,6 +616,15 @@ def investigate(
     ]
     meetings = [p for p in previous if {p["team1"], p["team2"]} == sides]
     match_centuries = []
+    match_fivefers = []
+    full_spells_by_inn = {}
+    full_min = (
+        24
+        if m["canonical_format"] in ("T20", "IT20")
+        else 48
+        if m["canonical_format"] in ("ODI", "ODM")
+        else 0
+    )
     for i in played:
         n, side, other = i["number"], i["team"], i["opponent"]
         raw = doc["innings"][n - 1]
@@ -482,8 +665,8 @@ def investigate(
                 topic,
                 "Individual batting innings, including not-outs and adjusted games. Losing scores require a defeat.",
             )
-            for record in (ranks or {}).values():
-                record["qualification"] = qualification
+            for pool_key, record in (ranks or {}).items():
+                record["qualification"] = QUALIFICATIONS.get(pool_key, qualification)
             evidence = dict(
                 match_id=mid,
                 sha256=m["sha256"],
@@ -682,6 +865,9 @@ def investigate(
                 if reply:
                     text += f" {display(reply[0])} led the reply with {reply[0]['runs']} off {reply[0]['balls']}."
             reasons = []
+            if runs >= 100 and detail["sixes"] == 0:
+                detail["century_without_six"] = True
+                reasons.append(f"Century without a six ({detail['fours']} fours, 0 sixes).")
             if crossings:
                 reasons.append(
                     f"Passed {crossings[-1]:,} runs in recorded {m['canonical_format']} innings."
@@ -696,6 +882,43 @@ def investigate(
                 reasons.append(
                     f"Previous five scores, latest first: {', '.join(map(str, past[:5]))}."
                 )
+            # Automatic curiosity follow-ups: "Who ranked higher?" + chase dominance bundle.
+            higher_pool = chase_rank if chase_top3 else peer if important else None
+            if higher_pool and higher_pool.get("higher_ids"):
+                higher_items = describe_higher_batting(db, names, higher_pool["higher_ids"])
+                if higher_items:
+                    detail["higher_ranked"] = higher_items
+                    own_sr = round(100 * runs / f["balls"], 1) if f["balls"] else None
+                    if own_sr and all(
+                        h.get("strike_rate") and own_sr > h["strike_rate"]
+                        for h in higher_items
+                    ):
+                        detail["highest_sr_among_top"] = True
+                        reasons.insert(
+                            0,
+                            f"{label} struck at {own_sr:.1f}, faster than every higher-ranked innings in this group.",
+                        )
+            if m["winner"] == side and n == 2 and standard(m) and runs >= 80:
+                balls_left = m["scheduled"] * 6 - m["chase_balls"]
+                top_stand_row = db.execute(
+                    "SELECT first_batter, second_batter, runs, legal_balls FROM partnerships "
+                    "WHERE match_id=? AND number=2 ORDER BY runs DESC LIMIT 1",
+                    (mid,),
+                ).fetchone()
+                if balls_left >= 15 and top_stand_row and top_stand_row[2] >= 100:
+                    detail["chase_bundle"] = {
+                        "target": m["target_runs"],
+                        "balls_left": int(balls_left),
+                        "overs_used": _overs_text(m["chase_balls"]),
+                        "boundary_runs": 4 * detail["fours"] + 6 * detail["sixes"],
+                        "best_stand_runs": top_stand_row[2],
+                        "best_stand_balls": top_stand_row[3],
+                    }
+                    reasons.insert(
+                        0,
+                        f"{side} chased {m['target_runs']} in {_overs_text(m['chase_balls'])} overs "
+                        f"({int(balls_left)} balls left) with a {top_stand_row[2]}-run stand off {top_stand_row[3]} balls.",
+                    )
             detail["follow_ups"] = reasons
             if (
                 runs >= 100
@@ -747,18 +970,72 @@ def investigate(
                     strength=3 if (lost and runs >= 100) or important or chase_top3 else 2,
                     is_record=comp_record,
                 )
+        for bf in figures:
+            if bf["wickets"] >= 5:
+                match_fivefers.append(
+                    {
+                        "innings": n,
+                        "team": other,
+                        "player_id": bf["player_id"],
+                        "player": bf["player"],
+                        "display_name": display(bf),
+                        "wickets": bf["wickets"],
+                        "conceded": bf["conceded"],
+                        "legal_balls": bf["legal_balls"],
+                    }
+                )
+            if full_min and bf["legal_balls"] >= full_min:
+                full_spells_by_inn.setdefault(n, []).append((bf, other, raw))
         if len(bowl) >= 2 and bowl[0]["wickets"] + bowl[1]["wickets"] >= 6:
             a, b = bowl[:2]
             count = a["wickets"] + b["wickets"]
+            pair_balls = a["legal_balls"] + b["legal_balls"]
+            pair_runs = a["conceded"] + b["conceded"]
+            other_bowlers = [
+                f for f in figures if f["legal_balls"] and f["player_id"] not in (a["player_id"], b["player_id"])
+            ]
+            other_balls = sum(f["legal_balls"] for f in other_bowlers)
+            other_runs = sum(f["conceded"] for f in other_bowlers)
+            other_wkts = sum(f["wickets"] for f in other_bowlers)
+            ball_share = round(100 * pair_balls / i["legal_balls"]) if i["legal_balls"] else 0
+            wkt_share = round(100 * count / i["wickets"]) if i["wickets"] else 0
+            da = bowling_detail(raw, a["player"])
+            db_det = bowling_detail(raw, b["player"])
+            if wkt_share >= 65 and i["legal_balls"] and pair_balls <= i["legal_balls"] * 0.55:
+                bp_title = (
+                    f"{ball_share}% of the balls, {wkt_share}% of the wickets: "
+                    f"{display(a)} and {display(b)} took {count}/{pair_runs}"
+                )
+                bp_text = (
+                    f"{display(a)} ({a['wickets']}/{a['conceded']}) and {display(b)} ({b['wickets']}/{b['conceded']}) "
+                    f"combined for {count}/{pair_runs} in {_overs_text(pair_balls)} overs against {side}. "
+                    f"The other bowlers conceded {other_runs} for {other_wkts} in {_overs_text(other_balls)} overs."
+                )
+                bp_strength = 3
+            else:
+                bp_title = f"{display(a)} and {display(b)} took {count} of {_possessive(side)} {i['wickets']} wickets"
+                bp_text = f"{display(a)} took {a['wickets']} for {a['conceded']}. {display(b)} took {b['wickets']} for {b['conceded']}."
+                bp_strength = 2
             add(
                 "bowling_pair",
-                f"{display(a)} and {display(b)} took {count} of {side}’s {i['wickets']} wickets",
-                f"{display(a)} took {a['wickets']} for {a['conceded']}. {display(b)} took {b['wickets']} for {b['conceded']}.",
-                f"Together they bowled {a['legal_balls'] + b['legal_balls']} of {i['legal_balls']} legal balls. {outcome}.",
-                "Mark each bowler’s wickets on the innings timeline.",
+                bp_title,
+                bp_text,
+                f"Together they bowled {pair_balls} of {i['legal_balls']} legal balls ({ball_share}%), taking {count} of {i['wickets']} wickets. {outcome}.",
+                "Compare the pair's overs and wickets against the rest of the attack.",
                 subject=other,
-                detail={"bowler_ids": [a["player_id"], b["player_id"]]},
-                strength=2,
+                detail={
+                    "bowler_ids": [a["player_id"], b["player_id"]],
+                    "pair_balls": pair_balls,
+                    "pair_conceded": pair_runs,
+                    "pair_wickets": count,
+                    "other_bowlers_balls": other_balls,
+                    "other_bowlers_conceded": other_runs,
+                    "other_bowlers_wickets": other_wkts,
+                    "ball_share_pct": ball_share,
+                    "wicket_share_pct": wkt_share,
+                    "dismissed": {display(a): da["dismissed"], display(b): db_det["dismissed"]},
+                },
+                strength=bp_strength,
             )
         if bowl and bowl[0]["wickets"] >= 4:
             b = bowl[0]
@@ -929,12 +1206,29 @@ def investigate(
         if last is not None and last >= 60:
             finish = passage(raw, 16, 20)
             if finish["runs"] == last:
+                pre15 = i["runs"] - last - raw.get("penalty_runs", {}).get("post", 0)
+                rr_first = round(pre15 / 15.0, 2)
+                rr_last = round(last / 5.0, 2)
+                pct_jump = round(100 * (rr_last - rr_first) / rr_first) if rr_first > 0 else 0
+                pid_by_raw = {f["player"]: f["player_id"] for f in figures}
+                top_finishers = phase_batters(raw, 16, 20)[:2]
+                finisher_str = ""
+                if top_finishers:
+                    tf = top_finishers[0]
+                    tf_name = resolve_name(tf["player"], pid_by_raw.get(tf["player"]), names)
+                    star = "*" if tf["not_out"] else ""
+                    finisher_str = f" {tf_name} led the surge with {tf['runs']}{star} off {tf['balls']}."
+                ls_title = (
+                    f"{side} raised their scoring rate by {pct_jump}% in the last five overs ({last} runs)"
+                    if pct_jump >= 70
+                    else f"{side} scored {last} in the last five overs"
+                )
                 add(
                     "late_surge",
-                    f"{side} scored {last} in the last five overs",
-                    f"After 15 overs they had {i['runs'] - last - raw.get('penalty_runs', {}).get('post', 0)} against {other}. They finished on {i['runs']}/{i['wickets']}.",
-                    f"{last} runs came from the final 30 legal balls. {outcome}.",
-                    "Show the runs in each of the last five overs.",
+                    ls_title,
+                    f"After 15 overs they had {pre15} ({rr_first:.2f}/over) against {other}, then added {last} ({rr_last:.2f}/over) to reach {i['runs']}/{i['wickets']}.{finisher_str}",
+                    f"{last} runs from the final 30 legal balls (scoring rate up {pct_jump}% from {rr_first:.2f} to {rr_last:.2f}). {outcome}.",
+                    "Compare first-15 and final-5 scoring rates with over-by-over runs.",
                     history.compare(
                         m,
                         i,
@@ -944,10 +1238,18 @@ def investigate(
                             for p, j, v in history.finishes
                         ),
                     ),
-                    detail={"finish": finish, "powerplays": raw.get("powerplays", [])},
+                    detail={
+                        "finish": finish,
+                        "powerplays": raw.get("powerplays", []),
+                        "first_15_runs": pre15,
+                        "first_15_rpo": rr_first,
+                        "last_5_rpo": rr_last,
+                        "rate_jump_pct": pct_jump,
+                        "top_finishers": top_finishers,
+                    },
                     strength=2,
                 )
-    # Match-level combined story: rare multi-century matches across innings.
+    # Match-level combined story 1: rare multi-century matches (and centuries + 5-wicket haul).
     fmt = m["canonical_format"]
     mc_threshold = 2 if fmt in ("T20", "IT20") else 3 if fmt in ("ODI", "ODM") else 5
     if len(match_centuries) >= mc_threshold:
@@ -955,7 +1257,15 @@ def investigate(
         count_word = {2: "Two", 3: "Three", 4: "Four", 5: "Five", 6: "Six"}.get(n_c, str(n_c))
         teams_with_100 = {c["team"] for c in match_centuries}
         both_sides = len(teams_with_100) >= 2
-        if both_sides and m["result"] == "win" and m["winner"]:
+        has_fivefer = bool(match_fivefers)
+        top_ff = max(match_fivefers, key=lambda x: (x["wickets"], -x["conceded"])) if has_fivefer else None
+        if has_fivefer:
+            title = (
+                f"{count_word} centuries and a five-wicket haul as {m['winner']} beat {m['team2'] if m['winner'] == m['team1'] else m['team1']}"
+                if m["result"] == "win" and m["winner"]
+                else f"{count_word} centuries and a five-wicket haul in {m['team1']} vs {m['team2']}"
+            )
+        elif both_sides and m["result"] == "win" and m["winner"]:
             loser = m["team2"] if m["winner"] == m["team1"] else m["team1"]
             title = f"{count_word} centuries in one match as {m['winner']} beat {loser}"
         elif both_sides:
@@ -971,13 +1281,31 @@ def investigate(
             ]
         )
         score_txt = "; ".join(results)
-        text = f"{cent_list} all hit centuries. {score_txt}."
+        if has_fivefer:
+            text = (
+                f"{cent_list} all hit centuries while {top_ff['display_name']} took "
+                f"{top_ff['wickets']}/{top_ff['conceded']}. {score_txt}."
+            )
+        else:
+            text = f"{cent_list} all hit centuries. {score_txt}."
         ranks = history.match_compare(m, n_c, history.match_centuries)
         fmt_rank = ranks.get("format")
         fmt_plain = _format_plain(m)
+        combo_prior_ge = None
+        if has_fivefer:
+            combo_ranks = history.match_compare(m, n_c, history.match_century_fivefer)
+            if combo_ranks.get("format"):
+                cr = combo_ranks["format"]
+                ranks["centuries and five-wicket haul"] = cr
+                combo_prior_ge = (cr["rank"] - 1) + cr["prior_ties"]
         if fmt_rank:
             prior_ge = (fmt_rank["rank"] - 1) + fmt_rank["prior_ties"]
-            if prior_ge == 0:
+            if has_fivefer and combo_prior_ge == 0:
+                why = (
+                    f"First recorded {fmt_plain} in this archive with {n_c}+ centuries and a five-wicket haul "
+                    f"({fmt_rank['denominator']:,} matches; only {prior_ge:,} earlier had {n_c}+ centuries)."
+                )
+            elif prior_ge == 0:
                 why = (
                     f"First recorded {fmt_plain} in this archive with {n_c} or more centuries "
                     f"({fmt_rank['denominator']:,} matches through this game)."
@@ -990,13 +1318,26 @@ def investigate(
         else:
             prior_ge = None
             why = f"{n_c} individual centuries recorded in one {fmt_plain} match."
-        is_mc_record = bool(fmt_rank and fmt_rank["prior"] >= 20 and fmt_rank["rank"] == 1)
+        higher_matches = (
+            describe_century_matches(db, names, fmt_rank.get("higher_ids"))
+            if fmt_rank
+            else []
+        )
+        tied_matches = (
+            describe_century_matches(db, names, fmt_rank.get("tied_ids"))
+            if fmt_rank
+            else []
+        )
+        is_mc_record = bool(
+            (fmt_rank and fmt_rank["prior"] >= 20 and fmt_rank["rank"] == 1)
+            or (has_fivefer and combo_prior_ge == 0 and fmt_rank and fmt_rank["prior"] >= 50)
+        )
         add(
             "multi_century",
             title,
             text,
             why,
-            "Compare each centurion's score alongside both innings totals.",
+            "Compare each centurion's score and bowling haul alongside both innings totals.",
             ranks,
             subject=m["winner"] or m["team1"],
             innings=None,
@@ -1015,12 +1356,89 @@ def investigate(
             detail={
                 "centuries": match_centuries,
                 "centuries_count": n_c,
+                "five_wicket_hauls": match_fivefers,
                 "both_sides": both_sides,
                 "prior_matches_with_as_many": prior_ge,
+                "prior_matches_with_combo": combo_prior_ge,
+                "higher_century_matches": higher_matches,
+                "tied_century_matches": tied_matches,
             },
             strength=3,
             is_record=is_mc_record,
         )
+
+    # Match-level combined story 2: opposing economical full spells (cross-team comparative bowling).
+    opp_cap = 24 if fmt in ("T20", "IT20") else 45 if fmt in ("ODI", "ODM") else 0
+    if opp_cap and 1 in full_spells_by_inn and 2 in full_spells_by_inn:
+        b1_row, t1, raw1 = min(full_spells_by_inn[1], key=lambda x: (x[0]["conceded"], -x[0]["wickets"]))
+        b2_row, t2, raw2 = min(full_spells_by_inn[2], key=lambda x: (x[0]["conceded"], -x[0]["wickets"]))
+        combined_runs = b1_row["conceded"] + b2_row["conceded"]
+        if combined_runs <= opp_cap:
+            d1 = bowling_detail(raw1, b1_row["player"])
+            d2 = bowling_detail(raw2, b2_row["player"])
+            if (d1["legal_balls"], d1["charged_runs"]) == (b1_row["legal_balls"], b1_row["conceded"]) and (
+                d2["legal_balls"], d2["charged_runs"]
+            ) == (b2_row["legal_balls"], b2_row["conceded"]):
+                n1 = resolve_name(b1_row["player"], b1_row["player_id"], names)
+                n2 = resolve_name(b2_row["player"], b2_row["player_id"], names)
+                comb_balls = b1_row["legal_balls"] + b2_row["legal_balls"]
+                comb_wkts = b1_row["wickets"] + b2_row["wickets"]
+                comb_dots = d1["dots"] + d2["dots"]
+                comb_bnds = d1["boundaries"] + d2["boundaries"]
+                other_rows = list(
+                    rows(
+                        db,
+                        "SELECT legal_balls, conceded, wickets FROM figures "
+                        "WHERE match_id=? AND legal_balls>0 AND player_id NOT IN (?,?)",
+                        (mid, b1_row["player_id"], b2_row["player_id"]),
+                    )
+                )
+                oth_balls = sum(r["legal_balls"] for r in other_rows)
+                oth_runs = sum(r["conceded"] for r in other_rows)
+                pair_econ = round(6 * combined_runs / comb_balls, 2) if comb_balls else 0.0
+                oth_econ = round(6 * oth_runs / oth_balls, 2) if oth_balls else 0.0
+                ranks = history.match_compare(m, combined_runs, history.opposing_spells, low=True)
+                fmt_r = ranks.get("competition" if m["level"] == "club" else "format") or ranks.get("format")
+                fmt_plain = _format_plain(m)
+                if fmt_r:
+                    prior_le = (fmt_r["rank"] - 1) + fmt_r["prior_ties"]
+                    pool_name = m["competition"] if (m["level"] == "club" and m["competition"] and fmt_r is ranks.get("competition")) else fmt_plain
+                    opp_why = (
+                        f"Only {prior_le:,} of {fmt_r['prior']:,} earlier recorded {pool_name} matches "
+                        f"saw two opposing full-spell bowlers concede {combined_runs} combined runs or fewer "
+                        f"({pair_econ:.2f} economy vs {oth_econ:.2f} by other bowlers)."
+                    )
+                else:
+                    opp_why = f"{pair_econ:.2f} combined economy versus {oth_econ:.2f} by the other bowlers."
+                ov_txt = _overs_text(comb_balls)
+                add(
+                    "opposing_spells",
+                    f"{ov_txt} overs, {combined_runs} runs: {n1} and {n2} on opposite sides",
+                    f"{n1} took {b1_row['wickets']}/{b1_row['conceded']} ({_overs_text(b1_row['legal_balls'])} ov) for {t1}; "
+                    f"{n2} returned {b2_row['wickets']}/{b2_row['conceded']} ({_overs_text(b2_row['legal_balls'])} ov) for {t2}. "
+                    f"Together they bowled {comb_dots} dots and conceded {comb_bnds} boundaries.",
+                    opp_why,
+                    "Compare both opposing spells side-by-side against the rest of the match's bowling.",
+                    ranks,
+                    subject=m["winner"] or m["team1"],
+                    innings=None,
+                    extras=0,
+                    detail={
+                        "spells": [
+                            {"team": t1, "player_id": b1_row["player_id"], "player": n1, **d1},
+                            {"team": t2, "player_id": b2_row["player_id"], "player": n2, **d2},
+                        ],
+                        "combined_legal_balls": comb_balls,
+                        "combined_conceded": combined_runs,
+                        "combined_wickets": comb_wkts,
+                        "combined_dots": comb_dots,
+                        "combined_boundaries": comb_bnds,
+                        "combined_economy": pair_econ,
+                        "other_bowlers_economy": oth_econ,
+                    },
+                    strength=3 if combined_runs <= (20 if fmt in ("T20", "IT20") else 38) else 2,
+                    is_record=bool(fmt_r and fmt_r["prior"] >= 100 and fmt_r["rank"] == 1),
+                )
     return findings
 
 

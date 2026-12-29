@@ -100,8 +100,15 @@ def selection_reason(item):
             "batting_share": "had a batter contribute at least this share",
         }.get(item["topic"])
         if item["topic"] == "wicketless_control":
-            return (f"Across {history['sample']} previous wicketless spells of the same length, "
-                    f"{history['hits']} conceded as few runs or fewer.")
+            if not history["hits"]:
+                return (
+                    f"Across {history['sample']} previous wicketless spells of the same length, "
+                    "none conceded as few runs or fewer."
+                )
+            return (
+                f"Across {history['sample']} previous wicketless spells of the same length, "
+                f"{history['hits']} conceded as few runs or fewer."
+            )
         if item["topic"] == "batting_share" and not history["hits"]:
             return f"No batter matched that share of the total in the previous {history['sample']} comparable innings."
         hits = history["hits"] or "None"

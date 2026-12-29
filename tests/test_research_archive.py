@@ -13,7 +13,7 @@ from zipfile import ZipFile
 from cricsheet_lakehouse import flagship_insights, record_research
 
 DAY = date(2026, 12, 29)
-FOCUS = ("1324652", "1527255", "1493258", "1493253", "1563433", "1561123")
+FOCUS = ("1324652", "1527255", "1493258", "1493253", "1563433", "1561123", "1386123")
 TEAMS = {
     "Australia",
     "England",
@@ -298,9 +298,21 @@ class ArchiveRegression(unittest.TestCase):
         self.assertEqual((s1["P Litchfield"], b1["P Litchfield"], f1["P Litchfield"], x1["P Litchfield"]), (110, 97, 15, 1))
         self.assertEqual((s2["H Madavi"], b2["H Madavi"], f2["H Madavi"], x2["H Madavi"]), (109, 109, 12, 0))
         mc = self.cards["1563433", "multi_century"]
-        self.assertEqual(mc["headline"], "Three centuries in one match as Australia beat Sri Lanka")
+        self.assertEqual(
+            mc["headline"],
+            "Three centuries and a five-wicket haul as Australia beat Sri Lanka",
+        )
         self.assertEqual(mc["evidence"][0]["centuries_count"], 3)
         self.assertEqual(mc["evidence"][0]["prior_matches_with_as_many"], 5)
+        self.assertEqual(mc["evidence"][0]["prior_matches_with_combo"], 0)
+        self.assertEqual(len(mc["evidence"][0]["five_wicket_hauls"]), 1)
+        self.assertEqual(len(mc["evidence"][0]["higher_century_matches"]), 1)
+        self.assertEqual(mc["evidence"][0]["higher_century_matches"][0]["match_id"], "1434288")
+        # Wolvaardt higher-ranked curiosity check
+        wolv = self.cards["1527255", "individual_score"]
+        higher_names = [h["match_id"] for h in wolv["evidence"][0].get("higher_ranked", [])]
+        self.assertEqual(higher_names, ["1375864", "1131237"])
+        self.assertTrue(wolv["evidence"][0].get("highest_sr_among_top"))
         r = mc["history"]["format"]
         counts = self.db.execute(
             """WITH c AS (
@@ -329,3 +341,13 @@ class ArchiveRegression(unittest.TestCase):
         card = self.cards["1561123", "individual_score"]
         self.assertIn("74.3% of United Arab Emirates’ chase (75* of 101)", card["headline"])
         self.assertIn("Everyone else, including 7 extras, added just 26.", card["summary"])
+
+    def test_agar_sangha_opposing_spells(self):
+        opp = self.cards["1386123", "opposing_spells"]
+        self.assertIn("8 overs, 20 runs:", opp["headline"])
+        ev = opp["evidence"][0]
+        self.assertEqual(ev["combined_legal_balls"], 48)
+        self.assertEqual(ev["combined_conceded"], 20)
+        self.assertEqual(ev["combined_wickets"], 2)
+        self.assertIn("competition", opp["history"])
+        self.assertEqual(opp["history"]["competition"]["rank"] - 1 + opp["history"]["competition"]["prior_ties"], 1)

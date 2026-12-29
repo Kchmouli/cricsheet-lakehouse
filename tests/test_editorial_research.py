@@ -479,3 +479,30 @@ class StoryVariety(unittest.TestCase):
         html = daily.pick_html(1, mc, compact=True)
         self.assertIn("Centuries in this match", html)
         self.assertNotIn("innings None", html)
+        # Plain-English rank description (replaces terse 'Rank 2 of 627, 4 ties')
+        self.assertIn("Only 1 earlier recorded ranked higher; 4 earlier equal (out of 627)", html)
+        # Milestone priority tiers & lag warning
+        self.assertEqual(daily.milestone_priority("runs", 1000), "high")
+        self.assertEqual(daily.milestone_priority("wickets", 50), "high")
+        self.assertEqual(daily.milestone_priority("catches", 50), "medium")
+        self.assertEqual(daily.milestone_priority("Player of the Match awards", 5), "low")
+        lag_html = review.ideas_panel(
+            {
+                "picks": [],
+                "posting_day": "2026-12-30",
+                "latest_catalog_date": "2026-12-21",
+                "queue_available": True,
+                "milestones": [
+                    {
+                        "player": "Daniel Sams", "team": "Sydney Thunder",
+                        "priority": "high", "gap": 1, "target": 1000, "metric": "runs",
+                        "competition": "Big Bash League", "matches": 102,
+                        "first": "2018-12-21", "last": "2026-12-20",
+                        "double_context": "Would become the first player in recorded Big Bash League matches to reach 1,000 runs and 100 wickets.",
+                    }
+                ],
+            }
+        )
+        self.assertIn("Catalog lag warning (9 days)", lag_html)
+        self.assertIn("[HIGH] Daniel Sams", lag_html)
+        self.assertIn("first player in recorded Big Bash League matches", lag_html)

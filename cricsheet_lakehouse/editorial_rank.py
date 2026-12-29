@@ -195,35 +195,89 @@ def validate(c, valid, today):
     return not (kind == "discovery" and storycraft.assess(c["calculation"]))
 
 
+def _is_tour_label(comp):
+    low = (comp or "").lower()
+    return " tour of " in low or low.endswith(" tour")
+
+
 def assess(c, today, config):
     topic = c["topic"]
     age = (today - date.fromisoformat(c["date"])).days
     text = c["summary"]
     comparison = c.get("comparison") or {}
-    broad = [
+    history = c.get("history") or {}
+    is_tour = _is_tour_label(c.get("competition"))
+    public_keys = (
+        "format",
+        "centuries and five-wicket haul",
+        "competition",
+        "competition losing scores",
+        "losing scores",
+        "successful chase",
+    )
+    broad_public = [
         r
-        for key, r in c.get("history", {}).items()
-        if key
-        in (
-            "format",
-            "competition",
-            "competition losing scores",
-            "losing scores",
-            "career",
-            "successful chase",
-        )
+        for key, r in history.items()
+        if key in public_keys
         and r["prior"] >= 20
+        and not (is_tour and key in ("competition", "competition losing scores"))
     ]
-    rare = any((r["rank"] + r["prior_ties"]) / r["denominator"] <= 0.03 for r in broad)
+    broad = list(broad_public)
+    if (
+        "career" in history
+        and history["career"]["prior"] >= 20
+        and history["career"] not in broad
+    ):
+        broad.append(history["career"])
+    max_prior = max((r["prior"] for r in broad_public), default=0)
+    tail = min(
+        ((r["rank"] + r["prior_ties"]) / r["denominator"] for r in broad_public),
+        default=1.0,
+    )
+    tail_100 = min(
+        (
+            (r["rank"] + r["prior_ties"]) / r["denominator"]
+            for r in broad_public
+            if r["prior"] >= 100
+        ),
+        default=1.0,
+    )
+    tail_50 = min(
+        (
+            (r["rank"] + r["prior_ties"]) / r["denominator"]
+            for r in broad_public
+            if r["prior"] >= 50
+        ),
+        default=1.0,
+    )
+    ev0 = (c.get("evidence") or [{}])[0] if isinstance(c.get("evidence"), list) else {}
+    combined = topic in ("multi_century", "opposing_spells") or (
+        topic == "bowling_pair" and c.get("strength", 0) >= 3
+    )
+    rare_exceptional = bool(
+        c.get("is_record")
+        or tail_100 <= 0.005
+        or (combined and tail_50 <= 0.015)
+        or (comparison and comparison.get("sample", 0) >= 45 and comparison.get("hits", 1) == 0 and c.get("strength", 0) >= 3)
+    )
+    rare_high = bool(tail_50 <= 0.015 or combined)
+    rare = bool(rare_exceptional or tail <= 0.03)
     century = (
         topic == "multi_century"
         or (
             topic in {"individual_score", "losing_score"}
-            and c["evidence"][0]["runs"] >= 100
+            and ev0.get("runs", 0) >= 100
         )
+    )
+    five_fer = topic == "wicket_haul" and ev0.get("wickets", 0) >= 5
+    high_share = bool(
+        (topic in ("individual_score", "losing_score") and ev0.get("share", 0) >= 60)
+        or (topic == "batting_share" and "%" in text)
     )
     narrative = bool(
         century
+        or combined
+        or high_share
         or c.get("story_points")
         or topic
         in {
@@ -234,30 +288,76 @@ def assess(c, today, config):
             "counterattack",
             "turning_point_wpa",
         }
-        or topic == "early_collapse"
-        and c.get("strength") == 3
+        or (topic == "early_collapse" and c.get("strength") == 3)
     )
-    reliable = bool(
-        broad
-        or comparison.get("sample", 0) >= 20
-        or len(c.get("matches", [])) >= 10
-        or len(c.get("peer_match_ids", [])) >= 20
-        or c.get("calculation", {}).get("baseline_n", 0) >= 40
+    sample_n = max(
+        max_prior,
+        comparison.get("sample", 0),
+        len(c.get("peer_match_ids", [])),
+        c.get("calculation", {}).get("baseline_n", 0),
     )
-    signal = (
-        1
-        if rare or c.get("is_record")
-        else 0.85
-        if c.get("strength", 0) >= 2
-        else (
-            0.75
-            if narrative
-            or comparison
-            and comparison["hits"] <= 1
-            or topic in ("form_cycle", "repeat_pattern")
-            else 0.45
-        )
+    if sample_n >= 200 or c.get("calculation", {}).get("baseline_n", 0) >= 100:
+        reliability_score = 1.0
+    elif sample_n >= 50 or comparison.get("sample", 0) >= 30 or len(c.get("matches", [])) >= 10:
+        reliability_score = 0.8
+    elif broad or c["kind"] in ("archive", "match", "milestone"):
+        reliability_score = 0.65
+    else:
+        reliability_score = 0.45
+
+    if rare_exceptional:
+        signal = 1.0
+    elif rare_high:
+        signal = 0.85
+    elif tail <= 0.04 or c.get("strength", 0) >= 3 or (comparison and comparison.get("sample", 0) >= 30 and comparison.get("hits", 9) == 0):
+        signal = 0.72
+    elif c.get("strength", 0) >= 2 or (comparison and comparison.get("hits", 9) <= 1) or topic in ("form_cycle", "repeat_pattern"):
+        signal = 0.58
+    elif narrative:
+        signal = 0.52
+    else:
+        signal = 0.35
+
+    if combined or c.get("is_record") or c.get("stage") == "Final" or tail_100 <= 0.005:
+        sig_score = 1.0
+    elif century or five_fer or tail_50 <= 0.02:
+        sig_score = 0.82
+    elif narrative or high_share or c["kind"] == "milestone" or topic == "wicket_haul":
+        sig_score = 0.68
+    else:
+        sig_score = 0.48
+
+    words = len(text.split())
+    if words <= 24:
+        simp_score = 1.0
+    elif words <= 38:
+        simp_score = 0.82
+    elif words <= 54:
+        simp_score = 0.62
+    else:
+        simp_score = 0.40
+
+    rich_visual = bool(
+        combined
+        or comparison
+        or ev0.get("chase_bundle")
+        or topic
+        in {
+            "batting_share",
+            "late_surge",
+            "early_collapse",
+            "turning_point_wpa",
+            "state_par_phase",
+            "repeat_pattern",
+            "toss_bias",
+            "knockout_split",
+            "form_cycle",
+            "big_stand",
+            "partnership",
+        }
     )
+    vis_score = 1.0 if rich_visual else 0.72 if (c.get("visual") or re.search(r"\d", text)) else 0.4
+
     scheduled = bool(c.get("matchup") or c["kind"] == "fixture")
     context = (
         scheduled
@@ -266,43 +366,27 @@ def assess(c, today, config):
     )
     factors = {
         "surprise": signal,
-        "significance": 1
-        if century or c.get("stage") == "Final" or c.get("is_record")
-        else 0.9
-        if narrative or rare or c["kind"] == "milestone"
-        else 0.6,
-        "storytelling": 1
+        "significance": sig_score,
+        "storytelling": 1.0
         if narrative
-        else 0.8
+        else 0.78
         if c.get("angle") or c.get("comparison")
         else 0.5,
-        "relevance": 1
+        "relevance": 1.0
         if scheduled
         else 0.8
         if c["fixture_link"]
         else 0.65
         if c["competition_link"] or context
         else 0.4,
-        "simplicity": 1
-        if len(text.split()) <= 32
-        else 0.7
-        if len(text.split()) <= 52
-        else 0.4,
-        "reliability": 1
-        if reliable
-        else 0.8
-        if c["kind"] in ("archive", "match", "milestone")
-        else 0.6,
-        "timeliness": 1
+        "simplicity": simp_score,
+        "reliability": reliability_score,
+        "timeliness": 1.0
         if age <= 7 or c.get("anniversary")
         else 0.7
         if age <= 30 or context
         else 0.2,
-        "visual": 1
-        if c.get("visual") or c.get("comparison")
-        else 0.8
-        if re.search(r"\d", text)
-        else 0.4,
+        "visual": vis_score,
     }
     c["generator_points"] = c.get("points", {})
     c["points"] = {k: round(v * config["weights"][k]) for k, v in factors.items()}
@@ -502,6 +586,7 @@ def choose(pool, today, config, reviews, holds, subject, reason, limit):
         c["why_selected"] = reason(c)
         c["editorial"] = storycraft.critique(c, picks + library, reviews)
         if c["editorial"]["decision"] == "hold":
+            holds.update(c["editorial"]["actions"])
             continue
         c["adjustments"] = c["_costs"]
         c["selection_score"] = c["score"] + sum(c["_costs"].values())
