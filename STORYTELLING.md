@@ -60,6 +60,24 @@ historical peers. Generated reports stay under ignored `data/`. Later data
 revisions, custom rules, editorial holds or changed selection rules may
 change the examples. Keep the evidence JSON with the report.
 
+## On-demand career milestones
+
+Run `python -m cricsheet_lakehouse.on_demand career "X thread on A vs B Test milestones" --evidence data/landmarks.json`.
+Replace thread with post for one comparison. Use full player names in the
+file and request. Test, ODI and T20I are supported. Use --out with a new
+JSON path to save research. The file below is a synthetic schema example.
+
+```json
+{"format":"Test","players":["A","B"],"landmarks":[
+ {"runs":1000,"innings":[25,23],"source":"https://example.org/one"},
+ {"runs":2000,"innings":[45,44],"source":"https://example.org/two"}]}
+```
+
+Use batting innings at each crossing in ascending run order. Differences
+measure distance between milestone innings. Check each reference manually.
+The command validates structure and arithmetic, never live totals or
+source authority. It produces text research without graphics or approval.
+
 ## How evidence flows
 
 1. `insight_rank.matchup_links` matches both sides, level, gender, format

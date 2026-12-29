@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 import sqlite3
+import sys
 from contextlib import closing
 from datetime import date, timedelta
 from pathlib import Path
@@ -255,6 +256,10 @@ def _run(root, edition, limit, filters, select):
 
 
 def main():
+    if sys.argv[1:2] == ["career"]:
+        from .career import main as career_main
+        return career_main(sys.argv[2:])
+
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path("data"))
     parser.add_argument("--limit", type=int, default=5)

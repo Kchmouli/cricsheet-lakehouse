@@ -4,6 +4,11 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-29 | Career comparison
+
+Historical X text from sourced milestone innings. Root and Tendulkar
+example stays private. Live gap held. Next, expand evidence checks.
+
 ## 2026-12-29 | Story diversity across days
 
 Dec 26 to Jan 1 ranking simulation using explicitly remembered shortlists.
@@ -29,9 +34,3 @@ novelty on held-out schedules. Style labels and career coverage remain gaps.
 85 targeted tests passed. All six qualifying fixed-window spells matched
 raw deliveries for both bowler and teammates. Three of five ranked ideas
 feature bowling. Next, check publication overlap for bowling research.
-
-## 2026-12-29 | Bowling research
-
-84 tests passed. Two of five daily ideas cover bowling. Independent raw
-delivery checks matched all four source matches. Next, assess phase-specific
-bowling comparisons and publication history for these research ideas.

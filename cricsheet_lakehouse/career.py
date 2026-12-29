@@ -1,0 +1,95 @@
+"""On-demand comparison of sourced career landmarks, separate from partial match archives."""
+
+import argparse
+import json
+import re
+from pathlib import Path
+from urllib.parse import urlsplit
+
+
+def compose(request, data):
+    match = re.fullmatch(r"(?:generate |write )?(?:an? )?(?:X )?(thread|post) (?:about |on )?"
+                         r"(.+?) (?:vs\.?|versus|and) (.+?) (Test|ODI|T20I) (?:run )?milestones[.?]?",
+                         " ".join(request.split()), re.I)
+    if not match:
+        raise ValueError("Try 'X thread on Player A vs Player B Test run milestones'")
+    mode, one, two, fmt = match.groups()
+    names = data["players"]
+    if (not isinstance(names, list) or len(names) != 2 or not all(isinstance(x, str) and x.strip() for x in names)
+            or one.casefold() == two.casefold() or data["format"].lower() != fmt.lower()
+            or data["format"] not in ("Test", "ODI", "T20I")):
+        raise ValueError("Need two distinct players in the requested format")
+    order = [list(map(str.casefold, names)).index(x.casefold()) for x in (one, two)]
+    a, b = (names[i] for i in order)
+    rows = data["landmarks"]
+    if not isinstance(rows, list) or len(rows) < 2:
+        raise ValueError("At least two sourced milestones required")
+    previous = [0, 0, 0]
+    evidence = []
+    for row in rows:
+        values = row["innings"]
+        if not isinstance(values, list) or len(values) != 2:
+            raise ValueError("Two batting innings counts required")
+        current = [row["runs"], *values]
+        if (any(type(x) is not int or x <= 0 for x in current)
+                or current[0] <= previous[0] or any(x < y for x, y in zip(current, previous))):
+            raise ValueError("Check milestone order and cumulative innings")
+        url = urlsplit(row["source"])
+        if url.scheme != "https" or not url.hostname:
+            raise ValueError("Supply a reference URL for each milestone")
+        previous = current
+        x, y = (values[i] for i in order)
+        evidence.append(dict(runs=current[0], innings=[x, y], difference=x-y, source=row["source"]))
+    first, last = evidence[0], evidence[-1]
+    start, finish = first["runs"], last["runs"]
+    x, y = (last["innings"][i] - first["innings"][i] for i in range(2))
+    unit = data["format"]
+    span = f"{start:,} to {finish:,} {unit} runs"
+    if x == y:
+        comparison = f"{a} and {b} each took another {x} batting innings to go from {span}."
+    else:
+        fast, slow = (a, b) if x < y else (b, a)
+        comparison = (f"From {span}, {fast} needed {abs(y-x)} fewer innings than {slow}. "
+                      f"That stretch took {min(x,y)} innings for {fast} and {max(x,y)} for {slow}.")
+    def checkpoint(row):
+        n, m = row["innings"]
+        return (f"{a} reached {row['runs']:,} {unit} runs in {n} innings. {b} got there in {m}."
+                + (f" A gap of {abs(n-m)} innings." if n != m else " Level on innings."))
+    posts = [f"Who moved faster from {span}? {a} or {b}?"]
+    posts.extend(checkpoint(row) for row in evidence)
+    if first["difference"] * last["difference"] > 0:
+        ahead = b if last["difference"] > 0 else a
+        behind = a if ahead == b else b
+        posts[-1] = (f"At {finish:,}, the gap was {abs(last['difference'])} innings. "
+                     f"{ahead} reached the mark in innings No. {min(last['innings'])}, "
+                     f"{behind} in No. {max(last['innings'])}.")
+        if abs(first["difference"]) > abs(last["difference"]):
+            comparison = (f"The gap narrowed because {behind} needed {abs(x-y)} fewer innings "
+                          f"between those milestones. {min(x,y)} innings compared with {max(x,y)}.")
+    posts.append(comparison)
+    if mode.lower() == "post":
+        posts = [comparison]
+    else:
+        posts = [f"{i}/{len(posts)} {t}" for i, t in enumerate(posts, 1)]
+    if any(sum(1 if c.isascii() else 2 for c in text) > 280 for text in posts):
+        raise ValueError("Copy exceeds the X text budget")
+    return dict(request=request, players=[a,b], format=unit, posts=posts, evidence=evidence,
+                interval_innings=[x,y], status="research only",
+                limits="Historical thresholds only. Verify references manually. No live gap or publication approval.")
+
+
+def main(argv):
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("request")
+    p.add_argument("--evidence", required=True, type=Path)
+    p.add_argument("--out", type=Path)
+    args = p.parse_args(argv)
+    try:
+        result = compose(args.request, json.loads(args.evidence.read_text(encoding="utf-8-sig")))
+        text = json.dumps(result, indent=2)
+        if args.out:
+            with args.out.open("x", encoding="utf8") as out:
+                out.write(text)
+        print(text)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        p.error(str(exc))
