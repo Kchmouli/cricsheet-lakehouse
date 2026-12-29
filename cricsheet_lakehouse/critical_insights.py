@@ -19,7 +19,7 @@ from pathlib import Path
 from statistics import median
 from zipfile import BadZipFile
 
-from . import flagship_insights, win_model as wm
+from . import bowling_spells, flagship_insights, win_model as wm
 from .benchmarks import CREDIT
 from .discover import sources
 from .eligibility import (
@@ -885,7 +885,7 @@ def split_bowling_spells(rows):
 
 
 def detect_return_spells(db, meta, doc):
-    """Detect high-leverage return spells (spell 2+) from verified match deliveries."""
+    """Detect high-leverage return spells (spell 2+) using bowler-charged runs and entry state."""
     if meta["has_conflict"] or any(i.get("super_over") for i in doc["innings"]):
         return []
     info = doc["info"]
@@ -898,57 +898,36 @@ def detect_return_spells(db, meta, doc):
     for num, inn in enumerate(doc["innings"], 1):
         if inn.get("forfeited") or inn.get("penalty_runs"):
             continue
-        rows = trace(inn, limits)
-        if not rows:
-            continue
         team = inn["team"]
-        bowling_team = next(t for t in info["teams"] if t != team)
         expected = db.execute(
             "SELECT runs, wickets, legal_balls FROM innings WHERE match_id=? AND number=? AND team=?",
             (meta["match_id"], num, team),
         ).fetchone()
-        if tuple(sum(r[k] for r in rows) for k in ("total", "lost", "valid")) != expected:
+        rep = bowling_spells.replay_innings(doc, num, expected=expected)
+        if not rep:
             continue
-
-        # Precompute per-over totals to check prior tempo and teammate economy.
-        over_runs = defaultdict(int)
-        over_legal = defaultdict(int)
-        for r in rows:
-            over_runs[r["over"]] += r["total"]
-            over_legal[r["over"]] += r["valid"]
-
-        spells = split_bowling_spells(rows)
-        total_legal = sum(r["valid"] for r in rows)
-        total_runs = sum(r["total"] for r in rows)
-        target = inn.get("target", {}).get("runs") if num == 2 and limits else None
-        quota_balls = limits[2] * 6 if limits else None
+        bowling_team = rep["bowling_team"]
+        spells = bowling_spells.split_spells(rep)
+        total_legal = rep["total_legal_balls"]
+        total_charged = rep["total_charged_runs"]
+        bpo = rep["balls_per_over"]
 
         for sp in spells:
-            if sp["spell_number"] < 2 or sp["legal_balls"] < 6:
+            if not sp["is_return"] or sp["legal_balls"] < 6:
                 continue
             other_legal = total_legal - sp["legal_balls"]
-            other_runs = total_runs - sp["runs"]
+            other_charged = total_charged - sp["charged_runs"]
             if other_legal < 36:
                 continue
-            sp_rpo = 6.0 * sp["runs"] / sp["legal_balls"]
-            other_rpo = 6.0 * other_runs / other_legal
-
-            # Measure prior 3-over tempo right before the bowler returned.
-            prior_overs = [o for o in range(max(1, sp["start_over"] - 3), sp["start_over"]) if over_legal[o]]
-            prior_rpo = (
-                6.0 * sum(over_runs[o] for o in prior_overs) / sum(over_legal[o] for o in prior_overs)
-                if prior_overs
-                else other_rpo
-            )
-            entry_rrr = None
-            if target and quota_balls:
-                balls_left = quota_balls - (sp["start_over"] - 1) * 6
-                if balls_left > 0 and target > sp["start_score"]:
-                    entry_rrr = round(6.0 * (target - sp["start_score"]) / balls_left, 2)
+            sp_rpo = bpo * sp["charged_runs"] / sp["legal_balls"]
+            other_rpo = bpo * other_charged / other_legal
+            prior_rpo = sp["prior_3over_rpo"] if sp["prior_3over_rpo"] is not None else other_rpo
+            entry_rrr = sp["entry_rrr"]
+            entry_wih = sp["entry_wickets_in_hand"]
 
             is_t20 = bool(limits and limits[2] == 20)
             is_limited = bool(limits)
-            high_leverage_chase = entry_rrr is not None and 6.5 <= entry_rrr <= 16.0 and sp["start_wickets"] <= 7
+            high_leverage_chase = entry_rrr is not None and 6.5 <= entry_rrr <= 16.0 and entry_wih >= 3
             high_tempo_entry = prior_rpo >= (9.0 if is_t20 else 6.0 if is_limited else 4.0)
             rpo_saved = other_rpo - sp_rpo
 
@@ -1003,19 +982,19 @@ def detect_return_spells(db, meta, doc):
                 overs_span = f"overs {', '.join(map(str, sp['overs']))}"
             headline = f"{sp['bowler']}'s return spell shifted innings {num}"
             context_note = (
-                f" with the asking rate at {entry_rrr:.2f}"
+                f" with {entry_wih} wickets in hand and {entry_rrr:.2f} required"
                 if entry_rrr is not None
-                else f" after the prior three overs went at {prior_rpo:.2f} per over"
+                else f" with {entry_wih} wickets in hand after the prior three overs went at {prior_rpo:.2f} rpo"
             )
             wkt_label = "wicket" if sp["wickets"] == 1 else "wickets"
             summary = (
                 f"Returning for spell #{sp['spell_number']} in {overs_span} against {team}{context_note}, "
-                f"{sp['bowler']} allowed {sp['runs']} team runs and took {sp['wickets']} bowler-credited {wkt_label} "
-                f"from {sp['legal_balls']} legal balls ({sp_rpo:.2f} rpo, {sp['dots']} dots). "
+                f"{sp['bowler']} conceded {sp['charged_runs']} charged runs and took {sp['wickets']} bowler-credited {wkt_label} "
+                f"in {sp['legal_balls']} legal balls ({sp_rpo:.2f} rpo, {sp['dots']} dots). "
                 f"The rest of the innings went at {other_rpo:.2f} rpo."
             )
             why = (
-                f"Spell #{sp['spell_number']} conceded {rpo_saved:.2f} fewer runs per over than the rest of the innings"
+                f"Spell #{sp['spell_number']} conceded {rpo_saved:.2f} fewer charged runs per over than teammates"
                 + (f" and added {sp['wickets']} bowler-credited {wkt_label}." if sp["wickets"] else ".")
             )
             findings.append(
@@ -1029,7 +1008,7 @@ def detect_return_spells(db, meta, doc):
                     "headline": headline,
                     "summary": summary,
                     "why": why,
-                    "basis": "Delivery-verified spell sequence",
+                    "basis": "Delivery-verified spell sequence (charged runs)",
                     "points": points,
                     "score": total_score,
                     "calculation": {
@@ -1043,6 +1022,7 @@ def detect_return_spells(db, meta, doc):
                         "rpo_saved": round(rpo_saved, 2),
                         "prior_3over_rpo": round(prior_rpo, 2),
                         "entry_rrr": entry_rrr,
+                        "entry_wickets_in_hand": entry_wih,
                         "team_won": won,
                     },
                     "peers": [],

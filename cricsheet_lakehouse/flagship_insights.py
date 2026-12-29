@@ -152,7 +152,7 @@ def detect_turning_point_wpa(db, meta, model, *, doc=None):
     actor_clause = ""
     if actors and actors["bowler"]:
         actor_clause = f" (bowled by {actors['bowler']}"
-        if actors["top_batter"] and tp["runs"] >= 10:
+        if actors["top_batter"] and tp["runs"] >= 10 and actors["top_batter_runs"] * 2 >= tp["runs"]:
             actor_clause += f"; {actors['top_batter']} hit {actors['top_batter_runs']}"
         actor_clause += ")"
 
@@ -182,20 +182,28 @@ def detect_turning_point_wpa(db, meta, model, *, doc=None):
             f"({runner_up['abs_wpa'] * 100:.1f} points)."
         )
 
-    # Craft a punchy chase-specific headline when a late over seals the chase.
-    if (
-        tp["innings"] == 2
-        and tp.get("need_after") is not None
-        and tp["runs"] >= 12
-        and actors
-        and actors.get("top_batter")
-    ):
+    # Craft a punchy chase-specific headline when a late over swings the chase (batting surge or bowling defence).
+    if tp["innings"] == 2 and tp.get("need_after") is not None:
         need_before = tp["need_after"] + tp["runs"]
         balls_before = (model.quota - tp["over"] + 1) * 6
-        headline = (
-            f"{need_before} needed off {balls_before}, then {actors['top_batter']} "
-            f"took {actors['top_batter_runs']} of {tp['runs']} in over {tp['over']}"
-        )
+        if tp["runs"] >= 12 and favored == tp["batting_team"]:
+            if actors and actors.get("top_batter") and actors["top_batter_runs"] * 2 >= tp["runs"]:
+                headline = (
+                    f"{need_before} needed off {balls_before}, then {actors['top_batter']} "
+                    f"took {actors['top_batter_runs']} of {tp['runs']} in over {tp['over']}"
+                )
+            else:
+                headline = (
+                    f"{need_before} needed off {balls_before}, then {tp['batting_team']} "
+                    f"took {tp['runs']} in over {tp['over']}"
+                )
+        elif favored == tp["bowling_team"] and actors and actors.get("bowler"):
+            headline = (
+                f"{need_before} needed off {balls_before}, then {actors['bowler']} "
+                f"held {tp['batting_team']} to {tp['runs']}/{tp['wickets']} in over {tp['over']}"
+            )
+        else:
+            headline = f"Innings {tp['innings']}, over {tp['over']} swung the match for {favored}"
     else:
         headline = f"Innings {tp['innings']}, over {tp['over']} swung the match for {favored}"
 

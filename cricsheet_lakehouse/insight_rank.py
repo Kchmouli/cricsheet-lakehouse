@@ -893,13 +893,18 @@ def shortlist(
                 result["rarity discount"] = -round(c["points"]["rarity"] / 3)
         if c.get("is_record"):
             result["competition record"] = 14
-        if c.get("stage") == "Final":
+        if c.get("stage") == "Final" and (
+            c["date"] >= recent_final or c["fixture_link"] or c.get("matchup")
+        ):
             result["final / title"] = 14
         if c["competition_link"]:
             result["recent competition"] = 6
         if discovery and pairs and c["kind"] == "match" and not c.get("matchup"):
             if not c["fixture_link"]:
-                result["outside fixture"] = -12
+                if c["date"] < year_ago:
+                    result["older outside fixture"] = -20
+                else:
+                    result["outside fixture"] = -12
             elif c["date"] < year_ago:
                 result["older meeting with another opponent"] = -18
         if c["kind"] == "discovery" and c.get("matchup") and c["topic"] in (
@@ -921,6 +926,7 @@ def shortlist(
     # Leave dated evergreen requests and recent direct meetings eligible independently.
     year_ago = (today - timedelta(days=365)).isoformat()
     five_years_ago = (today - timedelta(days=5 * 365)).isoformat()
+    recent_final = (today - timedelta(days=30)).isoformat()
     dated = (today - timedelta(days=7)).isoformat()
     def outside_batting(c):
         return (bool(discovery and pairs) and c["kind"] == "match" and not c["fixture_link"]

@@ -259,6 +259,51 @@ class FlagshipInsightsTests(unittest.TestCase):
         self.assertIn("Fletcher (71*) and Allen (68*) chased 145 to win the ILT20 final and the title by 10 wickets with 23 balls left", text)
         self.assertNotIn("without loss", text)
 
+    def test_turning_point_headlines_for_shared_over_and_bowling_defence(self):
+        self._seed_training(60)
+        # Innings 1: T1 makes 150/5. Innings 2: T2 needs 9 off over 20; Bowl1 holds them to 6/2 -> T1 wins by 2!
+        inn1_overs = [
+            {"over": idx, "deliveries": [_ball(r, batter="BatA", non_striker="BatB", bowler="Def") for r in (2, 1, 2, 1, 1, 1 if idx < 10 else 0)]}
+            for idx in range(20)
+        ]
+        # Total inn1 = 10*8 + 10*7 = 150/0
+        inn2_overs = []
+        for idx in range(19):
+            # 19 overs * 7.5 = 142 (10*8 + 9*7 = 143 -> needs 8 off 6!)
+            per = (2, 1, 2, 1, 1, 1) if idx < 10 else (2, 1, 1, 1, 1, 1)
+            inn2_overs.append({"over": idx, "deliveries": [_ball(r, batter="ChaseA", non_striker="ChaseB", bowler="Sup") for r in per]})
+        inn2_overs.append({
+            "over": 19,
+            "deliveries": [
+                _ball(1, batter="ChaseA", non_striker="ChaseB", bowler="Closer"),
+                _ball(0, batter="ChaseB", non_striker="ChaseA", bowler="Closer", wickets=[{"player_out": "ChaseB", "kind": "bowled"}]),
+                _ball(2, batter="ChaseC", non_striker="ChaseA", bowler="Closer"),
+                _ball(0, batter="ChaseC", non_striker="ChaseA", bowler="Closer", wickets=[{"player_out": "ChaseC", "kind": "caught"}]),
+                _ball(1, batter="ChaseD", non_striker="ChaseA", bowler="Closer"),
+                _ball(1, batter="ChaseA", non_striker="ChaseD", bowler="Closer"),
+            ],
+        })
+        doc = {
+            "info": {
+                "teams": ["T1", "T2"], "dates": ["2025-06-01"], "season": "2025", "venue": "Park",
+                "event": {"name": "League"}, "gender": "male", "team_type": "club", "overs": 20,
+                "match_type": "T20", "balls_per_over": 6, "outcome": {"winner": "T1"},
+                "toss": {"winner": "T1", "decision": "bat"},
+                "players": {"T1": ["BatA", "BatB", "Sup", "Closer"], "T2": ["Def", "ChaseA", "ChaseB", "ChaseC", "ChaseD"]},
+                "registry": {"people": {n: n.lower() for n in ("BatA", "BatB", "Sup", "Closer", "Def", "ChaseA", "ChaseB", "ChaseC", "ChaseD")}},
+            },
+            "innings": [
+                {"team": "T1", "overs": inn1_overs},
+                {"team": "T2", "overs": inn2_overs, "target": {"runs": 151, "overs": 20}},
+            ],
+        }
+        raw = json.dumps(doc).encode()
+        catalog.insert(self.db, "m-def", raw, hashlib.sha256(raw).hexdigest())
+        model = wm.fit(self.db, "T20", "male", "2025-01-01", train_years=5)
+        tp = fi.detect_turning_point_wpa(self.db, ci.load_match_meta(self.db, "m-def"), model, doc=doc)
+        self.assertEqual(len(tp), 1)
+        self.assertIn("8 needed off 6, then Closer held T2 to 5/2 in over 20", tp[0]["headline"])
+
 
 if __name__ == "__main__":
     unittest.main()
