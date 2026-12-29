@@ -939,7 +939,8 @@ def pick_html(i, item, *, compact=False):
         inn_part = f", innings {ev['innings']}" if ev.get("innings") is not None else ""
         parts.append(f"<small>Research only · match {esc(item['subject'])}{inn_part} · "
                      f"{esc(ev['location'])} · {esc(ev['level'])}, {esc(ev['format'])}, "
-                     f"{ev['balls_per_over']} balls per over. {esc(ev['outcome'])}.</small>")
+                     f"{ev['balls_per_over']} balls per over. {esc(ev['outcome'])}. "
+                     f"Export: on_demand critical {esc(item['subject'])}.</small>")
         if ev.get("centuries"):
             parts.append("<details open><summary>Centuries in this match</summary>")
             for c in ev["centuries"]:

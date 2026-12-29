@@ -219,6 +219,41 @@ class CriticalDraftTests(unittest.TestCase):
             self.assertIn("72*", story["posts"][0])
             self.assertLessEqual(critical_draft._x_weight(story["posts"][0]), 280)
 
+    def test_archive_opposing_spells_draft_export_compose(self):
+        # Seed a low-scoring match with two opposing 4-over economical spells (<=24 combined runs)
+        inn1 = [{"over": i, "deliveries": [_ball(0 if i < 4 else 2, batter="A1", non_striker="A2", bowler="SpinA" if i < 4 else "PaceA") for _ in range(6)]} for i in range(20)]
+        inn2 = [{"over": i, "deliveries": [_ball(1 if (i < 4 and b == 0) else (0 if i < 4 else 2), batter="B1", non_striker="B2", bowler="SpinB" if i < 4 else "PaceB") for b in range(6)]} for i in range(20)]
+        # SpinA: 4 ov 0 runs; SpinB: 4 ov 4 runs -> 8 overs, 4 runs combined!
+        doc = {
+            "info": {
+                "teams": ["T1", "T2"], "dates": ["2025-06-15"], "season": "2025", "venue": "Park",
+                "event": {"name": "League"}, "gender": "male", "team_type": "club", "overs": 20,
+                "match_type": "T20", "balls_per_over": 6, "outcome": {"winner": "T2"},
+                "toss": {"winner": "T1", "decision": "bat"},
+                "players": {"T1": ["A1", "A2", "SpinB", "PaceB"], "T2": ["B1", "B2", "SpinA", "PaceA"]},
+                "registry": {"people": {n: n.lower() for n in ("A1", "A2", "SpinB", "PaceB", "B1", "B2", "SpinA", "PaceA")}},
+            },
+            "innings": [
+                {"team": "T1", "overs": inn1},
+                {"team": "T2", "overs": inn2, "target": {"runs": 193, "overs": 20}},
+            ],
+        }
+        raw = json.dumps(doc).encode()
+        catalog.insert(self.db, "m-opp", raw, hashlib.sha256(raw).hexdigest())
+        with TemporaryDirectory() as tmp:
+            zpath = Path(tmp) / "source.zip"
+            with ZipFile(zpath, "w") as zf:
+                zf.writestr("m-opp.json", raw)
+            story = critical_draft.compose(self.db, "m-opp", [zpath], today=date(2025, 6, 20), topic="opposing_spells")
+            self.assertEqual(story["critical_draft"]["topic"], "opposing_spells")
+            self.assertEqual(story["critical_draft"]["source_kind"], "archive")
+            self.assertEqual(len(story["slides"]), 3)
+            self.assertEqual([s["page"] for s in story["slides"]], [1, 2, 3])
+            self.assertIn("8 ov · 4 runs", story["slides"][0]["value"])
+            self.assertIn("no boundaries", story["slides"][1]["detail"])
+            for p in story["posts"]:
+                self.assertLessEqual(critical_draft._x_weight(p), 280)
+
 
 if __name__ == "__main__":
     unittest.main()

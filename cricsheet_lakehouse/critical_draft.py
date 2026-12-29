@@ -14,6 +14,7 @@ from pathlib import Path
 from zipfile import BadZipFile
 
 from . import critical_insights as ci
+from . import record_research as rr
 from .discover import sources
 from .player_names import load_player_names, name_matches_cricsheet, validate_entry
 from .series import export as render_series, validate_slides
@@ -559,8 +560,491 @@ def _replace_with_tracking(text, name_map, player_names, used_names):
     return out
 
 
-def compose(db, match_id, archives, *, today=None, single=False, player_names=None):
-    """Build a deterministic A2.2-compatible story payload from critical_insights.bundle_match."""
+def _result_slide(meta, margin, short_comp, comp, day, is_throwback):
+    """Build the clean public match-result slide shared across thread formats."""
+    inns = [i for i in meta.get("innings", []) if i.get("runs") is not None]
+    title = f"{meta['team1']} vs {meta['team2']}"
+    if len(inns) == 2:
+        value = f"{inns[0]['runs']}/{inns[0]['wickets']} vs {inns[1]['runs']}/{inns[1]['wickets']}"
+    else:
+        value = day
+    unit = margin or f"{meta['team1']} vs {meta['team2']}"
+    is_final = meta.get("stage") == "Final"
+    detail = (
+        f"{short_comp} Final · {meta['venue']} · {day}."
+        if is_final
+        else f"{meta['venue']} · {day}."
+    )
+    prefix = "Final: " if is_final else "Result: "
+    venue_short = _venue_prose(meta["venue"])
+    date_tail = "" if is_throwback else f" ({_human_date(day)})"
+    if len(inns) == 2 and margin and meta.get("winner"):
+        winner = meta["winner"]
+        winner_short = TEAM_SHORT_PROSE.get(winner, winner)
+        margin_tail = margin[len(winner):].strip() if margin.startswith(winner) else margin
+        score_txt = (
+            f"{inns[0]['team']} {inns[0]['runs']}/{inns[0]['wickets']}, "
+            f"{inns[1]['team']} {inns[1]['runs']}/{inns[1]['wickets']}."
+        )
+        post = (
+            f"{prefix}{score_txt} {winner_short} {margin_tail} at {venue_short}{date_tail}."
+            if venue_short
+            else f"{prefix}{score_txt} {winner_short} {margin_tail}{date_tail}."
+        )
+    else:
+        post = f"{prefix}{unit} at {venue_short}{date_tail}."
+    return {
+        "title": title,
+        "value": value,
+        "unit": unit,
+        "detail": detail,
+        "period": day,
+        "scope_label": comp,
+        "text": post,
+    }
+
+
+def _track_pids(pids, player_names, used_names):
+    if not player_names:
+        return
+    for pid in pids:
+        if pid and pid in player_names:
+            used_names[pid] = validate_entry(pid, player_names[pid])
+
+
+def _finalize_story(
+    meta, eyebrow, headline, reason, topic, slides, used_names, today, *,
+    single=False, peer_matches=0, archive_story=False,
+):
+    for idx, s in enumerate(slides, 1):
+        s["page"] = idx
+    thread = len(slides) > 1
+    posts = []
+    for i, s in enumerate(slides, 1):
+        suffix = ""
+        if i == len(slides):
+            suffix += X_CREDIT
+        if thread:
+            suffix += f"\n\n{i}/{len(slides)}"
+        posts.append(_trim_to_x(s["text"], suffix, limit=280))
+    inns = [i for i in meta.get("innings", []) if i.get("runs") is not None]
+    scoreline = (
+        f"{inns[0]['team']} {inns[0]['runs']}/{inns[0]['wickets']} vs "
+        f"{inns[1]['team']} {inns[1]['runs']}/{inns[1]['wickets']}"
+        if len(inns) == 2
+        else f"{meta['team1']} vs {meta['team2']}"
+    )
+    ig_lines = [s["text"] for s in slides]
+    ig_lines.append(f"{meta['venue']} · {meta['date']}.")
+    instagram = "\n\n".join(ig_lines) + "\n\n" + CREDIT + "\n#CricketStats"
+    if len(instagram) > 2200:
+        instagram = instagram[:2190].rsplit(" ", 1)[0] + "..."
+    cfg = {
+        "match_id": meta["match_id"],
+        "sha256": meta["sha256"],
+        "topic": topic,
+        "single": bool(single),
+        "as_of": today.isoformat(),
+    }
+    if archive_story:
+        cfg["source_kind"] = "archive"
+    if used_names:
+        cfg["player_names"] = dict(sorted(used_names.items()))
+    data = {
+        "name": headline,
+        "competition": eyebrow,
+        "date": meta["date"],
+        "match_id": meta["match_id"],
+        "sha256": meta["sha256"],
+        "slides": slides,
+        "posts": posts,
+        "instagram": instagram,
+        "selection": {
+            "automatic": False,
+            "format": "thread" if thread else "single",
+            "reason": reason,
+        },
+        "critical_draft": cfg,
+        "evidence": [
+            {
+                "match_id": meta["match_id"],
+                "sha256": meta["sha256"],
+                "date": meta["date"],
+                "topic": topic,
+                "scoreline": scoreline,
+                "peer_matches": peer_matches,
+            }
+        ],
+    }
+    validate_slides(data)
+    return data
+
+
+def _archive_story(db, meta, archives, today, player_names=None, *, single=False, requested_topic=None):
+    """Build an A2.2 storytelling thread/card from high-impact record_research combined stories."""
+    cards, _ = rr.research(
+        db, archives, today, ids=(meta["match_id"],), names=player_names or {}
+    )
+    if not cards:
+        return None
+    by_topic = {}
+    for c in cards:
+        by_topic.setdefault(c["topic"], []).append(c)
+
+    chosen = None
+    if requested_topic == "archive_chase":
+        chase_cards = [
+            c for c in by_topic.get("individual_score", [])
+            if c["evidence"][0].get("chase_bundle") and c["evidence"][0].get("higher_ranked")
+        ]
+        if chase_cards:
+            chosen = max(chase_cards, key=lambda c: c["evidence"][0].get("runs", 0))
+    elif requested_topic == "dominant_share":
+        share_cards = [
+            c for c in by_topic.get("individual_score", [])
+            if c["evidence"][0].get("share", 0) >= 60.0
+        ]
+        if share_cards:
+            chosen = max(share_cards, key=lambda c: c["evidence"][0].get("share", 0))
+    elif requested_topic:
+        pool = by_topic.get(requested_topic) or []
+        if pool:
+            chosen = max(pool, key=lambda c: (c.get("strength", 0), c["evidence"][0].get("runs", 0)))
+    else:
+        if "multi_century" in by_topic:
+            chosen = by_topic["multi_century"][0]
+        elif "opposing_spells" in by_topic:
+            chosen = by_topic["opposing_spells"][0]
+        else:
+            # Prefer Wolvaardt-style chase dominance bundles (knock + big stand + higher-ranked curiosity)
+            chase_cards = [
+                c for c in by_topic.get("individual_score", [])
+                if c["evidence"][0].get("chase_bundle") and c["evidence"][0].get("higher_ranked")
+            ]
+            if chase_cards:
+                chosen = max(chase_cards, key=lambda c: c["evidence"][0].get("runs", 0))
+            else:
+                share_cards = [
+                    c for c in by_topic.get("individual_score", [])
+                    if c["evidence"][0].get("share", 0) >= 60.0 and c["evidence"][0].get("runs", 0) < 100
+                ]
+                if share_cards:
+                    chosen = max(share_cards, key=lambda c: c["evidence"][0].get("share", 0))
+    if not chosen:
+        return None
+
+    ev = chosen["evidence"][0]
+    topic = chosen["topic"]
+    comp = meta["competition"] or meta["level"].title()
+    short_comp = _short_comp(comp)
+    day = meta["date"]
+    margin = _match_margin(meta)
+    age_days = (today - date.fromisoformat(day)).days
+    is_throwback = age_days > 30
+    year = day[:4]
+    throwback_prefix = f"Throwback to {year}: " if is_throwback else ""
+    eyebrow = f"{comp} · Throwback ({year})" if is_throwback else comp
+    scope_label = f"{meta['team1']} vs {meta['team2']}"
+    used_names = {}
+    inns = [i for i in meta.get("innings", []) if i.get("runs") is not None]
+
+    if topic == "multi_century":
+        cents = ev["centuries"]
+        fivefers = ev.get("five_wicket_hauls") or []
+        _track_pids(
+            [c["player_id"] for c in cents] + [f["player_id"] for f in fivefers],
+            player_names,
+            used_names,
+        )
+        fmt_r = chosen["history"].get("format")
+        fmt_plain = _plain_innings_scope(meta)
+        n_c = ev["centuries_count"]
+        total_cent_runs = sum(c["runs"] for c in cents)
+        cent_short = " · ".join(
+            f"{c['display_name']} {c['runs']}{'*' if c['not_out'] else ''} ({c['balls']})"
+            for c in cents
+        )
+        if fivefers:
+            ff = fivefers[0]
+            s1 = {
+                "title": "Three centuries & a five-wicket haul" if n_c == 3 else f"{n_c} centuries & a five-wicket haul",
+                "value": f"{n_c} & {ff['wickets']}/{ff['conceded']}",
+                "unit": f"1st of {fmt_r['denominator']:,} recorded {fmt_plain}s" if fmt_r else f"{n_c} centuries + {ff['wickets']}/{ff['conceded']}",
+                "detail": (
+                    f"{cent_short}. {ff['display_name']} also took {ff['wickets']}/{ff['conceded']}."
+                ),
+                "period": day,
+                "scope_label": scope_label,
+                "text": (
+                    f"{throwback_prefix}{n_c} centuries and a five-wicket haul in one {fmt_plain}: "
+                    f"{cent_short}, plus {ff['display_name']} {ff['wickets']}/{ff['conceded']}."
+                ),
+            }
+        else:
+            s1 = {
+                "title": chosen["headline"],
+                "value": f"{n_c} centuries",
+                "unit": f"{total_cent_runs} combined runs",
+                "detail": f"{cent_short}.",
+                "period": day,
+                "scope_label": scope_label,
+                "text": f"{throwback_prefix}{chosen['headline']}: {cent_short}.",
+            }
+        s2 = {
+            "title": "The centurions",
+            "value": f"{total_cent_runs}",
+            "unit": f"combined runs across {n_c} hundreds",
+            "detail": " · ".join(
+                f"{c['display_name']} ({c['team']}): {c['runs']}{'*' if c['not_out'] else ''} off {c['balls']} "
+                f"({c['fours']} four{'s' if c['fours'] != 1 else ''}, {c['sixes']} six{'es' if c['sixes'] != 1 else ''})"
+                for c in cents
+            ) + ".",
+            "period": day,
+            "scope_label": scope_label,
+            "text": " ".join(
+                f"{c['display_name']} made {c['runs']}{'*' if c['not_out'] else ''} off {c['balls']} for {c['team']}."
+                for c in cents
+            ),
+        }
+        prior_ge = ev.get("prior_matches_with_as_many") or 0
+        prior_n = fmt_r["prior"] if fmt_r else 0
+        higher_m = ev.get("higher_century_matches") or []
+        higher_note = (
+            f" Only {higher_m[0]['teams'][0]} vs {higher_m[0]['teams'][1]} ({higher_m[0]['date'][:4]}, "
+            f"{higher_m[0]['centuries_count']} centuries) had more."
+            if higher_m
+            else ""
+        )
+        if fivefers and ev.get("prior_matches_with_combo") == 0:
+            s3 = {
+                "title": f"How rare in {fmt_plain}s?",
+                "value": f"0 of {prior_n:,}",
+                "unit": "earlier matches had both",
+                "detail": (
+                    f"Only {prior_ge} of {prior_n:,} earlier recorded {fmt_plain} matches had {n_c}+ centuries, "
+                    f"and none featured a five-wicket haul.{higher_note}"
+                ),
+                "period": day,
+                "scope_label": scope_label,
+                "text": (
+                    f"Only {prior_ge} of {prior_n:,} earlier recorded {fmt_plain}s had {n_c}+ centuries "
+                    f"— and none also had a five-wicket haul.{higher_note}"
+                ),
+            }
+        else:
+            s3 = {
+                "title": f"How rare in {fmt_plain}s?",
+                "value": f"{prior_ge} of {prior_n:,}",
+                "unit": f"earlier matches had {n_c}+ centuries",
+                "detail": f"Only {prior_ge} of {prior_n:,} earlier recorded {fmt_plain} matches had {n_c}+ centuries.{higher_note}",
+                "period": day,
+                "scope_label": scope_label,
+                "text": f"Only {prior_ge} of {prior_n:,} earlier recorded {fmt_plain} matches had {n_c}+ centuries.{higher_note}",
+            }
+        s4 = _result_slide(meta, margin, short_comp, comp, day, is_throwback)
+        slides = [s1] if single else [s1, s2, s3, s4]
+        return _finalize_story(
+            meta, eyebrow, chosen["headline"], chosen["angle"], topic, slides,
+            used_names, today, single=single, peer_matches=prior_n, archive_story=True,
+        )
+
+    if topic == "opposing_spells":
+        sp1, sp2 = ev["spells"]
+        _track_pids([sp1["player_id"], sp2["player_id"]], player_names, used_names)
+        comb_runs = ev["combined_conceded"]
+        comb_ov = rr._overs_text(ev["combined_legal_balls"])
+        comb_dots = ev["combined_dots"]
+        comb_bnds = ev["combined_boundaries"]
+        comb_econ = ev["combined_economy"]
+        oth_econ = ev["other_bowlers_economy"]
+        pool_r = chosen["history"].get("competition" if meta["level"] == "club" else "format") or chosen["history"].get("format")
+        pool_name = short_comp if (meta["level"] == "club" and meta.get("competition")) else _plain_innings_scope(meta)
+        prior_le = (pool_r["rank"] - 1) + pool_r["prior_ties"] if pool_r else 0
+        prior_n = pool_r["prior"] if pool_r else 0
+        s1 = {
+            "title": f"{sp1['player']} & {sp2['player']}",
+            "value": f"{comb_ov} ov · {comb_runs} runs",
+            "unit": f"{sp1['player']} {sp1['wickets']}/{sp1['charged_runs']} · {sp2['player']} {sp2['wickets']}/{sp2['charged_runs']}",
+            "detail": (
+                f"Two opposing bowlers combined for {comb_runs} runs in {comb_ov} overs "
+                f"({comb_econ:.2f} economy vs {oth_econ:.2f} by the other bowlers)."
+            ),
+            "period": day,
+            "scope_label": scope_label,
+            "text": (
+                f"{throwback_prefix}{comb_ov} overs, {comb_runs} runs, two bowlers on opposite sides: "
+                f"{sp1['player']} ({sp1['wickets']}/{sp1['charged_runs']}) for {sp1['team']} and "
+                f"{sp2['player']} ({sp2['wickets']}/{sp2['charged_runs']}) for {sp2['team']}."
+            ),
+        }
+        bnd_txt = "no boundaries" if comb_bnds == 0 else f"just {comb_bnds} {'boundary' if comb_bnds == 1 else 'boundaries'}"
+        s2 = {
+            "title": f"How rare in {pool_name}?",
+            "value": f"{prior_le} of {prior_n:,}",
+            "unit": f"earlier {pool_name} matches matched or beat it",
+            "detail": (
+                f"Together they bowled {comb_dots} dot balls ({sp1['dots']} + {sp2['dots']}) "
+                f"and conceded {bnd_txt} across {ev['combined_legal_balls']} legal balls."
+            ),
+            "period": day,
+            "scope_label": scope_label,
+            "text": (
+                f"They bowled {comb_dots} dots and conceded {bnd_txt} ({comb_econ:.2f} economy vs {oth_econ:.2f} by the rest). "
+                f"Only {prior_le} of {prior_n:,} earlier {pool_name} matches matched or beat {comb_runs} combined runs."
+            ),
+        }
+        s3 = _result_slide(meta, margin, short_comp, comp, day, is_throwback)
+        slides = [s1] if single else [s1, s2, s3]
+        return _finalize_story(
+            meta, eyebrow, chosen["headline"], chosen["angle"], topic, slides,
+            used_names, today, single=single, peer_matches=prior_n, archive_story=True,
+        )
+
+    if topic == "individual_score" and ev.get("chase_bundle") and ev.get("higher_ranked"):
+        cb = ev["chase_bundle"]
+        hr = ev["higher_ranked"]
+        pid = chosen["player_id"]
+        bat_row = db.execute(
+            "SELECT player FROM figures WHERE match_id=? AND player_id=? LIMIT 1",
+            (meta["match_id"], pid),
+        ).fetchone()
+        player = _display_name(bat_row[0] if bat_row else "", pid, player_names, used_names)
+        _track_pids([h["player_id"] for h in hr], player_names, used_names)
+        # Resolve stand partner display name cleanly
+        stand_row = db.execute(
+            "SELECT first_batter, second_batter FROM partnerships WHERE match_id=? AND number=2 ORDER BY runs DESC LIMIT 1",
+            (meta["match_id"],),
+        ).fetchone()
+        partner_txt = ""
+        if stand_row:
+            pid_map = {
+                raw: p for p, raw in db.execute(
+                    "SELECT player_id, player FROM figures WHERE match_id=? AND number=2",
+                    (meta["match_id"],),
+                )
+            }
+            p_names = [
+                _display_name(raw, pid_map.get(raw), player_names, used_names)
+                for raw in stand_row
+            ]
+            partner_txt = " & ".join(p_names)
+        runs, balls = ev["runs"], ev["balls"]
+        own_sr = round(100 * runs / balls, 1) if balls else 0.0
+        chase_r = chosen["history"].get("successful chase")
+        rank_num = chase_r["rank"] if chase_r else 3
+        denom = chase_r["denominator"] if chase_r else 0
+        fmt_plain = _plain_innings_scope(meta)
+        first_team, second_team = inns[0]["team"], inns[1]["team"]
+        headline = f"{first_team} made {inns[0]['runs']}. {second_team} needed {cb['overs_used']} overs."
+        s1 = {
+            "title": headline,
+            "value": f"{runs}",
+            "unit": f"off {balls} balls · {player}",
+            "detail": (
+                f"{cb['boundary_runs']} runs in boundaries ({ev['fours']} fours, {ev['sixes']} sixes) "
+                f"as {second_team} chased {cb['target']} with {cb['balls_left']} balls left."
+            ),
+            "period": day,
+            "scope_label": scope_label,
+            "text": (
+                f"{throwback_prefix}{first_team} made {inns[0]['runs']}. {second_team} needed just {cb['overs_used']} overs: "
+                f"{player} smashed {runs} off {balls} ({cb['boundary_runs']} in boundaries) with {cb['balls_left']} balls left."
+            ),
+        }
+        stand_pct = round(100 * cb["best_stand_runs"] / inns[1]["runs"])
+        s2 = {
+            "title": "The decisive stand",
+            "value": f"{cb['best_stand_runs']}",
+            "unit": f"off {cb['best_stand_balls']} balls · {partner_txt or second_team}",
+            "detail": (
+                f"The {cb['best_stand_runs']}-run partnership supplied {stand_pct}% of "
+                f"{rr._possessive(second_team)} {inns[1]['runs']} against {first_team}."
+            ),
+            "period": day,
+            "scope_label": scope_label,
+            "text": (
+                f"{partner_txt or second_team} put on {cb['best_stand_runs']} off {cb['best_stand_balls']} balls "
+                f"— {stand_pct}% of {rr._possessive(second_team)} chase."
+            ),
+        }
+        higher_str = _join_list_draft(
+            [
+                f"{h['player']} ({h['runs']} off {h['balls']}, chasing {h['target']})"
+                for h in hr
+            ]
+        )
+        sr_note = (
+            f" {player}'s strike rate ({own_sr:.1f}) was faster than both."
+            if ev.get("highest_sr_among_top") and len(hr) == 2
+            else f" {player} struck at {own_sr:.1f}."
+        )
+        s3 = {
+            "title": f"#{rank_num} in {denom:,} chases",
+            "value": f"#{rank_num}",
+            "unit": f"of {denom:,} recorded {fmt_plain} chases",
+            "detail": f"Only {higher_str} scored more in recorded successful {fmt_plain} chases.{sr_note}",
+            "period": day,
+            "scope_label": scope_label,
+            "text": (
+                f"Ranked #{rank_num} of {denom:,} recorded successful {fmt_plain} chases — "
+                f"behind only {higher_str}.{sr_note}"
+            ),
+        }
+        s4 = _result_slide(meta, margin, short_comp, comp, day, is_throwback)
+        slides = [s1] if single else [s1, s2, s3, s4]
+        return _finalize_story(
+            meta, eyebrow, headline, chosen["angle"], "archive_chase", slides,
+            used_names, today, single=single, peer_matches=denom - 1 if denom else 0, archive_story=True,
+        )
+
+    if topic == "individual_score" and ev.get("share", 0) >= 60.0:
+        pid = chosen["player_id"]
+        bat_row = db.execute(
+            "SELECT player, outs FROM figures WHERE match_id=? AND player_id=? LIMIT 1",
+            (meta["match_id"], pid),
+        ).fetchone()
+        player = _display_name(bat_row[0] if bat_row else "", pid, player_names, used_names)
+        star = "*" if (bat_row and bat_row[1] == 0) else ""
+        runs, balls = ev["runs"], ev["balls"]
+        share = ev["share"]
+        inn_no = ev["innings"]
+        inn_obj = next((x for x in inns if x["number"] == inn_no), inns[-1])
+        rest_all = inn_obj["runs"] - runs
+        s1 = {
+            "title": f"{player} · {share:g}% of the total",
+            "value": f"{runs}{star}",
+            "unit": f"of {rr._possessive(inn_obj['team'])} {inn_obj['runs']} ({balls} balls)",
+            "detail": (
+                f"Everyone else, including {ev['extras']} extras, added just {rest_all}. "
+                f"{ev['fours']} fours and {ev['sixes']} sixes accounted for {4 * ev['fours'] + 6 * ev['sixes']} runs."
+            ),
+            "period": day,
+            "scope_label": scope_label,
+            "text": (
+                f"{throwback_prefix}One batter, {share:g}% of the team total: "
+                f"{player} made {runs}{star} off {balls} as {inn_obj['team']} finished on {inn_obj['runs']}/{inn_obj['wickets']}. "
+                f"Everyone else, including {ev['extras']} extras, added just {rest_all}."
+            ),
+        }
+        s2 = _result_slide(meta, margin, short_comp, comp, day, is_throwback)
+        slides = [s1] if single else [s1, s2]
+        return _finalize_story(
+            meta, eyebrow, chosen["headline"], chosen["angle"], "dominant_share", slides,
+            used_names, today, single=single, peer_matches=0, archive_story=True,
+        )
+    return None
+
+
+def _join_list_draft(items):
+    if not items:
+        return ""
+    if len(items) == 1:
+        return items[0]
+    return ", ".join(items[:-1]) + " and " + items[-1]
+
+
+def compose(db, match_id, archives, *, today=None, single=False, player_names=None, topic=None):
+    """Build a deterministic A2.2-compatible story payload from critical or archive research."""
     today = today or india_today()
     meta = ci.load_match_meta(db, match_id)
     if not meta:
@@ -572,8 +1056,25 @@ def compose(db, match_id, archives, *, today=None, single=False, player_names=No
     if not doc:
         raise ValueError(f"Verified source archive missing for match {match_id}")
 
+    # Archive combined stories (three centuries + 5-fer, opposing spells, chase dominance, dominant share)
+    if topic in ("multi_century", "opposing_spells", "archive_chase", "dominant_share"):
+        arch = _archive_story(db, meta, archives, today, player_names=player_names, single=single, requested_topic=topic)
+        if arch:
+            return arch
+        raise ValueError(f"No qualifying {topic} archive story for match {match_id}")
+
     model = ci._cached_model(db, meta, {})
     bundle = ci.bundle_match(db, meta, ci.CriticalRules(), doc=doc, model=model)
+
+    # Prefer rich archive combined stories unless this match has a flagship BBL/competition record or WPA turning point.
+    if topic is None and (
+        not bundle
+        or (not bundle.get("is_record") and bundle["quick_post"]["topic"] != "turning_point_wpa")
+    ):
+        arch = _archive_story(db, meta, archives, today, player_names=player_names, single=single)
+        if arch:
+            return arch
+
     if meta.get("stage") == "Final":
         final_chase = _unbeaten_chase_story(db, meta, today, player_names=player_names)
         if final_chase and (
@@ -696,8 +1197,8 @@ def compose(db, match_id, archives, *, today=None, single=False, player_names=No
     return data
 
 
-def export_match(root, match_id, out, *, channel="msedge", brand_dir=None, single=False, today=None, names_path=None):
-    """Compose and render an A2.2 critical-insight draft into a new local folder."""
+def export_match(root, match_id, out, *, channel="msedge", brand_dir=None, single=False, today=None, names_path=None, topic=None):
+    """Compose and render an A2.2 critical-insight or combined archive draft into a new local folder."""
     root = Path(root)
     out = Path(out)
     if out.exists():
@@ -708,10 +1209,11 @@ def export_match(root, match_id, out, *, channel="msedge", brand_dir=None, singl
     player_names = load_player_names(names_path if names_path else root / "player-names.json")
     with closing(sqlite3.connect((root / "analytics.sqlite").resolve().as_uri() + "?mode=ro", uri=True)) as db:
         db.execute("BEGIN")
-        data = compose(db, match_id, archives, today=today, single=single, player_names=player_names)
+        data = compose(db, match_id, archives, today=today, single=single, player_names=player_names, topic=topic)
     render_series(data, out, channel, brand_dir=brand_dir)
     return {
         "match_id": match_id,
+        "topic": data["critical_draft"]["topic"],
         "headline": data["name"],
         "slides": len(data["slides"]),
         "verified_player_names": sorted(data["critical_draft"].get("player_names", {})),
@@ -726,6 +1228,7 @@ def main(argv=None):
     p.add_argument("--out", type=Path, required=True, help="New local draft directory")
     p.add_argument("--root", type=Path, default=Path("data"))
     p.add_argument("--names", type=Path, help="Optional verified player-names.json path (default data/player-names.json)")
+    p.add_argument("--topic", help="Optional explicit story topic (e.g. multi_century, opposing_spells, archive_chase, dominant_share)")
     p.add_argument("--single", action="store_true", help="Render a single hero card instead of a thread")
     p.add_argument("--channel", default="msedge")
     p.add_argument("--brand-dir", type=Path)
@@ -733,7 +1236,8 @@ def main(argv=None):
     try:
         res = export_match(
             args.root, args.match_id, args.out,
-            channel=args.channel, brand_dir=args.brand_dir, single=args.single, names_path=args.names,
+            channel=args.channel, brand_dir=args.brand_dir, single=args.single,
+            names_path=args.names, topic=args.topic,
         )
         print(json.dumps(res, indent=2))
     except (OSError, ValueError, KeyError, sqlite3.Error, BadZipFile) as exc:

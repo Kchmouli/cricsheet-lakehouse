@@ -170,6 +170,7 @@ def verify(folder, platform, root=Path("data")):
                     pid: validate_entry(pid, entry)
                     for pid, entry in used_names.items()
                 }
+                req_topic = cfg.get("topic") if cfg.get("source_kind") == "archive" else None
                 expected = compose_critical(
                     db,
                     mid,
@@ -177,6 +178,7 @@ def verify(folder, platform, root=Path("data")):
                     today=date.fromisoformat(cfg["as_of"]),
                     single=bool(cfg.get("single")),
                     player_names=verified_names,
+                    topic=req_topic,
                 )
                 require(expected == s, "Critical insight evidence or copy changed")
                 dates = {s["date"]}
