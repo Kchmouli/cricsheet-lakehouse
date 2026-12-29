@@ -1,4 +1,5 @@
 """Archive research cards. No posts, approvals or changes to the catalog."""
+
 import argparse
 import hashlib
 import json
@@ -7,6 +8,7 @@ from collections import Counter, defaultdict
 from contextlib import closing
 from datetime import date
 from functools import lru_cache
+from itertools import pairwise
 from pathlib import Path
 from zipfile import BadZipFile
 
@@ -35,18 +37,29 @@ def rank(value, sample, *, low=False, members=False):
     ties = [key for v, _, key in sample if v == value]
     dates = [d for _, d, _ in sample]
     keys = [key for _, _, key in sample]
-    return dict(value=value, order="lowest" if low else "highest", rank=1 + better,
-                prior=len(sample), denominator=len(sample) + 1, prior_ties=len(ties),
-                first=min(dates), last=max(dates), tied_ids=ties[:5],
-                closest=sorted(sample, key=lambda x: abs(x[0]-value))[:3],
-                coverage="available archive", membership=hashlib.sha256(
-                    "\n".join(keys).encode()).hexdigest(),
-                **({"evidence_ids": keys} if members else {}))
+    return dict(
+        value=value,
+        order="lowest" if low else "highest",
+        rank=1 + better,
+        prior=len(sample),
+        denominator=len(sample) + 1,
+        prior_ties=len(ties),
+        first=min(dates),
+        last=max(dates),
+        tied_ids=ties[:5],
+        closest=sorted(sample, key=lambda x: abs(x[0] - value))[:3],
+        coverage="available archive",
+        membership=hashlib.sha256("\n".join(keys).encode()).hexdigest(),
+        **({"evidence_ids": keys} if members else {}),
+    )
 
 
 def match_rows(db, before):
     # A catalog start date alone cannot establish that a Test had ended.
-    return list(rows(db, """
+    return list(
+        rows(
+            db,
+            """
         SELECT m.*, d.end_date, c.venue_key, c.canonical_format, c.stage,
                t.method, t.target_overs, t.target_runs, t.scheduled,
                a.team first_team, b.team second_team,
@@ -57,20 +70,32 @@ def match_rows(db, before):
         LEFT JOIN innings b ON b.match_id=m.match_id AND b.number=2 AND b.forfeited=0
         WHERE d.end_date<? AND d.end_date>=m.date AND NOT EXISTS
           (SELECT 1 FROM lineup_conflicts x WHERE x.match_id=m.match_id)
-        ORDER BY m.date,m.match_id""", (before.isoformat(),)))
+        ORDER BY m.date,m.match_id""",
+            (before.isoformat(),),
+        )
+    )
 
 
 def standard(m):
     quota = {"T20": 20, "IT20": 20, "ODI": 50, "ODM": 50}.get(m["canonical_format"])
-    return bool(quota and m["balls_per_over"] == 6 and m["result"] == "win" and m["winner"]
-                and m["method"] is None and m["scheduled"] == m["target_overs"] == quota
-                and m["first_runs"] is not None and m["target_runs"] == m["first_runs"] + 1
-                and m["second_runs"] is not None and m["first_runs"] != m["second_runs"]
-                and m["winner"] == (m["first_team"] if m["first_runs"] > m["second_runs"] else m["second_team"]))
+    return bool(
+        quota
+        and m["balls_per_over"] == 6
+        and m["result"] == "win"
+        and m["winner"]
+        and m["method"] is None
+        and m["scheduled"] == m["target_overs"] == quota
+        and m["first_runs"] is not None
+        and m["target_runs"] == m["first_runs"] + 1
+        and m["second_runs"] is not None
+        and m["first_runs"] != m["second_runs"]
+        and m["winner"]
+        == (m["first_team"] if m["first_runs"] > m["second_runs"] else m["second_team"])
+    )
 
 
 def complete(cuts, start, end):
-    return all(n in cuts and cuts[n][2] == n*6 for n in range(start, end+1))
+    return all(n in cuts and cuts[n][2] == n * 6 for n in range(start, end + 1))
 
 
 QUALIFICATIONS = {
@@ -92,13 +117,14 @@ def positions(stands):
     seen = {}
     for a, b in stands:
         fresh = {a, b} - seen.keys()
-        slot = "opener" if not seen else len(seen)+1 if len(fresh) == 1 else None
+        slot = "opener" if not seen else len(seen) + 1 if len(fresh) == 1 else None
         seen.update(dict.fromkeys(fresh, slot))
     return seen
 
 
 class History:
     """One format pool at a time, shared across all selected matches in that pool."""
+
     def __init__(self, db, matches, members):
         self.matches = matches
         self.members = members
@@ -111,16 +137,30 @@ class History:
         self.stands = []
         for m in matches:
             mid = m["match_id"]
-            for i in rows(db, "SELECT * FROM innings WHERE match_id=? AND forfeited=0 ORDER BY number", (mid,)):
+            for i in rows(
+                db,
+                "SELECT * FROM innings WHERE match_id=? AND forfeited=0 ORDER BY number",
+                (mid,),
+            ):
                 n = i["number"]
                 key = f"{mid}/{n}"
                 args = mid, n
-                stands = list(rows(db, "SELECT first_batter,second_batter,runs,stand FROM partnerships "
-                                   "WHERE match_id=? AND number=? ORDER BY stand", args))
+                stands = list(
+                    rows(
+                        db,
+                        "SELECT first_batter,second_batter,runs,stand FROM partnerships "
+                        "WHERE match_id=? AND number=? ORDER BY stand",
+                        args,
+                    )
+                )
                 slots = positions([s[:2] for s in stands])
                 for a, b, runs, stand in stands:
                     self.stands.append((m, i, runs, f"{key}/stand{stand}"))
-                for f in rows(db, "SELECT * FROM figures WHERE match_id=? AND number=? ORDER BY player_id", args):
+                for f in rows(
+                    db,
+                    "SELECT * FROM figures WHERE match_id=? AND number=? ORDER BY player_id",
+                    args,
+                ):
                     pid = f["player_id"]
                     if f["batted"]:
                         record = (m, i, f, slots.get(f["player"]), f"{key}/{pid}")
@@ -133,13 +173,20 @@ class History:
                 self.totals.append((m, i))
                 if m["scheduled"] != 20:
                     continue
-                cuts = {o: (s, w, b) for o, s, w, b in rows(db, """
+                cuts = {
+                    o: (s, w, b)
+                    for o, s, w, b in rows(
+                        db,
+                        """
                     SELECT over_number,score,fallen,legal FROM progression
-                    WHERE match_id=? AND number=? AND (over_number<=6 OR over_number>=15)""", args)}
-                if complete(cuts,1,6):
+                    WHERE match_id=? AND number=? AND (over_number<=6 OR over_number>=15)""",
+                        args,
+                    )
+                }
+                if complete(cuts, 1, 6):
                     self.openings.append((m, i, *cuts[6][:2]))
-                if complete(cuts,15,20):
-                    self.finishes.append((m, i, cuts[20][0]-cuts[15][0]))
+                if complete(cuts, 15, 20):
+                    self.finishes.append((m, i, cuts[20][0] - cuts[15][0]))
 
     def compare(self, m, i, value, observations, *, low=False, bowling=False):
         pools = defaultdict(list)
@@ -154,17 +201,27 @@ class History:
                     pools["season"].append(row)
             if m["level"] == "club" and m["competition"] != p["competition"]:
                 continue
-            for key, label in (("team","team"), ("opponent","opposition")):
-                if side_key(m["competition"],i[key]) == side_key(p["competition"],other[key]):
-                    pools[("opposition" if key=="team" else "team") if bowling else label].append(row)
+            for key, label in (("team", "team"), ("opponent", "opposition")):
+                if side_key(m["competition"], i[key]) == side_key(
+                    p["competition"], other[key]
+                ):
+                    pools[
+                        ("opposition" if key == "team" else "team")
+                        if bowling
+                        else label
+                    ].append(row)
             if m["venue_key"] and m["venue_key"] == p["venue_key"]:
                 pools["venue"].append(row)
-        return {k: rank(value, v, low=low, members=self.members) for k, v in pools.items()}
+        return {
+            k: rank(value, v, low=low, members=self.members) for k, v in pools.items()
+        }
 
     def batting_ranks(self, m, i, f, slot):
         value, pid = f["runs"], f["player_id"]
         pools = defaultdict(list)
         losing = m["result"] == "win" and m["winner"] == i["opponent"]
+        successful_chase = i["number"] == 2 and standard(m) and m["winner"] == i["team"]
+
         def scores():
             for p, other, batter, position, key in self.batting:
                 if p["end_date"] >= m["date"]:
@@ -181,12 +238,19 @@ class History:
                     pools["losing scores"].append(row)
                     if m["competition"] and m["competition"] == p["competition"]:
                         pools["competition losing scores"].append(row)
-                if i["number"] == 2 and standard(m) and m["winner"] == i["team"]:
-                    if other["number"] == 2 and standard(p) and p["winner"] == other["team"]:
-                        pools["successful chase"].append(row)
+                if (
+                    successful_chase
+                    and other["number"] == 2
+                    and p["winner"] == other["team"]
+                    and standard(p)
+                ):
+                    pools["successful chase"].append(row)
                 yield p, other, v, key
+
         result = self.compare(m, i, value, scores())
-        result.update({k: rank(value, v, members=self.members) for k, v in pools.items()})
+        result.update(
+            {k: rank(value, v, members=self.members) for k, v in pools.items()}
+        )
         return result
 
 
@@ -196,7 +260,7 @@ def passage(inn, start, stop):
     wicket_balls = []
     legal_count = 0
     for over in inn["overs"]:
-        if not start <= over["over"]+1 <= stop:
+        if not start <= over["over"] + 1 <= stop:
             continue
         for ball in over["deliveries"]:
             total = ball["runs"]["total"]
@@ -204,19 +268,30 @@ def passage(inn, start, stop):
             extras = ball.get("extras", {})
             legal = "wides" not in extras and "noballs" not in extras
             legal_count += legal
-            dots = dots+1 if legal and not total else 0
+            dots = dots + 1 if legal and not total else 0
             longest = max(longest, dots)
             name = ball["bowler"]
-            spells[name] += ball["runs"]["batter"] + extras.get("wides", 0) + extras.get("noballs", 0)
+            spells[name] += (
+                ball["runs"]["batter"]
+                + extras.get("wides", 0)
+                + extras.get("noballs", 0)
+            )
             for w in ball.get("wickets", []):
                 fallen += w["kind"] not in NOT_OUT
                 if w["kind"] not in NOT_OUT:
                     wicket_balls.append(legal_count)
                 wickets[name] += w["kind"] in CREDIT
-    cluster = max((sum(a<=b<a+12 for b in wicket_balls) for a in wicket_balls),default=0)
-    return dict(runs=runs, wickets=fallen, longest_dot_sequence=longest,
-                wicket_legal_counts=wicket_balls, most_wickets_within_12_balls=cluster,
-                bowlers={b: dict(runs=r, wickets=wickets[b]) for b, r in spells.items()})
+    cluster = max(
+        (sum(a <= b < a + 12 for b in wicket_balls) for a in wicket_balls), default=0
+    )
+    return {
+        "runs": runs,
+        "wickets": fallen,
+        "longest_dot_sequence": longest,
+        "wicket_legal_counts": wicket_balls,
+        "most_wickets_within_12_balls": cluster,
+        "bowlers": {b: {"runs": r, "wickets": wickets[b]} for b, r in spells.items()},
+    }
 
 
 def batting_detail(inn, name):
@@ -235,7 +310,13 @@ def batting_detail(inn, name):
                 balls += 1
                 if balls in (10, 20, 30, 40, 50) or balls % 50 == 0:
                     splits.append((balls, runs))
-    return dict(fours=fours, sixes=sixes, cumulative=splits, balls=balls, runs=runs)
+    return {
+        "fours": fours,
+        "sixes": sixes,
+        "cumulative": splits,
+        "balls": balls,
+        "runs": runs,
+    }
 
 
 def streak(values):
@@ -256,218 +337,477 @@ def recovery_stand(inn):
         for ball in over["deliveries"]:
             pair = sorted((ball["batter"], ball["non_striker"]))
             if not stands or stands[-1]["pair"] != pair:
-                stands.append(dict(pair=pair, runs_after_six=0, legal_balls=0))
+                stands.append({"pair": pair, "runs_after_six": 0, "legal_balls": 0})
             stands[-1]["runs_after_six"] += ball["runs"]["total"]
-            stands[-1]["legal_balls"] += not {"wides","noballs"}.intersection(ball.get("extras",{}))
-    return max(stands,key=lambda r:r["runs_after_six"],default=None)
+            stands[-1]["legal_balls"] += not {"wides", "noballs"}.intersection(
+                ball.get("extras", {})
+            )
+    return max(stands, key=lambda r: r["runs_after_six"], default=None)
 
-def investigate(db, history, m, doc, names, today, pair=None, linked=False, posting=None):
+
+def investigate(
+    db, history, m, doc, names, today, pair=None, linked=False, posting=None
+):
     mid = m["match_id"]
-    played = [i for i in rows(db, "SELECT * FROM innings WHERE match_id=? AND forfeited=0 ORDER BY number", (mid,))]
+    played = [
+        i
+        for i in rows(
+            db,
+            "SELECT * FROM innings WHERE match_id=? AND forfeited=0 ORDER BY number",
+            (mid,),
+        )
+    ]
     replay = {i["innings"]: i for i in reconstruct_batting_order(doc)}
     if not played or set(replay) != {i["number"] for i in played}:
         return []
-    if any((i["runs"], i["wickets"], i["legal_balls"]) !=
-           tuple(replay[i["number"]][k] for k in ("total_runs", "total_wickets", "total_legal_balls"))
-           for i in played):
+    if any(
+        (i["runs"], i["wickets"], i["legal_balls"])
+        != tuple(
+            replay[i["number"]][k]
+            for k in ("total_runs", "total_wickets", "total_legal_balls")
+        )
+        for i in played
+    ):
         return []
-    anniversary = m["date"][5:] == (posting or today).isoformat()[5:] and m["date"][:4] < str((posting or today).year)
+    anniversary = m["date"][5:] == (posting or today).isoformat()[5:] and m["date"][
+        :4
+    ] < str((posting or today).year)
     findings = []
-    outcome = f"{m['winner']} won" if m["result"] == "win" and m["winner"] else m["result"]
+    outcome = (
+        f"{m['winner']} won" if m["result"] == "win" and m["winner"] else m["result"]
+    )
     results = [f"{i['team']} {i['runs']}/{i['wickets']}" for i in played]
     sides = {m["team1"], m["team2"]}
-    previous = [p for p in reversed(history.matches) if p["end_date"] < m["date"] and
-                (m["level"] != "club" or p["competition"] == m["competition"])]
+    previous = [
+        p
+        for p in reversed(history.matches)
+        if p["end_date"] < m["date"]
+        and (m["level"] != "club" or p["competition"] == m["competition"])
+    ]
     meetings = [p for p in previous if {p["team1"], p["team2"]} == sides]
     for i in played:
         n, side, other = i["number"], i["team"], i["opponent"]
-        raw = doc["innings"][n-1]
+        raw = doc["innings"][n - 1]
         args = mid, n
-        figures = list(rows(db, "SELECT * FROM figures WHERE match_id=? AND number=? ORDER BY runs DESC,player_id", args))
+        figures = list(
+            rows(
+                db,
+                "SELECT * FROM figures WHERE match_id=? AND number=? ORDER BY runs DESC,player_id",
+                args,
+            )
+        )
         bat = [f for f in figures if f["batted"]]
         bowl = sorted((f for f in figures if f["wickets"]), key=lambda f: -f["wickets"])
         extras = i["runs"] - sum(f["runs"] for f in bat)
         if extras < 0:
             return []
+
         def display(f):
             return resolve_name(f["player"], f["player_id"], names)
-        def add(topic, title, text, why, visual, ranks=None, *, pid=None, subject=side, detail=None, strength=1):
-            qualification = QUALIFICATIONS.get(topic, "Individual batting innings, including not-outs and adjusted games. Losing scores require a defeat.")
+
+        def add(
+            topic,
+            title,
+            text,
+            why,
+            visual,
+            ranks=None,
+            *,
+            pid=None,
+            subject=side,
+            detail=None,
+            strength=1,
+            innings=i,
+            extras=extras,
+        ):
+            qualification = QUALIFICATIONS.get(
+                topic,
+                "Individual batting innings, including not-outs and adjusted games. Losing scores require a defeat.",
+            )
             for record in (ranks or {}).values():
                 record["qualification"] = qualification
-            evidence = dict(match_id=mid, sha256=m["sha256"], innings=n, date=m["date"],
-                            end=m["end_date"], scorecard=results, outcome=outcome, extras=extras,
-                            method=m["method"], scheduled=m["scheduled"], target=m["target_runs"],
-                            super_over=any(x.get("super_over") for x in doc["innings"]),
-                            previous_meetings=len(meetings),
-                            meeting_wins=dict(Counter(p["winner"] for p in meetings if p["result"] == "win")),
-                            meeting_ids=[p["match_id"] for p in meetings],
-                            location=m["venue_key"], season=m["season"], level=m["level"],
-                            format=m["canonical_format"], balls_per_over=m["balls_per_over"],
-                            opponent=other if subject == side else side, **(detail or {}))
-            findings.append(dict(kind="archive", topic=topic, category="Archive research", rank=1,
-                subject=mid, gender=m["gender"], format=m["format"], competition=m["competition"] or "",
-                date=m["date"], team=subject, player_id=pid, headline=title, summary=text,
-                angle=why, visual=visual, history=ranks or {}, evidence=[evidence], matches=[mid],
-                research_only=True, fixture_link=bool(linked or pair), competition_link=False,
-                matchup=pair, stage=m["stage"], anniversary=anniversary, strength=strength))
+            evidence = dict(
+                match_id=mid,
+                sha256=m["sha256"],
+                innings=innings["number"],
+                date=m["date"],
+                end=m["end_date"],
+                scorecard=results,
+                outcome=outcome,
+                extras=extras,
+                method=m["method"],
+                scheduled=m["scheduled"],
+                target=m["target_runs"],
+                super_over=any(x.get("super_over") for x in doc["innings"]),
+                previous_meetings=len(meetings),
+                meeting_wins=dict(
+                    Counter(p["winner"] for p in meetings if p["result"] == "win")
+                ),
+                meeting_ids=[p["match_id"] for p in meetings],
+                location=m["venue_key"],
+                season=m["season"],
+                level=m["level"],
+                format=m["canonical_format"],
+                balls_per_over=m["balls_per_over"],
+                opponent=innings["opponent"]
+                if subject == innings["team"]
+                else innings["team"],
+                **(detail or {}),
+            )
+            findings.append(
+                {
+                    "kind": "archive",
+                    "topic": topic,
+                    "category": "Archive research",
+                    "rank": 1,
+                    "subject": mid,
+                    "gender": m["gender"],
+                    "format": m["format"],
+                    "competition": m["competition"] or "",
+                    "date": m["date"],
+                    "team": subject,
+                    "player_id": pid,
+                    "headline": title,
+                    "summary": text,
+                    "angle": why,
+                    "visual": visual,
+                    "history": ranks or {},
+                    "evidence": [evidence],
+                    "matches": [mid],
+                    "research_only": True,
+                    "fixture_link": bool(linked or pair),
+                    "competition_link": False,
+                    "matchup": pair,
+                    "stage": m["stage"],
+                    "anniversary": anniversary,
+                    "strength": strength,
+                }
+            )
+
         # One performance can answer several questions. Preserve separate denominators.
         for f in bat:
             runs = f["runs"]
             if runs < 50 or (runs < 100 and f != bat[0]):
                 continue
             label = display(f)
-            slot = next((x["position"] for x in replay[n]["batters"] if x["player"] == f["player"]), None)
-            position = "opener" if slot in (1,2) else slot
+            slot = next(
+                (
+                    x["position"]
+                    for x in replay[n]["batters"]
+                    if x["player"] == f["player"]
+                ),
+                None,
+            )
+            position = "opener" if slot in (1, 2) else slot
             ranks = history.batting_ranks(m, i, f, position)
             detail = batting_detail(raw, f["player"])
             if (runs, f["balls"]) != (detail["runs"], detail["balls"]):
                 continue
             pid = f["player_id"]
-            prior = [(p, b, key) for p, _, b, _, key in reversed(history.by_player[pid])
-                     if p["end_date"] < m["date"]]
+            prior = [
+                (p, b, key)
+                for p, _, b, _, key in reversed(history.by_player[pid])
+                if p["end_date"] < m["date"]
+            ]
             past = [b["runs"] for _, b, _ in prior]
             dry = streak(v < 50 for v in past)
-            fifty = streak(v >= 50 for v in past)+1
+            fifty = streak(v >= 50 for v in past) + 1
             career = sum(past)
-            crossings = [v for v in range(1000, career+runs+1, 1000) if career < v]
-            share = round(100*runs/i["runs"], 1)
+            crossings = [v for v in range(1000, career + runs + 1, 1000) if career < v]
+            share = round(100 * runs / i["runs"], 1)
             rest = i["runs"] - runs - extras
-            duels = [dict(r) for r in rows(db, "SELECT bowler,runs,balls,dismissals FROM duels "
-                         "WHERE match_id=? AND number=? AND batter_id=? ORDER BY balls DESC", (*args,pid))]
-            detail.update(position=position, share=share, other_batters=rest, duels=duels,
-                          prior_runs=career, prior_innings=len(past), recent_scores=past[:5],
-                          recent_ids=[key for _, _, key in prior[:5]], previous_below_50=dry,
-                          consecutive_50s=fifty, crossings=crossings)
+            duels = [
+                dict(r)
+                for r in rows(
+                    db,
+                    "SELECT bowler,runs,balls,dismissals FROM duels "
+                    "WHERE match_id=? AND number=? AND batter_id=? ORDER BY balls DESC",
+                    (*args, pid),
+                )
+            ]
+            detail.update(
+                position=position,
+                share=share,
+                other_batters=rest,
+                duels=duels,
+                prior_runs=career,
+                prior_innings=len(past),
+                recent_scores=past[:5],
+                recent_ids=[key for _, _, key in prior[:5]],
+                previous_below_50=dry,
+                consecutive_50s=fifty,
+                crossings=crossings,
+            )
             mark = str(runs) + ("" if f["outs"] else "*")
-            lost = m["result"]=="win" and m["winner"]==other
+            lost = m["result"] == "win" and m["winner"] == other
             topic = "losing_score" if lost else "individual_score"
-            title = f"{label} made {mark} off {f['balls']}" + (f" but {other} won" if lost else f" against {other}")
+            title = f"{label} made {mark} off {f['balls']}" + (
+                f" but {other} won" if lost else f" against {other}"
+            )
             if m["winner"] == side and n == 2 and standard(m):
                 title = f"{label} hit {mark} off {f['balls']} as {side} chased {m['target_runs']}"
-            text = (f"{label} supplied {share:g}% of {side}’s {i['runs']}. "
-                    f"The other batters made {rest} between them, with {extras} extras.")
+            text = (
+                f"{label} supplied {share:g}% of {side}’s {i['runs']}. "
+                f"The other batters made {rest} between them, with {extras} extras."
+            )
             if n == 1 and standard(m) and lost:
-                reply = list(rows(db, "SELECT player,player_id,runs,balls FROM figures WHERE match_id=? "
-                                      "AND number=2 AND batted=1 ORDER BY runs DESC,player_id", (mid,)))
+                reply = list(
+                    rows(
+                        db,
+                        "SELECT player,player_id,runs,balls FROM figures WHERE match_id=? "
+                        "AND number=2 AND batted=1 ORDER BY runs DESC,player_id",
+                        (mid,),
+                    )
+                )
                 detail["reply"] = [dict(b) for b in reply]
                 if reply:
                     text += f" {display(reply[0])} led the reply with {reply[0]['runs']} off {reply[0]['balls']}."
             reasons = []
             if crossings:
-                reasons.append(f"Passed {crossings[-1]:,} runs in recorded {m['canonical_format']} innings.")
+                reasons.append(
+                    f"Passed {crossings[-1]:,} runs in recorded {m['canonical_format']} innings."
+                )
             if fifty >= 3:
                 reasons.append(f"{fifty} successive recorded innings of 50 or more.")
             elif dry >= 10:
-                reasons.append(f"The previous {dry} recorded innings were all below 50.")
+                reasons.append(
+                    f"The previous {dry} recorded innings were all below 50."
+                )
             if len(past) >= 5:
-                reasons.append(f"Previous five scores, latest first: {', '.join(map(str,past[:5]))}.")
+                reasons.append(
+                    f"Previous five scores, latest first: {', '.join(map(str, past[:5]))}."
+                )
             detail["follow_ups"] = reasons
             peer = ranks.get("competition losing scores" if lost else "competition")
             important = peer and peer["prior"] >= 20 and peer["rank"] <= 3
-            if runs >= 100 or share >= 45 or important or reasons[:-1] or crossings or fifty >= 3 or dry >= 10:
-                why = f"{detail['fours']} fours and {detail['sixes']} sixes accounted for {4*detail['fours']+6*detail['sixes']} runs."
-                if important and peer["rank"]==1:
+            if (
+                runs >= 100
+                or share >= 45
+                or important
+                or reasons[:-1]
+                or crossings
+                or fifty >= 3
+                or dry >= 10
+            ):
+                why = f"{detail['fours']} fours and {detail['sixes']} sixes accounted for {4 * detail['fours'] + 6 * detail['sixes']} runs."
+                if important and peer["rank"] == 1:
                     pool = "scores in defeat" if lost else "scores"
-                    why = (f"None of {peer['prior']:,} earlier recorded {m['competition']} {pool} were higher. "
-                           f"{peer['prior_ties']:,} were level. " + why)
-                if reasons and (crossings or fifty>=3 or dry>=10):
+                    why = (
+                        f"None of {peer['prior']:,} earlier recorded {m['competition']} {pool} were higher. "
+                        f"{peer['prior_ties']:,} were level. " + why
+                    )
+                if reasons and (crossings or fifty >= 3 or dry >= 10):
                     why += " " + reasons[0]
-                add(topic, title, text, why, "Split the team total into this innings, other batters and extras.",
-                    ranks, pid=pid, detail=detail, strength=3 if lost and runs>=100 or important else 2)
+                add(
+                    topic,
+                    title,
+                    text,
+                    why,
+                    "Split the team total into this innings, other batters and extras.",
+                    ranks,
+                    pid=pid,
+                    detail=detail,
+                    strength=3 if lost and runs >= 100 or important else 2,
+                )
         if len(bowl) >= 2 and bowl[0]["wickets"] + bowl[1]["wickets"] >= 6:
             a, b = bowl[:2]
-            count = a["wickets"]+b["wickets"]
-            add("bowling_pair", f"{display(a)} and {display(b)} took {count} of {side}’s {i['wickets']} wickets",
+            count = a["wickets"] + b["wickets"]
+            add(
+                "bowling_pair",
+                f"{display(a)} and {display(b)} took {count} of {side}’s {i['wickets']} wickets",
                 f"{display(a)} took {a['wickets']} for {a['conceded']}. {display(b)} took {b['wickets']} for {b['conceded']}.",
-                f"Together they bowled {a['legal_balls']+b['legal_balls']} of {i['legal_balls']} legal balls. {outcome}.",
-                "Mark each bowler’s wickets on the innings timeline.", subject=other,
-                detail={"bowler_ids":[a["player_id"],b["player_id"]]}, strength=2)
+                f"Together they bowled {a['legal_balls'] + b['legal_balls']} of {i['legal_balls']} legal balls. {outcome}.",
+                "Mark each bowler’s wickets on the innings timeline.",
+                subject=other,
+                detail={"bowler_ids": [a["player_id"], b["player_id"]]},
+                strength=2,
+            )
         if bowl and bowl[0]["wickets"] >= 4:
             b = bowl[0]
-            ranks = history.compare(m, i, b["wickets"], ((p,j,y["wickets"],key) for p,j,y,key in history.bowling),bowling=True)
-            ranks["career"] = rank(b["wickets"], [(y["wickets"],p["date"],key)
-                    for p,j,y,key in history.bowling if p["end_date"]<m["date"] and y["player_id"]==b["player_id"]],
-                    members=history.members)
-            add("wicket_haul", f"{display(b)} took {b['wickets']} for {b['conceded']} against {side}",
+            ranks = history.compare(
+                m,
+                i,
+                b["wickets"],
+                ((p, j, y["wickets"], key) for p, j, y, key in history.bowling),
+                bowling=True,
+            )
+            ranks["career"] = rank(
+                b["wickets"],
+                [
+                    (y["wickets"], p["date"], key)
+                    for p, j, y, key in history.bowling
+                    if p["end_date"] < m["date"] and y["player_id"] == b["player_id"]
+                ],
+                members=history.members,
+            )
+            add(
+                "wicket_haul",
+                f"{display(b)} took {b['wickets']} for {b['conceded']} against {side}",
                 f"{side} made {i['runs']}/{i['wickets']}. {outcome}.",
                 f"{b['wickets']} wickets in {b['legal_balls']} legal balls.",
-                "Show the wicket balls on a strip.", {k:v for k,v in ranks.items() if v},
-                subject=other, pid=b["player_id"], strength=2)
-        stands = list(rows(db, "SELECT * FROM partnerships WHERE match_id=? AND number=? ORDER BY stand", args))
+                "Show the wicket balls on a strip.",
+                {k: v for k, v in ranks.items() if v},
+                subject=other,
+                pid=b["player_id"],
+                strength=2,
+            )
+        stands = list(
+            rows(
+                db,
+                "SELECT * FROM partnerships WHERE match_id=? AND number=? ORDER BY stand",
+                args,
+            )
+        )
         if stands:
-            best = max(stands,key=lambda r:r["runs"])
+            best = max(stands, key=lambda r: r["runs"])
             if best["runs"] >= 100:
-                add("big_stand",f"{best['first_batter']} and {best['second_batter']} put on {best['runs']}",
+                add(
+                    "big_stand",
+                    f"{best['first_batter']} and {best['second_batter']} put on {best['runs']}",
                     f"They faced {best['legal_balls']} legal balls together against {other}. {outcome}.",
-                    f"The stand supplied {100*best['runs']/i['runs']:.0f}% of {side}’s runs.",
+                    f"The stand supplied {100 * best['runs'] / i['runs']:.0f}% of {side}’s runs.",
                     "Highlight the stand on the score progression.",
-                    history.compare(m,i,best["runs"],history.stands),strength=2)
+                    history.compare(m, i, best["runs"], history.stands),
+                    strength=2,
+                )
+        if m["result"] == "win" and len(played) == 2:
+            seq = [p for p in previous if side in (p["team1"], p["team2"])]
+            wins = side == m["winner"]
+            length = 1 + streak(
+                p["result"] == "win" and (p["winner"] == side) == wins for p in seq
+            )
+            if length >= 4 and all(
+                p["date"] > q["end_date"] for p, q in pairwise(seq[:length])
+            ):
+                add(
+                    "team_streak",
+                    f"{side} {'won' if wins else 'lost'} {length} recorded matches in a row",
+                    f"{outcome}. The sequence starts on {seq[length - 2]['date']}.",
+                    "Ties, draws and abandoned matches break the sequence.",
+                    "Show the results in date order.",
+                    subject=side,
+                    detail={"streak_ids": [p["match_id"] for p in seq[: length - 1]]},
+                )
         if n != 1 or not standard(m):
             continue
-        defended = m["winner"]==side
-        same = [(p,j,j["runs"],p["match_id"]+"/1") for p,j in history.totals
-                if (p["winner"]==j["team"]) == defended]
-        ranks = history.compare(m,i,i["runs"],same,low=defended,bowling=not defended)
-        primary = ranks.get("competition" if m["level"]=="club" else "format")
-        if primary and primary["prior"]>=20 and primary["rank"]<=max(3,primary["prior"]//20):
-            add("low_defence" if defended else "high_chase",
-                f"{side} defended {i['runs']}" if defended else f"{other} chased {i['runs']+1}",
+        defended = m["winner"] == side
+        same = [
+            (p, j, j["runs"], p["match_id"] + "/1")
+            for p, j in history.totals
+            if (p["winner"] == j["team"]) == defended
+        ]
+        ranks = history.compare(
+            m, i, i["runs"], same, low=defended, bowling=not defended
+        )
+        primary = ranks.get("competition" if m["level"] == "club" else "format")
+        if (
+            primary
+            and primary["prior"] >= 20
+            and primary["rank"] <= max(3, primary["prior"] // 20)
+        ):
+            add(
+                "low_defence" if defended else "high_chase",
+                f"{side} defended {i['runs']}"
+                if defended
+                else f"{other} chased {i['runs'] + 1}",
                 f"{side} made {i['runs']}/{i['wickets']}. {other} replied with {m['second_runs']}.",
-                f"Only {primary['rank']-1} earlier qualifying totals were {'lower and defended' if defended else 'higher and chased'} in this sample.",
-                "Compare first-innings totals with the closest successful results.",ranks,
-                subject=m["winner"],strength=3)
-        left = m["scheduled"]*6-m["chase_balls"]
-        margin = i["runs"]-m["second_runs"]
+                f"Only {primary['rank'] - 1} earlier qualifying totals were {'lower and defended' if defended else 'higher and chased'} in this sample.",
+                "Compare first-innings totals with the closest successful results.",
+                ranks,
+                subject=m["winner"],
+                strength=3,
+            )
+        left = m["scheduled"] * 6 - m["chase_balls"]
+        margin = i["runs"] - m["second_runs"]
         if (defended and 0 < margin <= 5) or (not defended and 0 <= left < 6):
-            end = passage(doc["innings"][1],m["scheduled"],m["scheduled"])
-            title = f"{side} held on by {margin} run{'s' if margin!=1 else ''}" if defended else (
-                f"{other} won off the last ball" if not left else f"{other} won with {left} ball{'s' if left!=1 else ''} left")
-            add("close_finish",title,f"{other} needed {i['runs']+1} and finished on {m['second_runs']}.",
-                f"The chase lasted {m['chase_balls']} legal balls.","Trace runs needed after each ball.",
-                subject=m["winner"],detail={"scheduled_final_over":end},strength=2)
+            end = passage(doc["innings"][1], m["scheduled"], m["scheduled"])
+            title = (
+                f"{side} held on by {margin} run{'s' if margin != 1 else ''}"
+                if defended
+                else (
+                    f"{other} won off the last ball"
+                    if not left
+                    else f"{other} won with {left} ball{'s' if left != 1 else ''} left"
+                )
+            )
+            add(
+                "close_finish",
+                title,
+                f"{other} needed {i['runs'] + 1} and finished on {m['second_runs']}.",
+                f"The chase lasted {m['chase_balls']} legal balls.",
+                "Trace runs needed after each ball.",
+                subject=m["winner"],
+                detail={"scheduled_final_over": end},
+                strength=2,
+            )
         if m["scheduled"] != 20:
             continue
-        first = next(((s,w) for p,j,s,w in history.openings if p["match_id"]==mid), None)
-        if first and first[1]>=3:
-            s,w = first
-            start = passage(raw,1,6)
-            if (s,w)!=(start["runs"]+raw.get("penalty_runs",{}).get("pre",0),start["wickets"]):
+        first = next(
+            ((s, w) for p, j, s, w in history.openings if p["match_id"] == mid), None
+        )
+        if first and first[1] >= 3:
+            s, w = first
+            start = passage(raw, 1, 6)
+            if (s, w) != (
+                start["runs"] + raw.get("penalty_runs", {}).get("pre", 0),
+                start["wickets"],
+            ):
                 continue
-            earlier = [(p,j,v,p["match_id"]+"/1") for p,j,v,k in history.openings if k>=3]
-            ranks = history.compare(m,i,s,earlier,low=True)
+            earlier = [
+                (p, j, v, p["match_id"] + "/1")
+                for p, j, v, k in history.openings
+                if k >= 3
+            ]
+            ranks = history.compare(m, i, s, earlier, low=True)
             recovery = recovery_stand(raw)
-            detail = dict(opening=start, powerplays=raw.get("powerplays",[]), recovery=recovery,
-                          next_runs=i["runs"]-s, similar_recoveries=[
-                              (p["match_id"],v,k,j["runs"],p["winner"]) for p,j,v,k in history.openings
-                              if p["end_date"]<m["date"] and p["competition"]==m["competition"]
-                              and k>=3 and abs(v-s)<=5][-5:])
-            add("early_collapse",f"{side} went from {s}/{w} after six overs to {i['runs']}/{i['wickets']}",
-                f"{side} added {i['runs']-s} after the sixth over against {other}. {outcome}.",
+            detail = {
+                "opening": start,
+                "powerplays": raw.get("powerplays", []),
+                "recovery": recovery,
+                "next_runs": i["runs"] - s,
+                "similar_recoveries": [
+                    (p["match_id"], v, k, j["runs"], p["winner"])
+                    for p, j, v, k in history.openings
+                    if p["end_date"] < m["date"]
+                    and p["competition"] == m["competition"]
+                    and k >= 3
+                    and abs(v - s) <= 5
+                ][-5:],
+            }
+            add(
+                "early_collapse",
+                f"{side} went from {s}/{w} after six overs to {i['runs']}/{i['wickets']}",
+                f"{side} added {i['runs'] - s} after the sixth over against {other}. {outcome}.",
                 f"The longest scoreless sequence in the first six overs lasted {start['longest_dot_sequence']} balls.",
-                "Plot the wickets and the largest recovery stand.",ranks,detail=detail,strength=3 if s<=25 else 1)
-        last = next((v for p,j,v in history.finishes if p["match_id"]==mid),None)
-        if last is not None and last>=60:
-            finish = passage(raw,16,20)
-            if finish["runs"]==last:
-                add("late_surge",f"{side} scored {last} in the last five overs",
-                    f"After 15 overs they had {i['runs']-last-raw.get('penalty_runs',{}).get('post',0)} against {other}. They finished on {i['runs']}/{i['wickets']}.",
+                "Plot the wickets and the largest recovery stand.",
+                ranks,
+                detail=detail,
+                strength=3 if s <= 25 else 1,
+            )
+        last = next((v for p, j, v in history.finishes if p["match_id"] == mid), None)
+        if last is not None and last >= 60:
+            finish = passage(raw, 16, 20)
+            if finish["runs"] == last:
+                add(
+                    "late_surge",
+                    f"{side} scored {last} in the last five overs",
+                    f"After 15 overs they had {i['runs'] - last - raw.get('penalty_runs', {}).get('post', 0)} against {other}. They finished on {i['runs']}/{i['wickets']}.",
                     f"{last} runs came from the final 30 legal balls. {outcome}.",
                     "Show the runs in each of the last five overs.",
-                    history.compare(m,i,last,((p,j,v,p["match_id"]+"/1") for p,j,v in history.finishes)),
-                    detail={"finish":finish,"powerplays":raw.get("powerplays",[])}, strength=2)
-    if m["result"]=="win":
-        for side in sorted(sides):
-            seq = [p for p in previous if side in (p["team1"],p["team2"])]
-            wins = side==m["winner"]
-            length = 1 + streak(p["result"]=="win" and (p["winner"]==side)==wins for p in seq)
-            if length>=4 and len(played)==2 and all(p["date"]>q["end_date"] for p,q in zip(seq[:length-1],seq[1:length])):
-                i = next((j for j in played if j["team"]==side), played[0])
-                add("team_streak",f"{side} {'won' if wins else 'lost'} {length} recorded matches in a row",
-                    f"{outcome}. The sequence starts on {seq[length-2]['date']}.",
-                    "Ties, draws and abandoned matches break the sequence.",
-                    "Show the results in date order.",subject=side,detail={"streak_ids":[p["match_id"] for p in seq[:length-1]]})
+                    history.compare(
+                        m,
+                        i,
+                        last,
+                        (
+                            (p, j, v, p["match_id"] + "/1")
+                            for p, j, v in history.finishes
+                        ),
+                    ),
+                    detail={"finish": finish, "powerplays": raw.get("powerplays", [])},
+                    strength=2,
+                )
     return findings
+
 
 def select_matches(matches, pairs, teams, posting, losing_centuries=()):
     """Bound archive I/O, including candidates outside the fixture bubble."""
@@ -480,55 +820,94 @@ def select_matches(matches, pairs, teams, posting, losing_centuries=()):
             routes.append((pairs[mid], 6))
         if m["date"][5:] == posting.isoformat()[5:]:
             routes.append(("anniversary", 4))
-        if any((m["gender"], m["format"], team_key(m["competition"], side)) in teams
-               for side in (m["team1"],m["team2"])):
+        if any(
+            (m["gender"], m["format"], team_key(m["competition"], side)) in teams
+            for side in (m["team1"], m["team2"])
+        ):
             routes.append(("scheduled", 6))
             if mid in losing_centuries:
-                routes.append((("century in defeat",scope(m),m["competition"]),2))
-        if any(counts[k]<cap for k,cap in routes):
-            counts.update(k for k,_ in routes)
+                routes.append((("century in defeat", scope(m), m["competition"]), 2))
+        if any(counts[k] < cap for k, cap in routes):
+            counts.update(k for k, _ in routes)
             chosen.append(m)
-        if len(chosen)>=40:
+        if len(chosen) >= 40:
             break
     return chosen
 
 
-def research(db, archives, today, *, ids=None, pairs=None, teams=(), posting=None, names=None, members=False):
+def research(
+    db,
+    archives,
+    today,
+    *,
+    ids=None,
+    pairs=None,
+    teams=(),
+    posting=None,
+    names=None,
+    members=False,
+):
     pairs = pairs or {}
-    matches = match_rows(db,today)
+    matches = match_rows(db, today)
     if ids is not None:
         chosen = [m for m in matches if m["match_id"] in ids]
     else:
-        centuries = {mid for mid, in rows(db, """
+        centuries = (
+            {
+                mid
+                for (mid,) in rows(
+                    db,
+                    """
             SELECT f.match_id FROM figures f JOIN innings i USING(match_id,number)
             JOIN matches m USING(match_id) WHERE f.batted AND f.runs>=100
-            AND m.result='win' AND i.opponent=m.winner AND i.forfeited=0""")} if teams else set()
-        chosen = select_matches(matches,pairs,teams,posting or today,centuries)
-    hashes = {m["match_id"]:m["sha256"] for m in chosen}
+            AND m.result='win' AND i.opponent=m.winner AND i.forfeited=0""",
+                )
+            }
+            if teams
+            else set()
+        )
+        chosen = select_matches(matches, pairs, teams, posting or today, centuries)
+    hashes = {m["match_id"]: m["sha256"] for m in chosen}
     docs = {}
     try:
-        for mid,doc in sources(hashes,archives):
+        for mid, doc in sources(hashes, archives):
             docs[mid] = doc
-            if len(docs)==len(hashes):
+            if len(docs) == len(hashes):
                 break
     except (ValueError, OSError, BadZipFile):
         # Missing/changed evidence is never substituted with another revision.
         pass
-    issues = {mid:"missing or mismatched archive" for mid in hashes.keys()-docs.keys()}
+    issues = {
+        mid: "missing or mismatched archive" for mid in hashes.keys() - docs.keys()
+    }
     if ids is not None:
-        issues.update({mid:"unknown, incomplete or excluded" for mid in set(ids)-hashes.keys()})
+        issues.update(
+            {mid: "unknown, incomplete or excluded" for mid in set(ids) - hashes.keys()}
+        )
     cards = []
     for group in sorted({scope(m) for m in chosen if m["match_id"] in docs}):
-        history = History(db, [p for p in matches if scope(p)==group], members)
+        history = History(db, [p for p in matches if scope(p) == group], members)
         for m in chosen:
             mid = m["match_id"]
-            if scope(m)!=group or mid not in docs:
+            if scope(m) != group or mid not in docs:
                 continue
-            linked = any((m["gender"],m["format"],team_key(m["competition"],s)) in teams
-                         for s in (m["team1"],m["team2"]))
-            findings = investigate(db,history,m,docs[mid],names or {},today,pairs.get(mid),linked,posting)
+            linked = any(
+                (m["gender"], m["format"], team_key(m["competition"], s)) in teams
+                for s in (m["team1"], m["team2"])
+            )
+            findings = investigate(
+                db,
+                history,
+                m,
+                docs[mid],
+                names or {},
+                today,
+                pairs.get(mid),
+                linked,
+                posting,
+            )
             if not findings:
-                issues[mid]="no qualifying angle or unreconciled innings"
+                issues[mid] = "no qualifying angle or unreconciled innings"
             cards.extend(findings)
         del history
     return cards, issues
@@ -541,12 +920,24 @@ def main():
     parser.add_argument("--before", type=date.fromisoformat, default=india_today())
     parser.add_argument("--members", action="store_true")
     args = parser.parse_args()
-    archives = sorted((args.root/"landing").glob("*/source.zip"), key=lambda p:-p.stat().st_size)
-    with closing(sqlite3.connect((args.root/"analytics.sqlite").resolve().as_uri()+"?mode=ro",uri=True)) as db:
-        cards, issues = research(db,archives,args.before,ids=args.ids,members=args.members,
-                                 names=load_player_names(args.root/"player-names.json"))
-    print(json.dumps(dict(stories=cards,issues=issues),indent=2))
+    archives = sorted(
+        (args.root / "landing").glob("*/source.zip"), key=lambda p: -p.stat().st_size
+    )
+    with closing(
+        sqlite3.connect(
+            (args.root / "analytics.sqlite").resolve().as_uri() + "?mode=ro", uri=True
+        )
+    ) as db:
+        cards, issues = research(
+            db,
+            archives,
+            args.before,
+            ids=args.ids,
+            members=args.members,
+            names=load_player_names(args.root / "player-names.json"),
+        )
+    print(json.dumps({"stories": cards, "issues": issues}, indent=2))
 
 
-if __name__=="__main__":
+if __name__ == "__main__":
     main()

@@ -504,7 +504,6 @@ def detect_state_par_phases(db, meta, rules):
             points, total_score = _score_finding(deviation, leverage, rarity, stability)
 
             direction = "above" if above else "below"
-            verb = "surged past" if above else "stalled behind"
             if above and not won and meta.get("result") == "win" and meta.get("winner"):
                 first_inn, second_inn = meta["innings"]
                 if meta["winner"] == first_inn["team"]:

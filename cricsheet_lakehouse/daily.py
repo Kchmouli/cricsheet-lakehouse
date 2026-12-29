@@ -555,6 +555,8 @@ def daily(root, rows, day, limit=5, platform=None, away=(), archives=None):
                 "date": entry["latest_evidence"],
                 "slot": entry["slot"],
                 "evidence_matches": entry["evidence_matches"],
+                "matches": sorted({e["match_id"] for e in entry["story"].get("evidence", [])}),
+                "source_revisions": {e["match_id"]:e.get("sha256") for e in entry["story"].get("evidence", [])},
                 "story_id": entry["story"]["id"],
                 "recent_publication": entry.get("recent_publication", False),
             }
@@ -784,6 +786,10 @@ def pick_html(i, item, *, compact=False):
                      "This score is not a probability.</small>")
     if item.get("visual"):
         parts.append(f"<p>Visual idea · {esc(item['visual'])}</p>")
+    if item.get("comparison") or item.get("source_revisions"):
+        parts.append("<details><summary>Sample and source IDs</summary><pre>"
+                     + esc(json.dumps(item.get("comparison") or item["source_revisions"],indent=2))
+                     + "</pre></details>")
     if item["kind"] == "archive":
         ev = item["evidence"][0]
         parts.append(f"<small>Research only · match {esc(item['subject'])}, innings {ev['innings']} · "

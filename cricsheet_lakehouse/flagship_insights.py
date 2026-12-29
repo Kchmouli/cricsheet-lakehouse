@@ -825,7 +825,6 @@ def detect_repeat_patterns(db, today, *, fixtures=(), min_games=6, lookback_days
         team_mean_runs = sum(g["runs"] for g in sample) / n
         team_mean_rpo = sum(g["rpo"] for g in sample) / n
         rpo_diff = team_mean_rpo - base["mean_rpo"]
-        runs_diff = team_mean_runs - base["mean_runs"]
         if abs(rpo_diff) >= rpo_gate:
             above = rpo_diff > 0
             consistent = [g for g in sample if (g["runs"] > base["mean_runs"] if above else g["runs"] < base["mean_runs"])]
@@ -1133,7 +1132,6 @@ def detect_descriptive_insights(db, today, *, fixtures=()):
                 lw = fc["latest_window"]
                 prior_n = lw["prior_self_innings"]
                 peer_rpi = fc["peer_baseline"]["runs_per_innings"]
-                trend = "surging" if delta > 0 else "cooling"
                 headline = f"{pname} made {lw['runs']} runs in 10 {scope_name} innings"
                 sr_part = f" (SR {lw['strike_rate']:.1f})" if lw.get("strike_rate") is not None else ""
                 summary = (

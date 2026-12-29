@@ -3,5 +3,6 @@ include DOT_INSTRUCTIONS.md FORMAT_TESTS.md INCREMENTAL.md IPL_VALIDATION.md LAU
 include OPERATIONS.md REPLAY.md REVIEW.md ROADMAP.md SCORECARD_VALIDATION.md SILVER.md STORYTELLING.md
 include LocalContext.java setup-spark.ps1 run-daily.ps1 install-daily.ps1
 include examples/advanced-replay.json examples/auto-player.json examples/ipl-replay.json
+include RESEARCH_AUDIT.md examples/benchmark_editorial.py
 include tests/*.py tests/scorecards.json
 include tests/dhoni_fielding.csv tests/ipl_panel.csv tests/ipl_standings.csv tests/kohli_ipl.csv

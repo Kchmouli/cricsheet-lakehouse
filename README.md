@@ -41,7 +41,7 @@ Build or refresh the catalog (`python -m cricsheet_lakehouse.catalog`), then dou
 [Open the IPL Explorer guide](LIVE.md) for incremental Gold, venue and
 opposition splits, batting order, phase matchups and offline dashboards.
 
-[International and domestic API](API.md) | [Operations guide](OPERATIONS.md) | [Storytelling](STORYTELLING.md) | [Analytics audit](ANALYTICS_AUDIT.md) | [Launch checklist](LAUNCH.md)
+[International and domestic API](API.md) | [Operations guide](OPERATIONS.md) | [Storytelling](STORYTELLING.md) | [Analytics audit](ANALYTICS_AUDIT.md) | [Research and ranking audit](RESEARCH_AUDIT.md) | [Launch checklist](LAUNCH.md)
 
 [Daily jobs](OPERATIONS.md#windows-schedule) | [Docker](OPERATIONS.md#docker) | [Reproduce the December 2026 baseline](REPLAY.md) | [Batting acceleration](API.md#batting-acceleration) | [Historical regression](CONTRIBUTING.md)
 
