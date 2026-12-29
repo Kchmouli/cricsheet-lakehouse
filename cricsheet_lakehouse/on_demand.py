@@ -265,6 +265,9 @@ def main():
     if sys.argv[1:2] == ["critical"]:
         from .critical_draft import main as critical_main
         return critical_main(sys.argv[2:])
+    if sys.argv[1:2] == ["matchup"]:
+        from .critical_draft import matchup_main
+        return matchup_main(sys.argv[2:])
     if sys.argv[1:2] == ["spells"]:
         from .bowling_spells import main as spells_main
         return spells_main(sys.argv[2:])

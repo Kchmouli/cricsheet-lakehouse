@@ -148,21 +148,13 @@ def verify(folder, platform, root=Path("data")):
                 days = expected["evidence"]["dates"]
                 dates = {days[0], days[-1]}
             elif "critical_draft" in s:
-                from .critical_draft import compose as compose_critical
+                from .critical_draft import compose as compose_critical, compose_matchup
                 from .player_names import validate_entry
 
                 cfg = s["critical_draft"]
-                mid = cfg["match_id"]
                 require(
                     date.fromisoformat(s["date"]) < today,
                     "Only historical matches are supported",
-                )
-                require(
-                    db.execute(
-                        "SELECT 1 FROM matches WHERE match_id=? AND sha256=?",
-                        (mid, cfg["sha256"]),
-                    ).fetchone(),
-                    "Missing or revised match",
                 )
                 used_names = cfg.get("player_names") or {}
                 require(isinstance(used_names, dict), "Invalid player_names evidence")
@@ -170,18 +162,52 @@ def verify(folder, platform, root=Path("data")):
                     pid: validate_entry(pid, entry)
                     for pid, entry in used_names.items()
                 }
-                req_topic = cfg.get("topic") if cfg.get("source_kind") == "archive" else None
-                expected = compose_critical(
-                    db,
-                    mid,
-                    archives,
-                    today=date.fromisoformat(cfg["as_of"]),
-                    single=bool(cfg.get("single")),
-                    player_names=verified_names,
-                    topic=req_topic,
-                )
-                require(expected == s, "Critical insight evidence or copy changed")
-                dates = {s["date"]}
+                if cfg.get("source_kind") == "matchup":
+                    shas = cfg.get("sha256s") or {}
+                    require(shas and isinstance(shas, dict), "Missing matchup source revisions")
+                    for mid, sha in shas.items():
+                        require(
+                            db.execute(
+                                "SELECT 1 FROM matches WHERE match_id=? AND sha256=? AND date<?",
+                                (mid, sha, today.isoformat()),
+                            ).fetchone(),
+                            f"Missing or revised matchup source match {mid}",
+                        )
+                    expected = compose_matchup(
+                        db,
+                        cfg["batter_id"],
+                        cfg["bowler_id"],
+                        gender=cfg["gender"],
+                        fmt=cfg["format"],
+                        level=cfg["level"],
+                        competition=cfg.get("competition"),
+                        today=date.fromisoformat(cfg["as_of"]),
+                        single=bool(cfg.get("single")),
+                        player_names=verified_names,
+                    )
+                    require(expected == s, "Matchup evidence or copy changed")
+                    dates = {s["date"]}
+                else:
+                    mid = cfg["match_id"]
+                    require(
+                        db.execute(
+                            "SELECT 1 FROM matches WHERE match_id=? AND sha256=?",
+                            (mid, cfg["sha256"]),
+                        ).fetchone(),
+                        "Missing or revised match",
+                    )
+                    req_topic = cfg.get("topic") if cfg.get("source_kind") == "archive" else None
+                    expected = compose_critical(
+                        db,
+                        mid,
+                        archives,
+                        today=date.fromisoformat(cfg["as_of"]),
+                        single=bool(cfg.get("single")),
+                        player_names=verified_names,
+                        topic=req_topic,
+                    )
+                    require(expected == s, "Critical insight evidence or copy changed")
+                    dates = {s["date"]}
             elif "match_id" in s:
                 mid = s["match_id"]
                 require(

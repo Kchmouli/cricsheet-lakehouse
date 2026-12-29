@@ -632,7 +632,35 @@ class StoryVariety(unittest.TestCase):
         self.assertTrue(ed.validate(item, {"m1513739": "h1"}, date(2026, 12, 29)))
         ed.assess(item, date(2026, 12, 29), {"weights": ed.WEIGHTS, "shares": ed.SHARES, "floor": 52})
         self.assertEqual(item["analysis_level"], "simple")
+        self.assertEqual(item["series"], "Did You Know?")
+        self.assertIn("Series: Did You Know?", ed.views(item))
         self.assertGreaterEqual(item["score"], 85)
         html = daily.pick_html(1, item, compact=True)
+        self.assertIn("Did You Know?", html)
         self.assertIn("Longest comparable droughts", html)
         self.assertIn("Maddy Green", html)
+
+    def test_editorial_series_mapping_and_panel_summary(self):
+        self.assertEqual(ed.series({"topic": "multi_century", "kind": "archive"}), "Did You Know?")
+        self.assertEqual(ed.series({"topic": "player_matchup", "kind": "matchup"}), "Behind the Numbers")
+        self.assertEqual(ed.series({"topic": "turning_point_wpa", "kind": "critical"}), "Beyond the Scorecard")
+        panel = review.ideas_panel(
+            {
+                "picks": [
+                    {
+                        "kind": "archive", "topic": "multi_century", "category": "Archive research",
+                        "subject": "m1", "date": "2026-12-20", "competition": "Series",
+                        "gender": "female", "format": "ODI", "headline": "H", "summary": "S",
+                        "why_selected": "W", "points": {}, "adjustments": {}, "selection_score": 90,
+                        "score": 90, "analysis_level": "simple", "series": "Did You Know?",
+                        "history": {}, "evidence": [{"location": "G", "level": "international", "format": "ODI", "balls_per_over": 6, "outcome": "A won"}],
+                        "views": ["Series: Did You Know?"],
+                    }
+                ],
+                "posting_day": "2026-12-30",
+                "latest_catalog_date": "2026-12-21",
+                "queue_available": True,
+            }
+        )
+        self.assertIn("Series mix (picks): Did You Know? 1", panel)
+        self.assertIn("Series: Beyond the Scorecard", panel)

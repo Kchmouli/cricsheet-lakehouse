@@ -4,6 +4,10 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-30 | Phase 3 matchup/drought A2.2 exporters, 3-series taxonomy & freshness check
+
+Added `compose_matchup`/`export_matchup` (`on_demand matchup`) and `drought_comeback` A2.2 export in `critical_draft.py` with full replay checks in `preflight.py` and `approval.py`; exported and visually inspected `a2-story-patil-wolvaardt-matchup` (2 slides) and `a2-story-perera-drought-1513739` (3 slides). Wired the 3-series taxonomy (`Did You Know?` / `Behind the Numbers` / `Beyond the Scorecard`, 40%/40%/20% target) into `editorial_rank.py`, `daily.py`, and `review.py` with badges, filter views, and a live picks mix summary. Confirmed Dec 29 09:33 IST `added-2` landing ended at `2026-12-21` (`23,661` matches, healthy) while `cricsheet.org` timed out over IPv4/IPv6 at 00:22 IST Dec 30. Verified `57/57` targeted private-archive + editorial + draft tests (`0` skips), full offline suite, `16/16` `approval.check` replays across all 8 A2.2 drafts, and headless Edge check on `data/social/review.html`. Next: manual owner review/posting and retry live Cricsheet refresh when reachable.
+
 ## 2026-12-29 | Phase 2 matchups, drought/comeback, A2.2 card polish & 2.4× speedup
 
 Polished all four flagship A2.2 drafts (Wolvaardt, Tanish Suri, Three centuries, Agar & Sangha) with single-line non-breaking kickers, cricket all-out notation (`96 (28.1)`), Cricsheet `info.city` venues, stacked multi-line centurions, and `Tanish Suri` / `Hasini Perera` verified names (`1,471` local entries). Built Phase 2 editorial upgrades: `fixture_matchups()` over `duels` with 540-day active-player gate and exact same-games opposition baselines (surfacing Shreyanka Patil 4/29 in 24 balls vs Wolvaardt vs 222/1 in 123 balls against all other India bowlers); standalone `drought_comeback` discovery with archive-wide drought rankings and `Longest comparable droughts` curiosity lists (`Hasini Perera` 69-innings maiden fifty wait on `1513739`, rank 4/295, scoring 89 vs 76 for `late_surge`); and bit-identical performance optimizations (`win_model.fit_logistic`, `eligibility` LRU cache, indexed `flagship_insights` player query, bulk-loaded & pre-bucketed `History`) cutting `daily()` from `62.50s` to `26.32s` (`2.37×` faster). Verified 408 offline tests (`342 passed, 66 optional skips`), 70/70 targeted private-archive + editorial + model tests (`0` skips), `12/12` `approval.check` replays, and live Edge check on `data/social/review.html`. Next: owner approval/manual posting or Phase 3 (`player_matchup`/`drought_comeback` A2.2 export & Jan 2–8 catalog refresh).
@@ -19,7 +23,3 @@ Merged `editorial-story-variety-20261229` (`5c50683`) into `main`, added match-l
 ## 2026-12-29 | Story variety and previews
 
 Grouped batting and partnership narratives, removed duplicate opening copy, surfaced archive ranks and corrected count formatting. Focused offline tests passed. Private archive checks skipped. Next run a matched daily replay.
-
-## 2026-12-29 | CricByNumbers research benchmark
-
-Audited generators and rank suppression, added archive comparisons, follow-up evidence and configurable daily scoring, and verified the [five reference cases](RESEARCH_AUDIT.md). The matched shortlist took 62.42 s versus 44.95 s and had no repeated subjects. Tests had 337 passes and 59 optional skips. Edge checked both screen sizes. Next proposed work is profiling archive research and auditing edition coverage. No publication or approval actions.

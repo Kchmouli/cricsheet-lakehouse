@@ -280,6 +280,44 @@ class CriticalDraftTests(unittest.TestCase):
         self.assertEqual(critical_draft._short_surname("Ashton Agar", "Tanveer Sangha"), "Agar")
         self.assertEqual(critical_draft._short_surname("Mitchell Marsh", "Shaun Marsh"), "Mitchell Marsh")
 
+    def test_compose_matchup_two_card_draft_and_baseline(self):
+        # Seed 4 meetings with 24 balls faced vs W1 (4 outs) + baseline vs W2 (60 off 32, 0 outs)
+        db = sqlite3.connect(":memory:")
+        db.executescript(
+            """
+            CREATE TABLE matches(match_id TEXT, date TEXT, competition TEXT, level TEXT, format TEXT, gender TEXT, balls_per_over INTEGER, sha256 TEXT);
+            CREATE TABLE innings(match_id TEXT, number INTEGER, forfeited INTEGER);
+            CREATE TABLE figures(match_id TEXT, number INTEGER, team TEXT, opponent TEXT, player_id TEXT, player TEXT);
+            CREATE TABLE duels(match_id TEXT, number INTEGER, batter_id TEXT, bowler_id TEXT, bowler TEXT, runs INTEGER, balls INTEGER, dismissals INTEGER);
+            CREATE TABLE lineup_conflicts(match_id TEXT, player_id TEXT);
+            """
+        )
+        for idx, day in enumerate(("2025-05-01", "2025-08-10", "2026-04-20", "2026-06-15"), 1):
+            mid = f"m{idx}"
+            db.execute("INSERT INTO matches VALUES (?,?,?,?,?,?,6,?)", (mid, day, "Series", "international", "T20", "female", f"h{idx}"))
+            db.execute("INSERT INTO innings VALUES (?,1,0)", (mid,))
+            db.execute("INSERT INTO figures VALUES (?,1,'South Africa','India','b1','L Wolvaardt')", (mid,))
+            db.execute("INSERT INTO duels VALUES (?,1,'b1','w1','SR Patil',7,6,1)", (mid,))
+            db.execute("INSERT INTO duels VALUES (?,1,'b1','w2','R Singh',15,8,0)", (mid,))
+        names = {
+            "b1": {"cricsheet_name": "L Wolvaardt", "full_name": "Laura Wolvaardt", "source": "https://www.wikidata.org/wiki/Q1"},
+            "w1": {"cricsheet_name": "SR Patil", "full_name": "Shreyanka Patil", "source": "https://www.wikidata.org/wiki/Q2"},
+        }
+        story = critical_draft.compose_matchup(
+            db, "b1", "w1", gender="female", fmt="T20", level="international",
+            today=date(2026, 12, 30), player_names=names,
+        )
+        self.assertEqual(story["critical_draft"]["source_kind"], "matchup")
+        self.assertEqual(story["critical_draft"]["topic"], "player_matchup")
+        self.assertEqual(len(story["slides"]), 2)
+        self.assertEqual([s["page"] for s in story["slides"]], [1, 2])
+        self.assertEqual(story["slides"][0]["title"], "Shreyanka Patil vs Laura Wolvaardt")
+        self.assertEqual(story["slides"][0]["value"], "4 outs · 24 balls")
+        self.assertEqual(story["slides"][1]["value"], "60 off 32")
+        self.assertEqual(story["critical_draft"]["player_names"]["b1"]["full_name"], "Laura Wolvaardt")
+        for p in story["posts"]:
+            self.assertLessEqual(critical_draft._x_weight(p), 280)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -58,6 +58,8 @@ STATS = {
     "bowling_pair",
     "close_finish",
 }
+SERIES = ("Did You Know?", "Behind the Numbers", "Beyond the Scorecard")
+SERIES_SHARES = {"Did You Know?": 40, "Behind the Numbers": 40, "Beyond the Scorecard": 20}
 VIEWS = (
     "Editor's picks",
     "Upcoming fixtures",
@@ -69,6 +71,9 @@ VIEWS = (
     "Advanced analytics",
     "On this day",
     "Evergreen",
+    "Series: Did You Know?",
+    "Series: Behind the Numbers",
+    "Series: Beyond the Scorecard",
     "Saved",
 )
 
@@ -105,6 +110,16 @@ def level(c):
     return "comparison"
 
 
+def series(c):
+    """Map an item to one of the three CricByNumbers editorial series."""
+    lvl = c.get("analysis_level") or level(c)
+    if lvl == "advanced":
+        return SERIES[2]
+    if lvl == "simple":
+        return SERIES[0]
+    return SERIES[1]
+
+
 def views(c):
     tags = []
     topic = c["topic"]
@@ -128,6 +143,7 @@ def views(c):
         tags.append(VIEWS[8])
     if c["kind"] == "evergreen" or c.get("throwback"):
         tags.append(VIEWS[9])
+    tags.append("Series: " + series(c))
     return tags
 
 
@@ -403,6 +419,7 @@ def assess(c, today, config):
     c["points"] = {k: round(v * config["weights"][k]) for k, v in factors.items()}
     c["score"] = sum(c["points"].values())
     c["analysis_level"] = level(c)
+    c["series"] = series(c)
     costs = {}
     if age > 30 and not context and c["kind"] != "evergreen":
         costs["stale"] = -12 if age > 365 else -6

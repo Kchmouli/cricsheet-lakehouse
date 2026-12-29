@@ -904,8 +904,9 @@ def pick_html(i, item, *, compact=False):
     )
     parts = []
     summary = preview_text(title, item["summary"])
+    series_tag = f"{esc(item['series'])} &middot; " if item.get("series") else ""
     parts.append(
-        f"<b>{i} / {esc(item['category'])}{throwback}</b><h2>{esc(title)}</h2><p>{esc(summary)}</p>"
+        f"<b>{i} / {series_tag}{esc(item['category'])}{throwback}</b><h2>{esc(title)}</h2><p>{esc(summary)}</p>"
         f"<small>{esc(context)}Evidence date {esc(item['date'])}</small>"
     )
     context_line = batting_context(item)
@@ -1036,11 +1037,19 @@ def pick_html(i, item, *, compact=False):
     elif item["kind"] == "matchup":
         ev = item["evidence"][0]
         avg_txt = f" · avg {ev['avg']:.1f}" if ev.get("avg") is not None else ""
+        lvl = item["matchup"][2] if item.get("matchup") else "international"
+        comp_flag = (
+            f" --competition \"{item['competition']}\""
+            if lvl == "club" and item.get("competition")
+            else ""
+        )
         parts.append(
             f"<small>Head-to-head ({esc(item['first'])} to {esc(item['date'])}, {ev['games']} matches): "
             f"{ev['runs']} runs off {ev['balls']} balls · {ev['dismissals']} "
             f"{'dismissal' if ev['dismissals'] == 1 else 'dismissals'} · SR {ev['sr']:.1f}{avg_txt}. "
             f"Active players (last 18 months); minimum 24 balls and 3 games. "
+            f"Export: on_demand matchup {esc(ev['batter_id'])} {esc(ev['bowler_id'])} "
+            f"--gender {esc(item['gender'])} --format {esc(item['format'])} --level {esc(lvl)}{esc(comp_flag)}. "
             f"Match IDs {esc(', '.join(item['matches']))}.</small>"
         )
     elif item["kind"] == "bowling":

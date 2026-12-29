@@ -254,7 +254,7 @@ def readiness(plan, inventory):
 
 def ideas_panel(report):
     from .daily import pick_html
-    from .editorial_rank import VIEWS
+    from .editorial_rank import SERIES, VIEWS, series as item_series
     from .storycraft import MARKS, fingerprint
 
     picks = report["picks"]
@@ -263,6 +263,12 @@ def ideas_panel(report):
         f'<p>Catalog through {escape(str(report["latest_catalog_date"]))}. '
         'Verify coverage and fixtures before use.</p>',
     ]
+    if picks:
+        s_counts = Counter(p.get("series") or item_series(p) for p in picks)
+        mix_str = " &middot; ".join(f"{escape(s)} {s_counts[s]}" for s in SERIES)
+        parts.append(
+            f"<small>Series mix (picks): {mix_str} (target 40% / 40% / 20%)</small>"
+        )
     if not report["queue_available"]:
         parts.append("<p>Recap queue unavailable. Saved matches are research only.</p>")
     if report.get("milestones"):

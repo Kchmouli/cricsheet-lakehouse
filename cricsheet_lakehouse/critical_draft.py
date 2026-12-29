@@ -712,6 +712,10 @@ def _archive_story(db, meta, archives, today, player_names=None, *, single=False
         ]
         if share_cards:
             chosen = max(share_cards, key=lambda c: c["evidence"][0].get("share", 0))
+    elif requested_topic == "drought_comeback":
+        d_cards = by_topic.get("drought_comeback") or []
+        if d_cards:
+            chosen = max(d_cards, key=lambda c: c["evidence"][0].get("drought_length", 0))
     elif requested_topic:
         pool = by_topic.get(requested_topic) or []
         if pool:
@@ -721,6 +725,8 @@ def _archive_story(db, meta, archives, today, player_names=None, *, single=False
             chosen = by_topic["multi_century"][0]
         elif "opposing_spells" in by_topic:
             chosen = by_topic["opposing_spells"][0]
+        elif "drought_comeback" in by_topic:
+            chosen = max(by_topic["drought_comeback"], key=lambda c: c["evidence"][0].get("drought_length", 0))
         else:
             # Prefer Wolvaardt-style chase dominance bundles (knock + big stand + higher-ranked curiosity)
             chase_cards = [
@@ -1071,6 +1077,110 @@ def _archive_story(db, meta, archives, today, player_names=None, *, single=False
             meta, eyebrow, chosen["headline"], chosen["angle"], "dominant_share", slides,
             used_names, today, single=single, peer_matches=0, archive_story=True,
         )
+
+    if topic == "drought_comeback":
+        pid = chosen["player_id"]
+        bat_row = db.execute(
+            "SELECT player, outs FROM figures WHERE match_id=? AND player_id=? LIMIT 1",
+            (meta["match_id"], pid),
+        ).fetchone()
+        player = _display_name(bat_row[0] if bat_row else "", pid, player_names, used_names)
+        star = "*" if (bat_row and bat_row[1] == 0) else ""
+        runs, balls = ev["runs"], ev["balls"]
+        dry = ev["drought_length"]
+        maiden = bool(ev.get("maiden_fifty"))
+        drought_start = ev.get("drought_start") or day
+        prev_fifty = ev.get("previous_fifty_date")
+        fmt_plain = _plain_innings_scope(meta)
+        opp_disp = _short_team(ev.get("opponent") or "")
+        f4, s6 = ev.get("fours", 0), ev.get("sixes", 0)
+        b_runs = 4 * f4 + 6 * s6
+        b_parts = []
+        if f4:
+            b_parts.append(f"{f4} {'four' if f4 == 1 else 'fours'}")
+        if s6:
+            b_parts.append(f"{s6} {'six' if s6 == 1 else 'sixes'}")
+        bnds_txt = ", ".join(b_parts) if b_parts else "0 boundaries"
+        higher_d = ev.get("higher_droughts") or []
+        _track_pids([h["player_id"] for h in higher_d], player_names, used_names)
+        fmt_d = chosen["history"].get("format")
+        longer_count = (fmt_d["rank"] - 1) if fmt_d else len(higher_d)
+        d_prior = fmt_d["prior"] if fmt_d else 0
+
+        if maiden:
+            s1_title = f"{player} · Maiden {fmt_plain} fifty"
+            s1_unit = f"off {balls} balls · innings #{dry + 1}"
+            s1_detail = (
+                f"After {dry} consecutive recorded {fmt_plain} innings below 50 since "
+                f"{drought_start[:4]}, {player} hit {b_runs} runs in boundaries ({bnds_txt}) against {opp_disp}."
+            )
+            s1_text = (
+                f"{throwback_prefix}{player} waited {dry} recorded {fmt_plain} innings for a maiden fifty "
+                f"— then hit {runs}{star} off {balls} against {opp_disp} ({bnds_txt}), ending a wait since {drought_start[:4]}."
+            )
+        else:
+            since_yr = (prev_fifty or drought_start)[:4]
+            s1_title = f"{player} broke a {dry}-innings drought"
+            s1_unit = f"off {balls} balls · {dry} innings since last 50"
+            s1_detail = (
+                f"First recorded {fmt_plain} fifty since {since_yr}, ending a {dry}-innings wait. "
+                f"Hit {b_runs} runs in boundaries ({bnds_txt}) against {opp_disp}."
+            )
+            s1_text = (
+                f"{throwback_prefix}{player} ended a {dry}-innings wait for a {fmt_plain} fifty "
+                f"with {runs}{star} off {balls} against {opp_disp} ({bnds_txt}), first since {since_yr}."
+            )
+        s1 = {
+            "title": s1_title,
+            "value": f"{runs}{star}",
+            "unit": s1_unit,
+            "detail": s1_detail,
+            "period": day,
+            "scope_label": scope_label,
+            "text": s1_text,
+        }
+        if higher_d:
+            stack_lines = [
+                f"{h['player']} — {h['drought']} inns ({h['runs']} vs {_short_team(h['opponent'])}, {h['date'][:4]})"
+                for h in higher_d[:3]
+            ]
+            top_post = _join_list_draft(
+                [f"{h['player']} ({h['drought']} innings)" for h in higher_d[:3]]
+            )
+            s2 = {
+                "title": "How long was the wait?",
+                "value": f"{longer_count} of {d_prior:,}" if d_prior else f"#{longer_count + 1}",
+                "unit": f"earlier {fmt_plain} waits were longer",
+                "detail": "\n".join(stack_lines),
+                "period": day,
+                "scope_label": scope_label,
+                "text": (
+                    f"Only {longer_count} of {d_prior:,} earlier recorded {fmt_plain} fifties ending a "
+                    f"10+ innings drought followed a longer wait — behind only {top_post}."
+                ),
+            }
+        else:
+            s2 = {
+                "title": "How long was the wait?",
+                "value": f"0 of {d_prior:,}" if d_prior else "#1",
+                "unit": f"earlier {fmt_plain} waits were longer",
+                "detail": (
+                    f"Longest drought among {d_prior + 1:,} recorded {fmt_plain} fifties "
+                    f"ending a 10+ innings wait through this match."
+                ),
+                "period": day,
+                "scope_label": scope_label,
+                "text": (
+                    f"Longest drought among {d_prior + 1:,} recorded {fmt_plain} fifties "
+                    f"ending a 10+ innings wait through this match."
+                ),
+            }
+        s3 = _result_slide(meta, margin, short_comp, comp, day, is_throwback)
+        slides = [s1] if single else [s1, s2, s3]
+        return _finalize_story(
+            meta, eyebrow, s1_title, chosen["angle"], "drought_comeback", slides,
+            used_names, today, single=single, peer_matches=d_prior, archive_story=True,
+        )
     return None
 
 
@@ -1099,8 +1209,8 @@ def compose(db, match_id, archives, *, today=None, single=False, player_names=No
     if city and venue and city.lower() not in venue.lower():
         meta = {**meta, "venue": f"{venue}, {city}"}
 
-    # Archive combined stories (three centuries + 5-fer, opposing spells, chase dominance, dominant share)
-    if topic in ("multi_century", "opposing_spells", "archive_chase", "dominant_share"):
+    # Archive combined stories (three centuries + 5-fer, opposing spells, drought/comeback, chase dominance, dominant share)
+    if topic in ("multi_century", "opposing_spells", "archive_chase", "dominant_share", "drought_comeback"):
         arch = _archive_story(db, meta, archives, today, player_names=player_names, single=single, requested_topic=topic)
         if arch:
             return arch
@@ -1236,6 +1346,337 @@ def compose(db, match_id, archives, *, today=None, single=False, player_names=No
     }
     validate_slides(data)
     return data
+
+
+def compose_matchup(
+    db,
+    batter_id,
+    bowler_id,
+    *,
+    gender,
+    fmt,
+    level,
+    competition=None,
+    today=None,
+    player_names=None,
+    single=False,
+):
+    """Build a deterministic 2-card A2.2 head-to-head matchup story from verified duels."""
+    today = today or india_today()
+    cutoff = today.replace(
+        year=today.year - 5,
+        day=28 if (today.month, today.day) == (2, 29) else today.day,
+    ).isoformat()
+    fmt_vals = ("T20", "IT20") if fmt in ("T20", "IT20") else ("ODI", "ODM") if fmt in ("ODI", "ODM") else (fmt,)
+    fmt_ph = ",".join("?" for _ in fmt_vals)
+    comp_sql = "AND m.competition = ?" if (level == "club" and competition) else ""
+    params = [batter_id, bowler_id, gender, level, *fmt_vals, cutoff, today.isoformat()]
+    if comp_sql:
+        params.append(competition)
+
+    duel_rows = db.execute(
+        f"""SELECT m.match_id, m.date, m.competition, m.sha256,
+                   f.player, f.team, f.opponent,
+                   d.bowler, d.runs, d.balls, d.dismissals
+            FROM duels d
+            JOIN matches m USING(match_id)
+            JOIN innings i ON i.match_id=d.match_id AND i.number=d.number
+            JOIN figures f ON f.match_id=d.match_id AND f.number=d.number AND f.player_id=d.batter_id
+            WHERE d.batter_id = ? AND d.bowler_id = ?
+              AND m.gender = ? AND m.level = ? AND m.format IN ({fmt_ph})
+              AND m.balls_per_over = 6
+              AND m.date >= ? AND m.date < ?
+              {comp_sql}
+              AND i.forfeited = 0
+              AND NOT EXISTS (SELECT 1 FROM lineup_conflicts x WHERE x.match_id=m.match_id)
+            ORDER BY m.date, m.match_id""",
+        tuple(params),
+    ).fetchall()
+    if not duel_rows:
+        raise ValueError(f"No recorded head-to-head meetings for {batter_id} vs {bowler_id}")
+
+    runs = sum(r[8] for r in duel_rows)
+    balls = sum(r[9] for r in duel_rows)
+    wkts = sum(r[10] for r in duel_rows)
+    match_ids = sorted({r[0] for r in duel_rows})
+    sha256s = {r[0]: r[3] for r in duel_rows}
+    games = len(match_ids)
+    if balls < 24 or games < 3:
+        raise ValueError(f"Head-to-head sample too small ({balls} balls across {games} games; need 24+ balls and 3+ games)")
+
+    sr = round(100.0 * runs / balls, 1)
+    avg = round(runs / wkts, 1) if wkts else None
+    bowler_edge = wkts >= 3 and ((runs / wkts) <= 22.0 or (balls / wkts) <= 15.0)
+    batter_edge = runs >= 45 and sr >= 150.0 and wkts <= 2
+    edge = "bowler" if bowler_edge else "batter" if batter_edge else ("bowler" if wkts >= 2 and sr < 115 else "batter")
+
+    raw_bat, bat_team, bowl_team, raw_bowl = duel_rows[-1][4], duel_rows[-1][5], duel_rows[-1][6], duel_rows[-1][7]
+    used_names = {}
+    batter = _display_name(raw_bat, batter_id, player_names, used_names)
+    bowler = _display_name(raw_bowl, bowler_id, player_names, used_names)
+    bat_disp = _short_team(bat_team)
+    bowl_disp = _short_team(bowl_team)
+
+    # Exact same-games baseline against all other bowlers from that opposition.
+    m_ph = ",".join("?" for _ in match_ids)
+    tot_r, tot_b, tot_w = db.execute(
+        f"""SELECT COALESCE(SUM(d.runs), 0), COALESCE(SUM(d.balls), 0), COALESCE(SUM(d.dismissals), 0)
+            FROM duels d
+            JOIN innings i ON i.match_id=d.match_id AND i.number=d.number
+            WHERE d.batter_id = ? AND d.match_id IN ({m_ph}) AND i.forfeited = 0""",
+        (batter_id, *match_ids),
+    ).fetchone()
+    other_runs = tot_r - runs
+    other_balls = tot_b - balls
+    other_wkts = tot_w - wkts
+    other_sr = round(100.0 * other_runs / other_balls, 1) if other_balls else 0.0
+
+    dates = sorted(r[1] for r in duel_rows)
+    first_day, last_day = dates[0], dates[-1]
+    span = first_day[:4] if first_day[:4] == last_day[:4] else f"{first_day[:4]}–{last_day[:4]}"
+    scope_plain = (
+        _short_comp(competition)
+        if level == "club" and competition
+        else f"{'women' if gender == 'female' else 'men'}'s {'T20I' if fmt in ('T20', 'IT20') else fmt}"
+    )
+    scope_kicker = (
+        _short_comp(competition)
+        if level == "club" and competition
+        else f"{'Women' if gender == 'female' else 'Men'}'s {'T20I' if fmt in ('T20', 'IT20') else fmt}"
+    )
+    eyebrow = f"{scope_kicker} · Head-to-Head"
+    scope_label = f"{bowl_disp} vs {bat_disp}" if edge == "bowler" else f"{bat_disp} vs {bowl_disp}"
+    wkts_word = "dismissal" if other_wkts == 1 else "dismissals"
+
+    if edge == "bowler":
+        headline = f"{bowler} vs {batter}"
+        s1 = {
+            "title": headline,
+            "value": f"{wkts} outs · {balls} balls",
+            "unit": f"{runs} runs · avg {avg:.1f} · {games} meetings",
+            "detail": (
+                f"Across {games} {scope_plain} meetings ({span}), {bowler} dismissed {batter} "
+                f"once every {balls / wkts:.1f} balls (SR {sr:.1f})."
+            ),
+            "period": span,
+            "scope_label": scope_label,
+            "text": (
+                f"Head-to-head ({span}): {bowler} has dismissed {batter} {wkts} times in {balls} balls "
+                f"across {games} {scope_plain} meetings — just {runs} runs (avg {avg:.1f}, SR {sr:.1f})."
+            ),
+        }
+        other_avg_txt = (
+            f"averaged {other_runs / other_wkts:.1f}"
+            if other_wkts > 0
+            else "was not dismissed once"
+        )
+        s2 = {
+            "title": "Against everyone else",
+            "value": f"{other_runs} off {other_balls}",
+            "unit": f"SR {other_sr:.1f} · {other_wkts} {wkts_word} vs other {bowl_disp} bowlers",
+            "detail": (
+                f"In those exact {games} games, {batter} {other_avg_txt} against all other "
+                f"{bowl_disp} bowlers — versus {avg:.1f} against {bowler}."
+            ),
+            "period": span,
+            "scope_label": scope_label,
+            "text": (
+                f"In those exact {games} games against all other {bowl_disp} bowlers, {batter} made "
+                f"{other_runs} off {other_balls} (SR {other_sr:.1f}, {other_wkts} {wkts_word}). "
+                f"Matches: {first_day} to {last_day}."
+            ),
+        }
+        reason = f"{wkts} dismissals in {balls} balls ({runs} runs) across {games} meetings."
+    else:
+        headline = f"{batter} vs {bowler}"
+        wk_lbl = "out" if wkts == 1 else "outs"
+        wk_full = "dismissal" if wkts == 1 else "dismissals"
+        s1 = {
+            "title": headline,
+            "value": f"SR {sr:.1f}",
+            "unit": f"{runs} off {balls} balls · {wkts} {wk_lbl} · {games} meetings",
+            "detail": (
+                f"Across {games} {scope_plain} meetings ({span}), {batter} scored {runs} runs off "
+                f"{balls} balls against {bowler} ({wkts} {wk_full})."
+            ),
+            "period": span,
+            "scope_label": scope_label,
+            "text": (
+                f"Head-to-head ({span}): {batter} strikes at {sr:.1f} against {bowler} "
+                f"across {games} {scope_plain} meetings — {runs} runs off {balls} balls ({wkts} {wk_full})."
+            ),
+        }
+        s2 = {
+            "title": "Against everyone else",
+            "value": f"SR {other_sr:.1f}",
+            "unit": f"{other_runs} off {other_balls} balls vs other {bowl_disp} bowlers",
+            "detail": (
+                f"In those exact {games} games, {batter} struck {sr - other_sr:+.1f} faster against "
+                f"{bowler} than against all other {bowl_disp} bowlers ({other_wkts} {wkts_word})."
+            ),
+            "period": span,
+            "scope_label": scope_label,
+            "text": (
+                f"In those exact {games} games against all other {bowl_disp} bowlers, {batter} struck at "
+                f"{other_sr:.1f} ({other_runs} off {other_balls}, {other_wkts} {wkts_word}). "
+                f"Matches: {first_day} to {last_day}."
+            ),
+        }
+        reason = f"{runs} off {balls} balls (SR {sr:.1f}, {wkts} {wk_full}) across {games} meetings."
+
+    slides = [s1] if (single or other_balls < 18) else [s1, s2]
+    for idx, sl in enumerate(slides, 1):
+        sl["page"] = idx
+    thread = len(slides) > 1
+    posts = []
+    for idx, sl in enumerate(slides, 1):
+        suffix = ""
+        if idx == len(slides):
+            suffix += X_CREDIT
+        if thread:
+            suffix += f"\n\n{idx}/{len(slides)}"
+        posts.append(_trim_to_x(sl["text"], suffix, limit=280))
+    ig_lines = [sl["text"] for sl in slides]
+    if last_day not in "\n".join(ig_lines):
+        ig_lines.append(f"Recorded {scope_plain} meetings from {first_day} to {last_day}.")
+    instagram = "\n\n".join(ig_lines) + "\n\n" + CREDIT + "\n#CricketStats"
+    if len(instagram) > 2200:
+        instagram = instagram[:2190].rsplit(" ", 1)[0] + "..."
+
+    cfg = {
+        "source_kind": "matchup",
+        "batter_id": batter_id,
+        "bowler_id": bowler_id,
+        "gender": gender,
+        "format": fmt,
+        "level": level,
+        "competition": competition,
+        "match_ids": match_ids,
+        "sha256s": dict(sorted(sha256s.items())),
+        "topic": "player_matchup",
+        "single": bool(single),
+        "as_of": today.isoformat(),
+    }
+    if used_names:
+        cfg["player_names"] = dict(sorted(used_names.items()))
+    data = {
+        "name": headline,
+        "competition": eyebrow,
+        "date": last_day,
+        "match_id": match_ids[-1],
+        "sha256": sha256s[match_ids[-1]],
+        "slides": slides,
+        "posts": posts,
+        "instagram": instagram,
+        "selection": {
+            "automatic": False,
+            "format": "thread" if thread else "single",
+            "reason": reason,
+        },
+        "critical_draft": cfg,
+        "evidence": [
+            {
+                "batter_id": batter_id,
+                "bowler_id": bowler_id,
+                "match_ids": match_ids,
+                "first": first_day,
+                "last": last_day,
+                "runs": runs,
+                "balls": balls,
+                "dismissals": wkts,
+                "other_runs": other_runs,
+                "other_balls": other_balls,
+                "other_dismissals": other_wkts,
+            }
+        ],
+    }
+    validate_slides(data)
+    return data
+
+
+def export_matchup(
+    root,
+    batter_id,
+    bowler_id,
+    out,
+    *,
+    gender,
+    fmt,
+    level,
+    competition=None,
+    channel="msedge",
+    brand_dir=None,
+    single=False,
+    today=None,
+    names_path=None,
+):
+    """Compose and render an A2.2 head-to-head matchup draft into a new local folder."""
+    root = Path(root)
+    out = Path(out)
+    if out.exists():
+        raise ValueError("Choose a new output folder")
+    player_names = load_player_names(names_path if names_path else root / "player-names.json")
+    with closing(sqlite3.connect((root / "analytics.sqlite").resolve().as_uri() + "?mode=ro", uri=True)) as db:
+        db.execute("BEGIN")
+        data = compose_matchup(
+            db,
+            batter_id,
+            bowler_id,
+            gender=gender,
+            fmt=fmt,
+            level=level,
+            competition=competition,
+            today=today,
+            player_names=player_names,
+            single=single,
+        )
+    render_series(data, out, channel, brand_dir=brand_dir)
+    return {
+        "batter_id": batter_id,
+        "bowler_id": bowler_id,
+        "topic": "player_matchup",
+        "headline": data["name"],
+        "slides": len(data["slides"]),
+        "matches": len(data["critical_draft"]["match_ids"]),
+        "verified_player_names": sorted(data["critical_draft"].get("player_names", {})),
+        "local_draft": str(out),
+        "status": "pending owner review",
+    }
+
+
+def matchup_main(argv=None):
+    p = argparse.ArgumentParser(description="Export a head-to-head batter-vs-bowler A2.2 draft.")
+    p.add_argument("batter_id", help="Cricsheet batter player_id")
+    p.add_argument("bowler_id", help="Cricsheet bowler player_id")
+    p.add_argument("--gender", required=True, choices=("male", "female"))
+    p.add_argument("--format", dest="fmt", required=True)
+    p.add_argument("--level", required=True, choices=("international", "club"))
+    p.add_argument("--competition")
+    p.add_argument("--out", type=Path, required=True, help="New local draft directory")
+    p.add_argument("--root", type=Path, default=Path("data"))
+    p.add_argument("--names", type=Path)
+    p.add_argument("--single", action="store_true")
+    p.add_argument("--channel", default="msedge")
+    p.add_argument("--brand-dir", type=Path)
+    args = p.parse_args(argv)
+    try:
+        res = export_matchup(
+            args.root,
+            args.batter_id,
+            args.bowler_id,
+            args.out,
+            gender=args.gender,
+            fmt=args.fmt,
+            level=args.level,
+            competition=args.competition,
+            channel=args.channel,
+            brand_dir=args.brand_dir,
+            single=args.single,
+            names_path=args.names,
+        )
+        print(json.dumps(res, indent=2))
+    except (OSError, ValueError, KeyError, sqlite3.Error, BadZipFile) as exc:
+        p.error(str(exc))
 
 
 def export_match(root, match_id, out, *, channel="msedge", brand_dir=None, single=False, today=None, names_path=None, topic=None):
