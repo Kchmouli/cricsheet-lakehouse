@@ -1,5 +1,7 @@
 # Project status
 
+**29 December | Research preview follow-up.** Cross-generator repetition costs and situational batting ranks are under test. The earlier benchmark below predates these edits. Recheck with the private archive before drawing conclusions about the revised mix.
+
 **29 December | CricByNumbers research and ranking.** The [research audit](RESEARCH_AUDIT.md) covers the generators, evidence rules, scoring, five checked cases and next priorities. Schema 9 mixed selection now combines archive records and follow-up research with existing match, fixture, tactical and model findings. The 29–30 December benchmark produced four simple, three comparison, two tactical and one model lead with no repeated subjects. The same fixture input took 62.42 seconds against 44.95 previously. The local catalogue ends on 21 December, so all rankings are archive-scoped.
 
 Verified 337 passing tests with 59 optional skips, including independent source checks for all five cases. Edge passed desktop and mobile review checks. Local reports are under `data/editorial-research/`, with the two-day comparison in `benchmark/`. No approvals or publication actions. Next decision is whether to prioritize latency and coverage checks before broader editorial trials.

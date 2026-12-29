@@ -746,6 +746,39 @@ def window_table(sample):
         )
 
 
+def batting_context(item):
+    """Prefer a situation-specific comparison to repeating a scorecard."""
+    if item.get("topic") not in ("individual_score", "losing_score"):
+        return ""
+    history = item.get("history", {})
+    for key, label in (
+        ("competition losing scores", f"{item.get('competition')} innings in defeat"),
+        ("successful chase", "innings in successful chases"),
+        ("losing scores", "innings in defeat"),
+        ("career", "innings by this batter"),
+    ):
+        r = history.get(key)
+        if not r or r["prior"] < 50 or r["rank"] > 3:
+            continue
+        if key == "competition losing scores" and not item.get("competition"):
+            continue
+        if key == "career" and r["rank"] != 1:
+            continue
+        if r["order"] != "highest" or r["denominator"] != r["prior"] + 1:
+            continue
+        place = ("highest", "second-highest", "third-highest")[r["rank"] - 1]
+        prefix = "Joint " if r["prior_ties"] else ""
+        line = (f"{prefix}{place} score among {r['denominator']:,} recorded individual {label} "
+                f"through this match.")
+        return line[0].upper() + line[1:]
+    return ""
+
+
+def preview_text(title, summary):
+    prefix = title.rstrip(".") + ". "
+    return summary[len(prefix):] if summary.startswith(prefix) else summary
+
+
 def pick_html(i, item, *, compact=False):
     item = {**item, **item.get("display", {})}
     def esc(value):
@@ -763,10 +796,14 @@ def pick_html(i, item, *, compact=False):
         else ""
     )
     parts = []
+    summary = preview_text(title, item["summary"])
     parts.append(
-        f"<b>{i} / {esc(item['category'])}{throwback}</b><h2>{esc(title)}</h2><p>{esc(item['summary'])}</p>"
+        f"<b>{i} / {esc(item['category'])}{throwback}</b><h2>{esc(title)}</h2><p>{esc(summary)}</p>"
         f"<small>{esc(context)}Evidence date {esc(item['date'])}</small>"
     )
+    context_line = batting_context(item)
+    if context_line:
+        parts.append(f"<p>{esc(context_line)}</p>")
     parts.append(f"<p><b>Why this pick</b> &middot; {esc(item['why_selected'])}</p>")
     if compact:
         parts.append("<details><summary>Evidence and scoring</summary>")
@@ -799,14 +836,15 @@ def pick_html(i, item, *, compact=False):
             parts.append("<details><summary>Against each bowler</summary>")
             for duel in ev["duels"]:
                 parts.append(f"<small>{esc(duel['bowler'])} · {duel['runs']} runs off {duel['balls']} balls, "
-                             f"{duel['dismissals']} dismissals</small>")
+                             f"{duel['dismissals']} dismissal{'s' if duel['dismissals'] != 1 else ''}</small>")
             parts.append("</details>")
         if ev.get("recovery"):
             rec = ev["recovery"]
             parts.append(f"<p>{esc(' and '.join(rec['pair']))} added {rec['runs_after_six']} "
                          f"together after six overs in {rec['legal_balls']} legal balls.</p>")
         for fact in ev.get("follow_ups",[]):
-            parts.append(f"<small>{esc(fact)}</small>")
+            if fact not in item["why_selected"]:
+                parts.append(f"<small>{esc(fact)}</small>")
         if item["history"]:
             parts.append(f"<p>{esc(next(iter(item['history'].values()))['qualification'])}</p>")
             parts.append("<p>Rank within available data through this performance. Only earlier completed matches "

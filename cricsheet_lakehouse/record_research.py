@@ -727,7 +727,7 @@ def investigate(
                 else (
                     f"{other} won off the last ball"
                     if not left
-                    else f"{other} won with {left} ball{'s' if left != 1 else ''} left"
+                    else f"{other} won with {left:g} ball{'s' if left != 1 else ''} left"
                 )
             )
             add(

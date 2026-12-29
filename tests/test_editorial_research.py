@@ -343,3 +343,34 @@ class EditorialRules(unittest.TestCase):
             self.assertIn(text, markup)
         self.assertNotIn("<Red>", markup)
         self.assertEqual(storycraft.fingerprint(a), key)
+
+
+class StoryVariety(unittest.TestCase):
+    def test_cross_generator_cost_is_capped(self):
+        dims = ed.dimensions({"topic": "batting_share", "kind": "match", "summary": "A"})
+        c = {"_dimensions": dims, "_costs": {}, "analysis_level": "comparison"}
+        counts = Counter({("narrative", "individual batting"): 1})
+        config = {"shares": ed.SHARES}
+        self.assertEqual(ed.adjustments(c, counts, 1, config)["repeated narrative"], -6)
+        counts["topic", "batting_share"] = 1
+        self.assertNotIn("repeated narrative", ed.adjustments(c, counts, 1, config))
+        counts["narrative", "individual batting"] = 4
+        self.assertEqual(ed.adjustments(c, counts, 4, config)["repeated narrative"], -6)
+
+    def test_context_respects_scope_ties_and_minimum(self):
+        from cricsheet_lakehouse.daily import batting_context
+        r = dict(rank=3, prior=4521, prior_ties=0, denominator=4522, order="highest")
+        c = dict(topic="individual_score", history={"successful chase": r})
+        self.assertIn("Third-highest score among 4,522", batting_context(c))
+        r.update(rank=1, prior_ties=1)
+        self.assertIn("Joint highest", batting_context(c))
+        r.update(prior=49, denominator=50)
+        self.assertEqual(batting_context(c), "")
+        r.update(prior=5795, denominator=5796, prior_ties=0)
+        c.update(topic="losing_score", competition="BBL", history={"competition losing scores": r})
+        self.assertIn("5,796 recorded individual BBL innings in defeat", batting_context(c))
+
+    def test_preview_only_trims_exact_opening(self):
+        from cricsheet_lakehouse.daily import preview_text
+        self.assertEqual(preview_text("A won", "A won. B fell short."), "B fell short.")
+        self.assertEqual(preview_text("A won", "A won by ten."), "A won by ten.")

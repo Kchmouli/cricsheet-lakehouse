@@ -330,6 +330,16 @@ def assess(c, today, config):
     return costs
 
 
+def narrative(c):
+    """Group equivalent pitches even when generators use different topic IDs."""
+    topic = c["topic"]
+    if topic in {"individual_score", "losing_score", "batting_share"}:
+        return "individual batting"
+    if topic in {"partnership", "big_stand"}:
+        return "partnership"
+    return topic
+
+
 def dimensions(c):
     return {
         "team": team_key(c["competition"], c["team"]) if c.get("team") else None,
@@ -338,6 +348,7 @@ def dimensions(c):
         "gender": c.get("gender"),
         "competition": c.get("competition"),
         "topic": c["topic"],
+        "narrative": narrative(c),
         "category": c["kind"],
         "opening": " ".join((c.get("headline") or c["summary"]).lower().split()[:3]),
         "opponents": c.get("matchup"),
@@ -360,6 +371,11 @@ def adjustments(c, counts, size, config):
         val = c["_dimensions"][key]
         if val and counts[key, val]:
             costs["repeated " + key] = -min(15, counts[key, val] * weight)
+    # Charge only for repeats across different topic IDs.
+    dims = c["_dimensions"]
+    repeats = counts["narrative", dims["narrative"]] - counts["topic", dims["topic"]]
+    if repeats > 0:
+        costs["repeated narrative"] = -min(6 * repeats, 15 + costs.get("repeated topic", 0))
     lev = c["analysis_level"]
     gap = config["shares"][lev] * (size + 1) / 100 - counts["level", lev]
     costs["mix balance"] = max(-5, min(5, round(4 * gap)))
@@ -402,8 +418,11 @@ def choose(pool, today, config, reviews, holds, subject, reason, limit):
             if (
                 alt is c
                 or alt["summary"] == c["summary"]
+                or (narrative(alt) == narrative(c)
+                    and (not alt.get("player_id") or not c.get("player_id")
+                         or alt["player_id"] == c["player_id"]))
                 or alt["topic"] == c["topic"]
-                or any(a["topic"] == alt["topic"] for a in related)
+                or any(narrative(a) == narrative(alt) for a in related)
             ):
                 continue
             alt["why_selected"] = reason(alt)
