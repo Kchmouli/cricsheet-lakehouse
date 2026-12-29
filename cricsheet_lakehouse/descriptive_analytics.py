@@ -30,6 +30,7 @@ KNOCKOUT_STAGES = frozenset({
     "Semi Final",
     "Semi-Final",
     "Quarter Final",
+    "Quarter-Final",
     "Eliminator",
     "Qualifier 1",
     "Qualifier 2",
@@ -37,14 +38,22 @@ KNOCKOUT_STAGES = frozenset({
     "Challenger",
     "Play-off",
     "Knockout",
-    "3rd Place Play-Off",
 })
 
 PLACEMENT_STAGES = frozenset({
+    "3rd Place Play-Off",
+    "4th Place Play-Off",
+    "Shield 3rd Place Play-Off",
+    "Trophy 3rd Place Play-Off",
     "5th Place Play-Off",
+    "5th place playoff",
+    "5th Place Play-Off Semi Final",
     "7th Place Play-Off",
+    "7th place playoff",
     "9th Place Play-Off",
     "11th Place Play-Off",
+    "13th Place Play-Off",
+    "15th Place Play-Off",
 })
 
 GROUP_STAGES = frozenset({
@@ -60,15 +69,20 @@ GROUP_STAGES = frozenset({
 LIMITED_FORMATS = frozenset({"T20", "IT20", "ODI", "ODM"})
 
 
+_STAGE_TYPES = {
+    label.lower() if label else label: category
+    for category, labels in (
+        ("knockout", KNOCKOUT_STAGES),
+        ("placement", PLACEMENT_STAGES),
+        ("group", GROUP_STAGES),
+    )
+    for label in labels
+}
+
+
 def classify_stage(stage):
     """Map a recorded match_context.stage label into knockout, group, placement, or other."""
-    if stage in KNOCKOUT_STAGES:
-        return "knockout"
-    if stage in PLACEMENT_STAGES:
-        return "placement"
-    if stage in GROUP_STAGES:
-        return "group"
-    return "other"
+    return _STAGE_TYPES.get(stage.lower() if stage else stage, "other")
 
 
 def position_bucket(pos):
@@ -310,7 +324,11 @@ def toss_advantage(
     min_venue_matches=10,
     exclude_revised=True,
 ):
-    """Analyze toss-winner and bat/field decision outcomes matched by canonical venue."""
+    """Analyze toss outcomes by venue.
+
+    By default, limited-overs matches require a verified full quota and a
+    target one above the first innings. Missing targets also fail this check.
+    """
     where = [
         "mc.canonical_format=?",
         "m.gender=?",
@@ -334,8 +352,12 @@ def toss_advantage(
         params.append(before.isoformat() if isinstance(before, date) else str(before))
     if exclude_revised and canonical_fmt in LIMITED_FORMATS:
         where.append(
-            "NOT EXISTS (SELECT 1 FROM chase_targets ct WHERE ct.match_id=m.match_id AND ct.method IS NOT NULL)"
+            """EXISTS (SELECT 1 FROM chase_targets ct
+                       WHERE ct.match_id=m.match_id AND ct.method IS NULL
+                         AND ct.scheduled=? AND ct.target_overs=ct.scheduled
+                         AND ct.target_runs=i1.runs+1)"""
         )
+        params.append(20 if canonical_fmt in ("IT20", "T20") else 50)
 
     rows = db.execute(
         f"""
@@ -464,7 +486,7 @@ def knockout_performance(
         WITH ko_editions AS (
             SELECT DISTINCT m.competition, m.season, mc.canonical_format, m.gender
             FROM matches m JOIN match_context mc USING(match_id)
-            WHERE m.competition IS NOT NULL AND mc.stage IN ({ko_ph})
+            WHERE m.competition IS NOT NULL AND mc.stage COLLATE NOCASE IN ({ko_ph})
         )
     """
 
@@ -611,7 +633,7 @@ def form_cycles(
     min_career_innings=25,
     role="batting",
 ):
-    """Compute chronological rolling W-innings form windows against self and peer baselines."""
+    """Compare rolling windows to prior innings and report a separate full-period benchmark."""
     if window < 3:
         raise ValueError("Use a rolling window of at least 3 innings")
     if min_career_innings < window * 2:
@@ -680,35 +702,43 @@ def form_cycles(
         peer_params.append(competition)
 
     if role == "batting":
-        p_inns, p_runs, p_balls, p_outs = db.execute(
-            f"""
-            SELECT count(*), sum(f.runs), sum(f.balls), sum(f.outs)
-            FROM figures f JOIN matches m USING(match_id) JOIN match_context mc USING(match_id)
-            WHERE f.batted=1 AND (f.balls>0 OR f.outs>0 OR f.runs>0) AND {' AND '.join(peer_where)}
-            """,
-            peer_params,
-        ).fetchone()
-        peer_baseline = {
-            "innings": p_inns,
-            "runs_per_innings": round(p_runs / p_inns, 2) if p_inns else None,
-            "batting_average": round(p_runs / p_outs, 2) if p_outs else None,
-            "strike_rate": round(100.0 * p_runs / p_balls, 2) if p_balls else None,
-        }
+        measures = "sum(f.runs), sum(f.balls), sum(f.outs)"
+        peer_where.append("f.batted=1 AND (f.balls>0 OR f.outs>0 OR f.runs>0)")
     else:
-        p_inns, p_conc, p_legal, p_wkts = db.execute(
-            f"""
-            SELECT count(*), sum(f.conceded), sum(f.legal_balls), sum(f.wickets)
-            FROM figures f JOIN matches m USING(match_id) JOIN match_context mc USING(match_id)
-            WHERE f.legal_balls>0 AND {' AND '.join(peer_where)}
-            """,
-            peer_params,
-        ).fetchone()
-        peer_baseline = {
-            "innings": p_inns,
-            "economy": round(6.0 * p_conc / p_legal, 2) if p_legal else None,
-            "wickets_per_innings": round(p_wkts / p_inns, 2) if p_inns else None,
-            "bowling_average": round(p_conc / p_wkts, 2) if p_wkts else None,
+        measures = "sum(f.conceded), sum(f.legal_balls), sum(f.wickets)"
+        peer_where.append("f.legal_balls>0")
+
+    # Aggregate once. Keep the player in the historical full-span summary only.
+    daily = db.execute(
+        f"""
+        SELECT m.date, f.player_id=? AS is_self, count(*), {measures}
+        FROM figures f JOIN matches m USING(match_id) JOIN match_context mc USING(match_id)
+        WHERE {' AND '.join(peer_where)}
+        GROUP BY m.date, is_self ORDER BY m.date
+        """,
+        (player_id, *peer_params),
+    ).fetchall()
+
+    def peer_rates(n, runs, balls, dismissals):
+        if role == "batting":
+            return {
+                "innings": n,
+                "runs_per_innings": round(runs / n, 2) if n else None,
+                "batting_average": round(runs / dismissals, 2) if dismissals else None,
+                "strike_rate": round(100.0 * runs / balls, 2) if balls else None,
+            }
+        return {
+            "innings": n,
+            "economy": round(6.0 * runs / balls, 2) if balls else None,
+            "wickets_per_innings": round(dismissals / n, 2) if n else None,
+            "bowling_average": round(runs / dismissals, 2) if dismissals else None,
         }
+
+    peer_baseline = peer_rates(*(sum(day[i] for day in daily) for i in range(2, 6)))
+    peer_days = iter(day for day in daily if not day[1])
+    day = next(peer_days, None)
+    totals = [0, 0, 0, 0]
+    metric = "runs_per_innings" if role == "batting" else "economy"
 
     def summarize_slice(sl):
         n = len(sl)
@@ -743,6 +773,21 @@ def form_cycles(
     for end_idx in range(window, len(rows) + 1):
         sl = rows[end_idx - window : end_idx]
         w_stat = summarize_slice(sl)
+        # Window starts are chronological. Exclude the entire opening date.
+        while day is not None and day[0] < w_stat["start_date"]:
+            for i, value in enumerate(day[2:]):
+                totals[i] += value
+            day = next(peer_days, None)
+        peers = peer_rates(*totals)
+        w_stat["prior_peer_baseline"] = {
+            "start_date": first_date,
+            "before": w_stat["start_date"],
+            "includes_player": False,
+            **peers,
+        }
+        w_stat["delta_vs_prior_peers"] = (
+            round(w_stat[metric] - peers[metric], 2) if peers[metric] is not None else None
+        )
         prior = rows[: end_idx - window]
         if len(prior) >= window:
             p_stat = summarize_slice(prior)
@@ -779,14 +824,20 @@ def form_cycles(
         },
         "career_innings": len(rows),
         "career_summary": summarize_slice(rows),
-        "peer_baseline": peer_baseline,
+        "peer_baseline": {
+            "period": "full_selected_span",
+            "start_date": first_date,
+            "end_date": last_date,
+            "includes_player": True,
+            **peer_baseline,
+        },
         "latest_window": series[-1],
         "peak_window": peak,
         "trough_window": trough,
         "windows_evaluated": len(series),
         "series": series,
         "status": "research only",
-        "limits": "Rolling form describes observed past innings only; not a forecast.",
+        "limits": "Window peer deltas compare runs per innings or economy with other players from earlier match start dates. Multi-day matches can overlap. The full-span baseline includes the player and later results.",
     }
 
 

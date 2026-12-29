@@ -136,6 +136,21 @@ class DescriptiveAnalyticsTests(unittest.TestCase):
         self.assertAlmostEqual(by_v["BatPark"]["bat_first_win_rate"], 8 / 10, places=3)
         self.assertGreater(by_v["ChasePark"]["chase_rate_vs_scope"], 0.25)
 
+        self.db.execute("UPDATE chase_targets SET target_overs=12.3 WHERE match_id='t-1'")
+        self.db.execute("UPDATE chase_targets SET target_runs=150 WHERE match_id='t-2'")
+        self.db.execute("UPDATE chase_targets SET scheduled=15, target_overs=15 WHERE match_id='t-3'")
+        self.db.execute("DELETE FROM chase_targets WHERE match_id='t-4'")
+        for strict, expected in ((True, 18), (False, 23)):
+            result = da.toss_advantage(self.db, "T20", "male", min_matches=1, exclude_revised=strict)
+            self.assertEqual(result["overall"]["matches"], expected)
+
+    def test_placement_and_knockout_labels(self):
+        for label in ("3rd Place Play-Off", "3rd Place Play-off", "5th place playoff",
+                      "5th Place Play-Off Semi Final", "Trophy 3rd Place Play-Off"):
+            self.assertEqual(da.classify_stage(label), "placement")
+        self.assertEqual(da.classify_stage("Quarter-final"), "knockout")
+        self.assertEqual(da.classify_stage("Race to the Final"), "other")
+
     def test_row26_knockout_vs_group_restricts_to_ko_editions(self):
         # Seed Tournament Cup 2024 (has 5 Finals/Semis + 10 Group games) AND Bilateral 2024 (no knockouts -> must be excluded!)
         for i in range(10):
@@ -180,6 +195,13 @@ class DescriptiveAnalyticsTests(unittest.TestCase):
         self.assertTrue(t_res["eligible"])
         self.assertAlmostEqual(t_res["knockout_minus_group_win_rate"], 0.2, places=4)
 
+        self.db.execute("UPDATE match_context SET stage='3rd Place Play-Off' WHERE stage IS NOT NULL")
+        self.db.execute("UPDATE match_context SET stage='Semi-final' WHERE match_id='grp-0'")
+        result = da.knockout_performance(self.db, canonical_fmt="T20", gender="male",
+                                         team="Alpha", min_ko_matches=1, min_group_matches=1)
+        self.assertEqual(result["knockout"]["matches"], 1)
+        self.assertEqual(result["excluded_stage_counts"]["placement"], 5)
+
     def test_row27_form_cycles_rolling_windows_peak_trough_and_cutoff(self):
         # 25 batting innings: first 10 moderate (30), next 5 slump (10), last 10 hot streak (60) + 1 future excluded
         runs_seq = [30] * 10 + [10] * 5 + [60] * 10
@@ -212,7 +234,45 @@ class DescriptiveAnalyticsTests(unittest.TestCase):
         self.assertEqual(fc["peak_window"]["runs_per_innings"], 60.0)
         self.assertEqual(fc["trough_window"]["runs_per_innings"], 10.0)
         self.assertGreater(fc["latest_window"]["delta_vs_prior_rpi"], 20.0)
-        self.assertIsNotNone(fc["peer_baseline"]["runs_per_innings"])
+        peer = fc["peer_baseline"]
+        self.assertEqual(peer["period"], "full_selected_span")
+        self.assertEqual((peer["start_date"], peer["end_date"]), ("2024-01-01", "2024-02-05"))
+        self.assertTrue(peer["includes_player"])
+        self.assertEqual(peer["innings"], 50)
+        self.assertEqual(peer["runs_per_innings"], (38.0 + 20.0) / 2)
+        self.assertEqual(fc["series"][0]["prior_peer_baseline"]["innings"], 0)
+        self.assertIsNone(fc["series"][0]["delta_vs_prior_peers"])
+        self.assertEqual(fc["latest_window"]["delta_vs_prior_peers"], 40.0)
+
+        # A change on the opening date must only affect subsequent windows.
+        self.db.execute("UPDATE figures SET runs=100 WHERE player_id='p2' AND match_id='fc-5'")
+        updated = da.form_cycles(self.db, "p1", "T20", as_of="2025-01-01", window=5)
+        self.assertEqual(updated["series"][:6], fc["series"][:6])
+        self.assertEqual(updated["series"][6]["prior_peer_baseline"]["runs_per_innings"], 33.33)
+
+    def test_bowling_peers_use_prior_dates_and_weight_by_legal_balls(self):
+        for i in range(7):
+            mid = str(i)
+            day = f"2024-01-{max(1, i):02d}"
+            self.db.execute(
+                "INSERT INTO matches(match_id,date,gender,competition) VALUES (?,?,?,?)",
+                (mid, day, "male", "League"),
+            )
+            self.db.execute("INSERT INTO match_context(match_id,canonical_format) VALUES (?, 'T20')", (mid,))
+            for player, balls, runs in (("p1", 6, 8), ("p2", 6 if i else 18, 6)):
+                self.db.execute(
+                    "INSERT INTO figures(match_id,number,player_id,legal_balls,conceded,wickets) "
+                    "VALUES (?,1,?,?,?,0)", (mid, player, balls, runs),
+                )
+        result = da.form_cycles(self.db, "p1", "T20", role="bowling", competition="League",
+                                window=3, min_career_innings=6, as_of="2025-01-01")
+        windows = result["series"]
+        self.assertIsNone(windows[1]["delta_vs_prior_peers"])
+        peers = windows[2]["prior_peer_baseline"]
+        self.assertEqual(peers["innings"], 2)
+        self.assertEqual(peers["economy"], 3.0)
+        self.assertIsNone(peers["bowling_average"])
+        self.assertEqual(windows[2]["delta_vs_prior_peers"], 5.0)
 
 
 if __name__ == "__main__":
