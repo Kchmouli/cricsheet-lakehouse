@@ -80,6 +80,14 @@ measure distance between milestone innings. Check each reference manually.
 The command validates structure and arithmetic, never live totals or
 source authority. It produces text research without graphics or approval.
 
+For a change of pace, request `post A vs B Test run milestone pace` or
+`thread A vs B ODI wicket milestone pace`. Supply at least three milestones
+crossed in separate innings. A post compares the last two intervals supplied.
+A thread compares each successive pair. The engine scales the distance
+between crossing innings to 1,000 runs or 50 wickets, rounding to two
+decimals before comparison. Lower values indicate faster progress. These
+estimates ignore how far each player went past the mark in that innings.
+
 For bowling, request `X thread on A vs B Test wicket milestones`. Replace
 `runs` with `wickets` and `innings` with `bowling_innings` in every landmark.
 Use cumulative innings bowled at each crossing. If a source only gives

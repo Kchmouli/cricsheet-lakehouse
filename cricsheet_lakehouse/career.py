@@ -42,13 +42,47 @@ def record_gap(data, catalog):
     return dict(**row, to_tie=gap, to_pass=gap+1, games=games)
 
 
+def pace_story(segments, players, unit, metric):
+    """Compare checkpoint spacing, never a batting or bowling average."""
+    if len(segments) < 2:
+        raise ValueError("Milestone pace needs at least three checkpoints")
+    scale = 1000 if metric == "runs" else 50
+    rates = []
+    for segment in segments:
+        width = segment["end"] - segment["start"]
+        if not all(segment["innings"]):
+            raise ValueError("Milestone pace needs separate crossing innings")
+        rates.append([round(n * scale / width, 2) for n in segment["innings"]])
+    posts = []
+    a, b = players
+    for i, (left, right) in enumerate(zip(segments, segments[1:])):
+        p, q = rates[i]
+        r, s = rates[i + 1]
+        gains = [round(p - r, 2), round(q - s, 2)]
+        if min(gains) > 0:
+            hook = ("Both picked up the pace." if gains[0] == gains[1] else
+                    f"Both sped up, but {players[gains.index(max(gains))]} improved more.")
+        elif max(gains) > 0:
+            hook = f"Only {players[gains.index(max(gains))]} picked up the pace."
+        elif max(gains) < 0:
+            hook = "Both slowed down."
+        else:
+            hook = "Neither picked up the pace."
+        posts.append(
+            f"{hook}\n\n{unit} innings per {scale:,} {metric}\n"
+            f"{left['start']:,} to {left['end']:,}   {a} {p:g} vs {b} {q:g}\n"
+            f"{right['start']:,} to {right['end']:,}   {a} {r:g} vs {b} {s:g}"
+        )
+    return posts, dict(per=scale, innings_by_segment=rates)
+
+
 def compose(request, data, catalog=Path("data/analytics.sqlite")):
     match = re.fullmatch(r"(?:generate |write )?(?:an? )?(?:X )?(thread|post) (?:about |on )?"
-                         r"(.+?) (?:vs\.?|versus|and) (.+?) (Test|ODI|T20I) (?:(run|wicket|bowling) )?milestones[.?]?",
+                         r"(.+?) (?:vs\.?|versus|and) (.+?) (Test|ODI|T20I) (?:(run|wicket|bowling) )?(milestones|milestone pace)[.?]?",
                          " ".join(request.split()), re.I)
     if not match:
         raise ValueError("Try 'X thread on Player A vs Player B Test run milestones'")
-    mode, one, two, fmt, kind = match.groups()
+    mode, one, two, fmt, kind, angle = match.groups()
     bowling = (kind or "run").lower() in ("wicket", "bowling")
     metric = "wickets" if bowling else "runs"
     discipline = "bowling" if bowling else "batting"
@@ -138,14 +172,17 @@ def compose(request, data, catalog=Path("data/analytics.sqlite")):
         target = (f"{names[0]} had {total:,} {unit} runs before {when}. "
                   f"To pass {names[1]}'s {record:,} would take another {snapshot['to_pass']:,}.")
         posts.append(target)
+    pace = None
+    if angle.lower() == "milestone pace":
+        posts, pace = pace_story(segments, (a, b), unit, metric)
     if mode.lower() == "post":
-        posts = [target if snapshot else comparison]
+        posts = [posts[-1]]
     else:
         posts = [f"{i}/{len(posts)} {t}" for i, t in enumerate(posts, 1)]
     if any(sum(1 if c.isascii() else 2 for c in text) > 280 for text in posts):
         raise ValueError("Copy exceeds the X text budget")
     return dict(request=request, players=[a,b], format=unit, metric=metric, innings_type=discipline, posts=posts, evidence=evidence,
-                interval_innings=[x,y], segments=segments, snapshot=snapshot, status="research only",
+                interval_innings=[x,y], segments=segments, pace=pace, snapshot=snapshot, status="research only",
                 limits="Historical evidence only. Verify references manually. No live gap or publication approval.")
 
 

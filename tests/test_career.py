@@ -25,6 +25,32 @@ class Career(unittest.TestCase):
             self.assertIn("A made up 10 innings on B", result["posts"][-1])
             self.assertIn("9 of those came between 10,000 and 12,000", result["posts"][-1])
 
+    def test_pace(self):
+        request = "post A vs B Test run milestone pace"
+        with self.assertRaisesRegex(ValueError, "three checkpoints"):
+            compose(request, self.data)
+        middle = dict(runs=12000, innings=[261, 247], source="https://example.org/c")
+        self.data["landmarks"].insert(1, middle)
+        result = compose(request, self.data)
+        self.assertEqual(result["pace"]["innings_by_segment"], [[21.5, 26], [18, 19]])
+        self.assertIn("per 1,000 runs", result["posts"][0])
+        self.assertIn("B improved more", result["posts"][0])
+        middle["innings"][0] = 218
+        with self.assertRaisesRegex(ValueError, "separate crossing"):
+            compose(request, self.data)
+
+    def test_wicket_pace(self):
+        self.data["landmarks"] = [
+            dict(wickets=w, bowling_innings=counts, source="https://example.org/w")
+            for w, counts in [(50, [20, 15]), (150, [60, 45]), (200, [82, 60]), (250, [99, 80])]]
+        request = "B vs A Test wicket milestone pace"
+        result = compose("thread " + request, self.data)
+        self.assertEqual(result["pace"], dict(per=50, innings_by_segment=[[15, 20], [15, 22], [20, 17]]))
+        self.assertEqual(len(result["posts"]), 2)
+        self.assertIn("Neither", result["posts"][0])
+        self.assertIn("Only A", result["posts"][1])
+        self.assertEqual(result["posts"][-1][4:], compose("post " + request, self.data)["posts"][0])
+
     def test_lead_change(self):
         self.data["landmarks"].insert(1, dict(runs=12000, innings=[245, 247],
                                              source="https://example.org/c"))
