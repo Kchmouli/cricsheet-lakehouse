@@ -49,6 +49,7 @@ _KICKER_PAIR = re.compile(
     r"\b(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{4}|Throwback\s+\(\d{4}\))",
     re.IGNORECASE,
 )
+_KICKER_HYPHEN = re.compile(r"(?<=[A-Za-z])-(?=[A-Za-z])")
 
 
 def fmt(value):
@@ -57,7 +58,12 @@ def fmt(value):
 
 def fmt_label(value):
     text = _KICKER_PAIR.sub(lambda m: m.group(0).replace(" ", "\u00a0"), str(value))
+    text = _KICKER_HYPHEN.sub("\u2011", text)
     return escape(text)
+
+
+def fmt_note(value):
+    return "<br>".join(fmt(line) for line in str(value).split("\n"))
 
 
 def comparison(rows):
@@ -145,7 +151,7 @@ class Brand:
         <article class="card" style="--height:{height / 1.8}px">
         <div class="mast"><img src="{self.word}" alt="CricByNumbers"><span>{fmt(stamp)}</span></div>
         <div><label>{fmt_label(topic)}</label><h2>{fmt(title)}</h2></div>{content}
-        <p>{fmt(note)}</p><div class="credit"><div>{fmt(source)}<br>Cricsheet.org &nbsp; / &nbsp; ODC-By 1.0</div><img src="{self.mark}" alt=""></div></article>"""
+        <p>{fmt_note(note)}</p><div class="credit"><div>{fmt(source)}<br>Cricsheet.org &nbsp; / &nbsp; ODC-By 1.0</div><img src="{self.mark}" alt=""></div></article>"""
 
     def match(self, data):
         if "sides" in data:

@@ -46,7 +46,34 @@ TEAM_SHORT_PROSE = {
     "MI Emirates": "MI Emirates",
 }
 
+TEAM_DISPLAY_SHORT = {
+    "United Arab Emirates": "UAE",
+    "United States of America": "USA",
+    "Papua New Guinea": "PNG",
+}
+
 X_CREDIT = "\nData: Cricsheet (ODC-By 1.0) https://cricsheet.org/"
+
+
+def _short_team(team):
+    return TEAM_DISPLAY_SHORT.get(team, team)
+
+
+def _short_surname(name, other=""):
+    p1 = name.strip().split()
+    p2 = other.strip().split()
+    if len(p1) >= 2 and (not p2 or p1[-1].lower() != p2[-1].lower()):
+        return p1[-1]
+    return name
+
+
+def _innings_score(inn, *, include_overs=False, fmt=None):
+    runs = inn["runs"]
+    wkts = inn["wickets"]
+    base = f"{runs}" if wkts >= 10 else f"{runs}/{wkts}"
+    if include_overs and inn.get("legal_balls") and fmt in ("T20", "IT20", "ODI", "ODM"):
+        return f"{base} ({rr._overs_text(inn['legal_balls'])})"
+    return base
 
 
 def _display_name(raw_name, player_id=None, player_names=None, used=None):
@@ -101,11 +128,12 @@ def _match_margin(meta):
     if meta.get("result") != "win" or len(inns) != 2 or not winner:
         return ""
     first, second = inns
+    win_disp = _short_team(winner)
     if winner == first["team"]:
         diff = first["runs"] - second["runs"]
-        return f"{winner} won by {diff} {'run' if diff == 1 else 'runs'}"
+        return f"{win_disp} won by {diff} {'run' if diff == 1 else 'runs'}"
     wkts = 10 - second["wickets"]
-    return f"{winner} won by {wkts} {'wicket' if wkts == 1 else 'wickets'}"
+    return f"{win_disp} won by {wkts} {'wicket' if wkts == 1 else 'wickets'}"
 
 
 def _short_comp(comp):
@@ -117,6 +145,8 @@ def _short_comp(comp):
         "International League T20": "ILT20",
         "ICC Women's T20 World Cup": "Women's T20 WC",
         "ICC Men's T20 World Cup": "Men's T20 WC",
+        "ICC Cricket World Cup Qualifier Play-off": "CWC Qualifier Play-off",
+        "ICC Cricket World Cup Qualifier": "CWC Qualifier",
     }.get(comp, comp)
 
 
@@ -530,17 +560,18 @@ def _replace_with_tracking(text, name_map, player_names, used_names):
 def _result_slide(meta, margin, short_comp, comp, day, is_throwback):
     """Build the clean public match-result slide shared across thread formats."""
     inns = [i for i in meta.get("innings", []) if i.get("runs") is not None]
-    title = f"{meta['team1']} vs {meta['team2']}"
+    t1, t2 = _short_team(meta["team1"]), _short_team(meta["team2"])
+    title = f"{t1} vs {t2}"
+    fmt = meta.get("format")
     if len(inns) == 2:
-        ov1 = rr._overs_text(inns[0]["legal_balls"]) if inns[0].get("legal_balls") else ""
-        ov2 = rr._overs_text(inns[1]["legal_balls"]) if inns[1].get("legal_balls") else ""
-        if ov1 and ov2 and meta.get("format") in ("T20", "IT20", "ODI", "ODM"):
-            value = f"{inns[0]['runs']}/{inns[0]['wickets']} ({ov1}) vs {inns[1]['runs']}/{inns[1]['wickets']} ({ov2})"
-        else:
-            value = f"{inns[0]['runs']}/{inns[0]['wickets']} vs {inns[1]['runs']}/{inns[1]['wickets']}"
+        has_overs = bool(inns[0].get("legal_balls") and inns[1].get("legal_balls"))
+        value = (
+            f"{_innings_score(inns[0], include_overs=has_overs, fmt=fmt)} vs "
+            f"{_innings_score(inns[1], include_overs=has_overs, fmt=fmt)}"
+        )
     else:
         value = day
-    unit = margin or f"{meta['team1']} vs {meta['team2']}"
+    unit = margin or title
     is_final = meta.get("stage") == "Final"
     detail = f"{short_comp} Final · {meta['venue']}" if is_final else meta["venue"]
     prefix = "Final: " if is_final else "Result: "
@@ -548,11 +579,18 @@ def _result_slide(meta, margin, short_comp, comp, day, is_throwback):
     date_tail = "" if is_throwback else f" ({_human_date(day)})"
     if len(inns) == 2 and margin and meta.get("winner"):
         winner = meta["winner"]
-        winner_short = TEAM_SHORT_PROSE.get(winner, winner)
-        margin_tail = margin[len(winner):].strip() if margin.startswith(winner) else margin
+        win_disp = _short_team(winner)
+        winner_short = TEAM_SHORT_PROSE.get(winner, win_disp)
+        margin_tail = (
+            margin[len(win_disp):].strip()
+            if margin.startswith(win_disp)
+            else margin[len(winner):].strip()
+            if margin.startswith(winner)
+            else margin
+        )
         score_txt = (
-            f"{inns[0]['team']} {inns[0]['runs']}/{inns[0]['wickets']}, "
-            f"{inns[1]['team']} {inns[1]['runs']}/{inns[1]['wickets']}."
+            f"{_short_team(inns[0]['team'])} {_innings_score(inns[0])}, "
+            f"{_short_team(inns[1]['team'])} {_innings_score(inns[1])}."
         )
         post = (
             f"{prefix}{score_txt} {winner_short} {margin_tail} at {venue_short}{date_tail}."
@@ -567,7 +605,7 @@ def _result_slide(meta, margin, short_comp, comp, day, is_throwback):
         "unit": unit,
         "detail": detail,
         "period": day,
-        "scope_label": f"{meta['team1']} vs {meta['team2']}",
+        "scope_label": title,
         "text": post,
     }
 
@@ -597,10 +635,10 @@ def _finalize_story(
         posts.append(_trim_to_x(s["text"], suffix, limit=280))
     inns = [i for i in meta.get("innings", []) if i.get("runs") is not None]
     scoreline = (
-        f"{inns[0]['team']} {inns[0]['runs']}/{inns[0]['wickets']} vs "
-        f"{inns[1]['team']} {inns[1]['runs']}/{inns[1]['wickets']}"
+        f"{_short_team(inns[0]['team'])} {_innings_score(inns[0])} vs "
+        f"{_short_team(inns[1]['team'])} {_innings_score(inns[1])}"
         if len(inns) == 2
-        else f"{meta['team1']} vs {meta['team2']}"
+        else f"{_short_team(meta['team1'])} vs {_short_team(meta['team2'])}"
     )
     ig_lines = [s["text"] for s in slides]
     ig_lines.append(f"{meta['venue']} · {meta['date']}.")
@@ -705,12 +743,13 @@ def _archive_story(db, meta, archives, today, player_names=None, *, single=False
     topic = chosen["topic"]
     comp = meta["competition"] or meta["level"].title()
     short_comp = _short_comp(comp)
+    kicker_comp = short_comp if len(comp) > 34 else comp
     day = meta["date"]
     margin = _match_margin(meta)
     is_throwback, throwback_prefix, eyebrow = _age_labels(
-        day, today, comp, is_final=meta.get("stage") == "Final"
+        day, today, kicker_comp, is_final=meta.get("stage") == "Final"
     )
-    scope_label = f"{meta['team1']} vs {meta['team2']}"
+    scope_label = f"{_short_team(meta['team1'])} vs {_short_team(meta['team2'])}"
     used_names = {}
     inns = [i for i in meta.get("innings", []) if i.get("runs") is not None]
 
@@ -734,7 +773,7 @@ def _archive_story(db, meta, archives, today, player_names=None, *, single=False
             ff = fivefers[0]
             s1 = {
                 "title": "Three centuries & a five-wicket haul" if n_c == 3 else f"{n_c} centuries & a five-wicket haul",
-                "value": f"{n_c} & {ff['wickets']}/{ff['conceded']}",
+                "value": f"{n_c} tons & {ff['wickets']}/{ff['conceded']}",
                 "unit": f"1st of {fmt_r['denominator']:,} recorded {fmt_plain}s" if fmt_r else f"{n_c} centuries + {ff['wickets']}/{ff['conceded']}",
                 "detail": (
                     f"{cent_short}. {ff['display_name']} also took {ff['wickets']}/{ff['conceded']}."
@@ -756,20 +795,42 @@ def _archive_story(db, meta, archives, today, player_names=None, *, single=False
                 "scope_label": scope_label,
                 "text": f"{throwback_prefix}{chosen['headline']} — {cent_short}.",
             }
+        def _cent_bnds(c):
+            parts = []
+            if c.get("fours"):
+                parts.append(f"{c['fours']} {'four' if c['fours'] == 1 else 'fours'}")
+            if c.get("sixes"):
+                parts.append(f"{c['sixes']} {'six' if c['sixes'] == 1 else 'sixes'}")
+            return ", ".join(parts)
+
+        tot_fours = sum(c.get("fours", 0) for c in cents)
+        tot_sixes = sum(c.get("sixes", 0) for c in cents)
+        tot_bnds_parts = []
+        if tot_fours:
+            tot_bnds_parts.append(f"{tot_fours} {'four' if tot_fours == 1 else 'fours'}")
+        if tot_sixes:
+            tot_bnds_parts.append(f"{tot_sixes} {'six' if tot_sixes == 1 else 'sixes'}")
+        tot_bnds_txt = f" ({', '.join(tot_bnds_parts)})" if tot_bnds_parts else ""
+        cent_lines = [
+            f"{c['display_name']} — {c['runs']}{'*' if c['not_out'] else ''} ({c['balls']})"
+            + (f", {_cent_bnds(c)}" if _cent_bnds(c) else "")
+            for c in cents
+        ]
+        cent_post_items = [
+            f"{c['display_name']} {c['runs']}{'*' if c['not_out'] else ''}"
+            + (f" ({_cent_bnds(c)})" if _cent_bnds(c) else "")
+            for c in cents
+        ]
         s2 = {
             "title": "The centurions",
             "value": f"{total_cent_runs}",
             "unit": f"combined runs across {n_c} hundreds",
-            "detail": " · ".join(
-                f"{c['display_name']} ({c['team']}): {c['runs']}{'*' if c['not_out'] else ''} off {c['balls']} "
-                f"({c['fours']} four{'s' if c['fours'] != 1 else ''}, {c['sixes']} six{'es' if c['sixes'] != 1 else ''})"
-                for c in cents
-            ) + ".",
+            "detail": "\n".join(cent_lines),
             "period": day,
             "scope_label": scope_label,
-            "text": " ".join(
-                f"{c['display_name']} made {c['runs']}{'*' if c['not_out'] else ''} off {c['balls']} for {c['team']}."
-                for c in cents
+            "text": (
+                f"{total_cent_runs} combined runs across {n_c} hundreds{tot_bnds_txt}: "
+                + ", ".join(cent_post_items) + "."
             ),
         }
         prior_ge = ev.get("prior_matches_with_as_many") or 0
@@ -830,7 +891,10 @@ def _archive_story(db, meta, archives, today, player_names=None, *, single=False
         s1 = {
             "title": f"{sp1['player']} & {sp2['player']}",
             "value": f"{comb_ov} ov · {comb_runs} runs",
-            "unit": f"{sp1['player']} {sp1['wickets']}/{sp1['charged_runs']} · {sp2['player']} {sp2['wickets']}/{sp2['charged_runs']}",
+            "unit": (
+                f"{_short_surname(sp1['player'], sp2['player'])} {sp1['wickets']}/{sp1['charged_runs']} · "
+                f"{_short_surname(sp2['player'], sp1['player'])} {sp2['wickets']}/{sp2['charged_runs']}"
+            ),
             "detail": (
                 f"Two opposing bowlers combined for {comb_runs} runs in {comb_ov} overs "
                 f"({comb_econ:.2f} economy vs {oth_econ:.2f} by the other bowlers)."
@@ -847,7 +911,7 @@ def _archive_story(db, meta, archives, today, player_names=None, *, single=False
         s2 = {
             "title": f"How rare in {pool_name}?",
             "value": f"{prior_le} of {prior_n:,}",
-            "unit": f"earlier {pool_name} matches matched or beat it",
+            "unit": f"earlier {pool_name} matches matched or beat {comb_runs} runs",
             "detail": (
                 f"Together they bowled {comb_dots} dot balls ({sp1['dots']} + {sp2['dots']}) "
                 f"and conceded {bnd_txt} across {ev['combined_legal_balls']} legal balls."
@@ -983,11 +1047,12 @@ def _archive_story(db, meta, archives, today, player_names=None, *, single=False
         share = ev["share"]
         inn_no = ev["innings"]
         inn_obj = next((x for x in inns if x["number"] == inn_no), inns[-1])
+        team_disp = _short_team(inn_obj["team"])
         rest_all = inn_obj["runs"] - runs
         s1 = {
             "title": f"{player} · {share:g}% of the total",
             "value": f"{runs}{star}",
-            "unit": f"of {rr._possessive(inn_obj['team'])} {inn_obj['runs']} ({balls} balls)",
+            "unit": f"of {rr._possessive(team_disp)} {inn_obj['runs']} ({balls} balls)",
             "detail": (
                 f"Everyone else, including {ev['extras']} extras, added just {rest_all}. "
                 f"{ev['fours']} fours and {ev['sixes']} sixes accounted for {4 * ev['fours'] + 6 * ev['sixes']} runs."
@@ -996,7 +1061,7 @@ def _archive_story(db, meta, archives, today, player_names=None, *, single=False
             "scope_label": scope_label,
             "text": (
                 f"{throwback_prefix}One batter scored {share:g}% of the team total — "
-                f"{player} made {runs}{star} off {balls} as {inn_obj['team']} finished on {inn_obj['runs']}/{inn_obj['wickets']}. "
+                f"{player} made {runs}{star} off {balls} as {team_disp} finished on {_innings_score(inn_obj)}. "
                 f"Everyone else, including {ev['extras']} extras, added just {rest_all}."
             ),
         }
@@ -1029,6 +1094,10 @@ def compose(db, match_id, archives, *, today=None, single=False, player_names=No
     doc = docs.get(match_id)
     if not doc:
         raise ValueError(f"Verified source archive missing for match {match_id}")
+    city = (doc.get("info") or {}).get("city")
+    venue = meta.get("venue") or ""
+    if city and venue and city.lower() not in venue.lower():
+        meta = {**meta, "venue": f"{venue}, {city}"}
 
     # Archive combined stories (three centuries + 5-fer, opposing spells, chase dominance, dominant share)
     if topic in ("multi_century", "opposing_spells", "archive_chase", "dominant_share"):

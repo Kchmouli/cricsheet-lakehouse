@@ -261,9 +261,24 @@ class CriticalDraftTests(unittest.TestCase):
             self.assertEqual(len(story["slides"]), 3)
             self.assertEqual([s["page"] for s in story["slides"]], [1, 2, 3])
             self.assertIn("8 ov · 4 runs", story["slides"][0]["value"])
+            self.assertIn("matched or beat 4 runs", story["slides"][1]["unit"])
             self.assertIn("no boundaries", story["slides"][1]["detail"])
             for p in story["posts"]:
                 self.assertLessEqual(critical_draft._x_weight(p), 280)
+
+    def test_all_out_score_short_team_and_surname_helpers(self):
+        self.assertEqual(
+            critical_draft._innings_score({"runs": 96, "wickets": 10, "legal_balls": 169}, include_overs=True, fmt="ODI"),
+            "96 (28.1)",
+        )
+        self.assertEqual(
+            critical_draft._innings_score({"runs": 101, "wickets": 1, "legal_balls": 81}, include_overs=True, fmt="ODI"),
+            "101/1 (13.3)",
+        )
+        self.assertEqual(critical_draft._short_team("United Arab Emirates"), "UAE")
+        self.assertEqual(critical_draft._short_comp("ICC Cricket World Cup Qualifier Play-off"), "CWC Qualifier Play-off")
+        self.assertEqual(critical_draft._short_surname("Ashton Agar", "Tanveer Sangha"), "Agar")
+        self.assertEqual(critical_draft._short_surname("Mitchell Marsh", "Shaun Marsh"), "Mitchell Marsh")
 
 
 if __name__ == "__main__":
