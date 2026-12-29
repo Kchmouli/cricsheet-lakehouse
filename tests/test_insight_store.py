@@ -824,6 +824,11 @@ class Store(unittest.TestCase):
             self.assertFalse(unrelated["picks"])
             self.assertEqual([p["subject"] for p in report["picks"]], ["b"])
             self.assertIn("same opponents", report["picks"][0]["adjustments"])
+        # Matchup picks older than five years must clear the 60-point older-story floor.
+        with patch.object(insight_rank, "india_today", return_value=date(2031, 2, 10)):
+            ancient = insight_rank.shortlist(self.root, mix=True, fixtures=[fixture])
+            self.assertTrue(ancient["below_floor"])
+            self.assertFalse(ancient["picks"])
         self.db.execute("UPDATE matches SET level='international'")
         self.assertEqual(len(linked(dict(fixture, level="international"))), 3)
 
@@ -963,6 +968,13 @@ class Store(unittest.TestCase):
             )
             self.assertTrue(report["picks"][0]["fixture_link"])
             self.assertIn("Selection score", daily.page(report))
+            for run in (quiet, report):
+                counts = run["source_counts"]
+                for stage in ("candidates", "eligible"):
+                    self.assertEqual(sum(counts[stage].values()), run[stage])
+                self.assertEqual(counts["selected"], {"match": 2})
+                for kind, n in counts["eligible"].items():
+                    self.assertLessEqual(n, counts["candidates"][kind])
             for item in report["picks"]:
                 self.assertEqual(item["score"], sum(item["points"].values()))
                 self.assertEqual(item["selection_score"], item["score"] + sum(item["adjustments"].values()))
@@ -1062,6 +1074,7 @@ class Store(unittest.TestCase):
             [p["category"] for p in picks],
             ["Series review", "Historical research"],
         )
+        self.assertEqual((picks[0]["gender"], picks[0]["format"]), ("female", "T20"))
         self.assertEqual(picks[0]["subject"], "Cup 2025")
 
         import hashlib

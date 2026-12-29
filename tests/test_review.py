@@ -6,7 +6,8 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
 
-from cricsheet_lakehouse.approval import ledger, snapshot
+from cricsheet_lakehouse.approval import check, ledger, record, snapshot, status
+from cricsheet_lakehouse.brand import mark_export
 from cricsheet_lakehouse.review import build, readiness
 
 
@@ -199,3 +200,107 @@ class Review(unittest.TestCase):
         self.assertIn("Wrong date", html)
         self.assertIn("Duplicate", html)
         self.assertIn("Edited since decision", html)
+
+    def test_p03_x_and_instagram_handoff_post_thread_carousel_and_archive_isolation(self):
+        """P0.3: exercise single post, X thread, and Instagram carousel through branded
+        preview, evidence check, revision, independent owner review, and old-export isolation.
+        """
+        # 1. Single post (A2.2 branded)
+        single = self.root / "handoff-single"
+        single.mkdir()
+        (single / "01-card.json").write_text(json.dumps({
+            "story": {"id": "single-1", "topic": "turning_point_wpa", "headline": "Over 19 swing"},
+            "date": "2026-06-21",
+        }))
+        (single / "01-card.txt").write_text("Throwback: Over 19 moved win probability from 53% to 98%.")
+        (single / "01-card-portrait.png").write_bytes(b"a2-single-portrait")
+        (single / "01-card-square.png").write_bytes(b"a2-single-square")
+        mark_export(single, True)
+
+        # 2. X thread (3 posts, A2.2 branded)
+        thread = self.root / "handoff-thread"
+        thread.mkdir()
+        (thread / "story.json").write_text(json.dumps({
+            "name": "Kapp Over 19 Thread",
+            "slides": [1, 2, 3],
+            "posts": ["1/ Powerplay 25/2", "2/ Middle 86/0", "3/ Over 19 sealed it"],
+            "evidence": [{"story": {"id": "thread-1"}}],
+            "date": "2026-06-21",
+        }))
+        for i in range(1, 4):
+            (thread / f"0{i}.png").write_bytes(f"a2-thread-{i}".encode())
+            (thread / f"x-0{i}.txt").write_text(f"{i}/3 Thread card {i} (Data: Cricsheet)")
+        (thread / "instagram.txt").write_text("Full thread recap for Instagram.")
+        mark_export(thread, True)
+
+        # 3. Instagram carousel (4 slides, A2.2 branded)
+        carousel = self.root / "handoff-carousel"
+        carousel.mkdir()
+        (carousel / "story.json").write_text(json.dumps({
+            "name": "Maxwell 154* Carousel",
+            "slides": [1, 2, 3, 4],
+            "posts": ["Slide 1", "Slide 2", "Slide 3", "Slide 4"],
+            "evidence": [{"story": {"id": "carousel-1"}}],
+            "date": "2022-01-19",
+        }))
+        for i in range(1, 5):
+            (carousel / f"0{i}.png").write_bytes(f"a2-carousel-{i}".encode())
+            (carousel / f"x-0{i}.txt").write_text(f"{i}/4 Carousel slide {i}")
+        (carousel / "instagram.txt").write_text("4-slide Instagram carousel caption.\nData: Cricsheet")
+        mark_export(carousel, True)
+
+        # 4. Old unbranded export (self.folder has no .a2-images) + research-only export (excluded)
+        restricted = self.root / "handoff-research-only"
+        restricted.mkdir()
+        (restricted / "story.json").write_text(json.dumps({
+            "slides": [1], "posts": ["Draft"], "coverage": {"research_only": "Hold"},
+        }))
+        (restricted / "01.png").write_bytes(b"img")
+        (restricted / "x-01.txt").write_text("Hold me")
+        (restricted / "instagram.txt").write_text("Hold me")
+
+        with patch("cricsheet_lakehouse.approval.preflight", return_value={"evidence_dates": ["2026-06-21"]}):
+            # Per-platform evidence check passes for all 3 branded formats before owner decisions
+            for folder in (single, thread, carousel):
+                for plat in ("x", "instagram"):
+                    res = check(folder, plat, self.db)
+                    self.assertEqual(res["blockers"], [])
+                    self.assertEqual(res["decision"], "pending")
+
+            # Record independent owner decisions in temporary ledger (never live ledger)
+            with closing(sqlite3.connect(self.db)) as db, db:
+                ledger(db)
+                v_single = snapshot(single, "x")[0]
+                v_thread = snapshot(thread, "x")[0]
+                v_carousel = snapshot(carousel, "instagram")[0]
+                record(db, single, "x", v_single, "approve")
+                record(db, thread, "x", v_thread, "approve")
+                record(db, carousel, "instagram", v_carousel, "approve")
+                # Publishing stays manual: requires explicit owner reference
+                with self.assertRaises(ValueError):
+                    record(db, single, "x", v_single, "published", "")
+                self.assertEqual(status(db, thread, "instagram", v_thread), "pending")
+                self.assertEqual(status(db, carousel, "x", v_carousel), "pending")
+
+            # Revision invalidates X approval on thread, while new revision folder starts cleanly pending
+            (thread / "x-02.txt").write_text("2/3 Revised middle-overs recovery card")
+            rev_thread = self.root / "handoff-thread-v2"
+            rev_thread.mkdir()
+            for p in thread.iterdir():
+                if p.name != ".a2-images":
+                    (rev_thread / p.name).write_bytes(p.read_bytes())
+            mark_export(rev_thread, True)
+
+            html = build(self.root, self.db, verify=True).read_text(encoding="utf8")
+
+        # All branded formats appear with A2.2 badge and passed checks; research-only excluded
+        self.assertIn('data-art="A2.2"', html)
+        self.assertIn('data-folder="handoff-single" data-group="handoff-single" data-x="approve" data-instagram="pending"', html)
+        self.assertIn('data-folder="handoff-thread" data-group="handoff-thread" data-x="changed" data-instagram="pending"', html)
+        self.assertIn('data-folder="handoff-thread-v2" data-group="handoff-thread-v2" data-x="pending" data-instagram="pending"', html)
+        self.assertIn('data-folder="handoff-carousel" data-group="handoff-carousel" data-x="pending" data-instagram="approve"', html)
+        # Unbranded legacy export stays tagged unverified (sorted into Older artwork / archive)
+        self.assertIn('data-art="unverified"', html)
+        self.assertNotIn("handoff-research-only", html)
+        # Request dialog JS expands all <details> (including deep research threads)
+        self.assertIn("idea.querySelectorAll('details')", html)

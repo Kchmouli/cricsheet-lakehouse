@@ -12,10 +12,20 @@ from zipfile import ZipFile
 
 from .acceptance import manifest
 from .benchmarks import CREDIT
+from .eligibility import canonical_format, canonical_venue
 from .incremental import current
 from .wickets import NOT_OUT
 
 BAND_STARTS = (1, 6, 11, 21, 31)
+
+SUB_PHASES = {
+    "T20": (("powerplay", 1, 6), ("post_powerplay", 7, 9), ("middle_late", 10, 15), ("death", 16, 20)),
+    "IT20": (("powerplay", 1, 6), ("post_powerplay", 7, 9), ("middle_late", 10, 15), ("death", 16, 20)),
+    "ODI": (("powerplay", 1, 10), ("post_powerplay", 11, 20), ("middle_late", 21, 40), ("death", 41, 50)),
+    "ODM": (("powerplay", 1, 10), ("post_powerplay", 11, 20), ("middle_late", 21, 40), ("death", 41, 50)),
+    "Test": (("new_ball_1", 1, 20), ("session_2", 21, 50), ("old_ball", 51, 80), ("new_ball_2", 81, 100)),
+    "MDM": (("new_ball_1", 1, 20), ("session_2", 21, 50), ("old_ball", 51, 80), ("new_ball_2", 81, 100)),
+}
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS checkpoint(version INTEGER, base TEXT, history TEXT);
@@ -73,6 +83,20 @@ CREATE TABLE IF NOT EXISTS progression(
  match_id TEXT REFERENCES matches ON DELETE CASCADE, number INTEGER,
  over_number INTEGER, score INTEGER, fallen INTEGER, legal INTEGER,
  PRIMARY KEY(match_id,number,over_number));
+CREATE TABLE IF NOT EXISTS match_context(
+ match_id TEXT PRIMARY KEY REFERENCES matches ON DELETE CASCADE,
+ venue_key TEXT, city TEXT, toss_winner TEXT, toss_decision TEXT,
+ toss_uncontested INTEGER, stage TEXT, canonical_format TEXT);
+CREATE INDEX IF NOT EXISTS by_venue_scope ON match_context(venue_key,canonical_format);
+CREATE TABLE IF NOT EXISTS team_phases(
+ match_id TEXT REFERENCES matches ON DELETE CASCADE, number INTEGER,
+ phase TEXT, start_over INTEGER, end_over INTEGER,
+ team TEXT, opponent TEXT,
+ start_score INTEGER, start_wickets INTEGER,
+ runs INTEGER, wickets INTEGER, legal_balls INTEGER,
+ dots INTEGER, fours INTEGER, sixes INTEGER, complete INTEGER,
+ PRIMARY KEY(match_id,number,phase));
+CREATE INDEX IF NOT EXISTS by_team_phase ON team_phases(team,phase);
 CREATE INDEX IF NOT EXISTS by_scope ON matches(level,format,gender,year);
 CREATE INDEX IF NOT EXISTS by_event ON matches(competition,season);
 CREATE INDEX IF NOT EXISTS by_player ON figures(player_id);
@@ -218,6 +242,104 @@ def save_boundaries(db, mid, doc):
     )
 
 
+def save_context(db, mid, doc):
+    """Store toss, stage, canonical venue, and canonical format for modeling."""
+    info = doc["info"]
+    toss = info.get("toss") or {}
+    event = info.get("event") or {}
+    level = info.get("team_type", "unknown")
+    db.execute(
+        "INSERT OR REPLACE INTO match_context VALUES (?,?,?,?,?,?,?,?)",
+        (
+            mid,
+            canonical_venue(info.get("venue")),
+            info.get("city"),
+            toss.get("winner"),
+            toss.get("decision"),
+            int(bool(toss.get("uncontested"))),
+            event.get("stage"),
+            canonical_format(info["match_type"], level),
+        ),
+    )
+
+
+def save_team_phases(db, mid, doc):
+    """Aggregate team-level sub-phase totals (including post-powerplay overs 7-9)."""
+    db.execute("DELETE FROM team_phases WHERE match_id=?", (mid,))
+    info = doc["info"]
+    if info.get("balls_per_over") != 6:
+        return
+    windows = SUB_PHASES.get(info["match_type"])
+    if not windows:
+        return
+    teams = info["teams"]
+    rows = []
+    for num, inn in enumerate(doc["innings"], 1):
+        if inn.get("super_over") or inn.get("forfeited"):
+            continue
+        team = inn["team"]
+        opponent = next((t for t in teams if t != team), None)
+        if not opponent:
+            continue
+        score = (inn.get("penalty_runs") or {}).get("pre", 0)
+        fallen = 0
+        # Record per-over stats keyed by 1-indexed over number.
+        over_stats = {}
+        for idx, over in enumerate(inn.get("overs", [])):
+            over_no = over.get("over", idx) + 1
+            start_score, start_wickets = score, fallen
+            runs = wickets = legal = dots = fours = sixes = 0
+            for ball in over.get("deliveries", []):
+                r = ball["runs"]
+                extras = ball.get("extras", {})
+                valid = "wides" not in extras and "noballs" not in extras
+                total = r["total"]
+                runs += total
+                score += total
+                legal += int(valid)
+                if valid and total == 0:
+                    dots += 1
+                if not r.get("non_boundary"):
+                    if r["batter"] == 4:
+                        fours += 1
+                    elif r["batter"] == 6:
+                        sixes += 1
+                lost = sum(w["kind"] not in NOT_OUT for w in ball.get("wickets", []))
+                wickets += lost
+                fallen += lost
+            over_stats[over_no] = (
+                start_score, start_wickets, runs, wickets, legal, dots, fours, sixes
+            )
+        for name, lo, hi in windows:
+            present = [over_stats[o] for o in range(lo, hi + 1) if o in over_stats]
+            if not present:
+                continue
+            start_score, start_wickets = present[0][0], present[0][1]
+            runs = sum(x[2] for x in present)
+            wickets = sum(x[3] for x in present)
+            legal = sum(x[4] for x in present)
+            dots = sum(x[5] for x in present)
+            fours = sum(x[6] for x in present)
+            sixes = sum(x[7] for x in present)
+            expected_overs = hi - lo + 1
+            complete = int(
+                len(present) == expected_overs
+                and all(x[4] == 6 for x in present)
+            )
+            rows.append(
+                (
+                    mid, num, name, lo, hi, team, opponent,
+                    start_score, start_wickets, runs, wickets, legal,
+                    dots, fours, sixes, complete,
+                )
+            )
+    if rows:
+        db.executemany(
+            "INSERT INTO team_phases VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            rows,
+        )
+
+
 def insert(db, mid, raw, digest, *, targets_only=False):
     if hashlib.sha256(raw).hexdigest() != digest:
         raise ValueError(f"Source no longer matches Silver: {mid}")
@@ -227,6 +349,8 @@ def insert(db, mid, raw, digest, *, targets_only=False):
             save_target(db, mid, doc)
             save_boundaries(db, mid, doc)
             save_lineups(db, mid, doc)
+            save_context(db, mid, doc)
+            save_team_phases(db, mid, doc)
         return
     db.execute("DELETE FROM matches WHERE match_id=?", (mid,))
     if mid == "1473495":
@@ -261,6 +385,8 @@ def insert(db, mid, raw, digest, *, targets_only=False):
     save_target(db, mid, doc)
     save_boundaries(db, mid, doc)
     save_lineups(db, mid, doc)
+    save_context(db, mid, doc)
+    save_team_phases(db, mid, doc)
     for num, inn in enumerate(doc["innings"], 1):
         if inn.get("super_over"):
             continue
@@ -424,8 +550,8 @@ def refresh(source, path):
                 ):
                     raise ValueError("Source history changed. Use a new database.")
                 schema_version = db.execute("PRAGMA user_version").fetchone()[0]
-                if schema_version < 7:
-                    if schema_version in (3, 4, 5, 6):
+                if schema_version < 8:
+                    if schema_version in (3, 4, 5, 6, 7):
                         existing = dict(
                             db.execute("SELECT match_id,sha256 FROM matches")
                         )
@@ -470,7 +596,7 @@ def refresh(source, path):
                     json.dumps(state["batches"]),
                 ),
             )
-            db.execute("PRAGMA user_version=7")
+            db.execute("PRAGMA user_version=8")
             return len(sources)
 
 

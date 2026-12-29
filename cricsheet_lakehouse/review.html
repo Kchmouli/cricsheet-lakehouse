@@ -181,11 +181,11 @@ if(ideas) ideas.onclick=e=>{
  const brief=$('brief');
  if(brief.value.trim()&&!confirm('Replace the current request text?'))return;
  $('requestType').value='new';
- const evidence=idea.querySelector('details');
- const wasOpen=evidence.open;
- evidence.open=true;
+ const details=[...idea.querySelectorAll('details')];
+ const states=details.map(d=>d.open);
+ for(const d of details)d.open=true;
  brief.value=prompt+' after verifying the latest data.\n'+idea.firstElementChild.innerText;
- evidence.open=wasOpen;
+ details.forEach((d,i)=>d.open=states[i]);
  reference();
  $('requestBox').showModal();
  brief.focus();

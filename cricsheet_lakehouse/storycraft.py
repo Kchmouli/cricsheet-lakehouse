@@ -50,8 +50,8 @@ def tell(f, variant=0):
         if topic == "breaker":
             delivery = ("first", "second", "third")[f["event"]-1]
             return (f"A bowling change for {rival}",
-                    f"On the {delivery} delivery of over {f['over']}, {bowler} dismissed "
-                    f"{f['dismissed']} to end a {f['runs']}-run stand.",
+                    f"Replacing {f['previous']} at that end, {bowler} dismissed "
+                    f"{f['dismissed']} on the {delivery} delivery of over {f['over']} to end a {f['runs']}-run stand.",
                     f"{player} and {f['partner']} had added those runs in {f['balls']} legal balls.",
                     f"{bowler} dismissed {f['dismissed']}.")
         if topic == "duel" and f["dots"] * 2 >= f["n"]:
@@ -393,6 +393,12 @@ def critique(item, selected, reviews):
             reject.append("Recalculate the copy from the underlying facts.")
     if any(text.casefold() == c["summary"].casefold() for c in selected):
         reject.append("Choose a different story. This wording already appears in the shortlist.")
+    thread = item.get("deep_thread") or {}
+    if thread.get("eligible") and any(
+        not str(card.get("title", "")).strip() or not str(card.get("body", "")).strip()
+        for card in thread.get("cards", [])
+    ):
+        reject.append("Complete or remove blank deep-research thread cards.")
     if any(len(s.split()) > 28 for s in re.split(r"[.!?]\s", text)):
         advice.append("Split the longest sentence before drafting.")
     if any(text.split()[:4] == c["summary"].split()[:4] for c in selected):

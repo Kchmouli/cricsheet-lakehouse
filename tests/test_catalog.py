@@ -120,7 +120,7 @@ class Catalog(unittest.TestCase):
         self.assertEqual(catalog.refresh(self.root, self.db), 1)
         self.assertEqual(catalog.refresh(self.root, self.db), 0)
         with closing(sqlite3.connect(self.db)) as db:
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone(), (7,))
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone(), (8,))
             self.assertEqual(db.execute("SELECT * FROM boundaries").fetchall(), [("1", "1", 1, 0)])
         self.input(1, 6)
         catalog.refresh(self.root, self.db)
@@ -134,6 +134,105 @@ class Catalog(unittest.TestCase):
             balls.append({"batter": "x", "runs": {"total": 7, "batter": 6}})
             catalog.save_boundaries(db, "1", doc)
             self.assertEqual(db.execute("SELECT * FROM boundaries").fetchall(), [("1", "1", 0, 1)])
+
+    def test_schema8_context_and_team_phases_upgrade(self):
+        from cricsheet_lakehouse.eligibility import canonical_format, canonical_venue
+
+        self.assertEqual(
+            canonical_venue("M Chinnaswamy Stadium, Bangalore"),
+            "M Chinnaswamy Stadium, Bengaluru",
+        )
+        self.assertNotEqual(
+            canonical_venue("The County Ground, Hove"),
+            canonical_venue("The County Ground, Taunton"),
+        )
+        self.assertEqual(canonical_format("T20", "international"), "IT20")
+        self.assertEqual(canonical_format("T20", "club"), "T20")
+
+        # Upgrade an existing schema 7 database in place.
+        catalog.refresh(self.root, self.db)
+        with closing(sqlite3.connect(self.db)) as db:
+            db.execute("DROP TABLE match_context")
+            db.execute("DROP TABLE team_phases")
+            db.execute("PRAGMA user_version=7")
+        self.assertEqual(catalog.refresh(self.root, self.db), 1)
+        self.assertEqual(catalog.refresh(self.root, self.db), 0)
+        with closing(sqlite3.connect(self.db)) as db:
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone(), (8,))
+            ctx = db.execute("SELECT venue_key, canonical_format FROM match_context WHERE match_id='1'").fetchone()
+            self.assertEqual(ctx, ("Test", "ODI"))
+
+        # Verify toss, stage, canonical venue/format, and all 4 T20 sub-phases.
+        overs = []
+        for idx in range(20):
+            if idx == 6:
+                # Over 7 (post_powerplay): 1 dot, 1 non-boundary 4, 1 six, 1 bowled, 1 retired hurt, 1 wide, 1 single
+                deliveries = [
+                    {"batter": "x", "non_striker": "y", "bowler": "z", "runs": {"batter": 0, "total": 0}},
+                    {"batter": "x", "non_striker": "y", "bowler": "z", "runs": {"batter": 4, "total": 4, "non_boundary": True}},
+                    {"batter": "x", "non_striker": "y", "bowler": "z", "runs": {"batter": 6, "total": 6}},
+                    {"batter": "x", "non_striker": "y", "bowler": "z", "runs": {"batter": 0, "total": 0},
+                     "wickets": [{"player_out": "x", "kind": "bowled"}]},
+                    {"batter": "y", "non_striker": "w", "bowler": "z", "runs": {"batter": 0, "total": 0},
+                     "wickets": [{"player_out": "y", "kind": "retired hurt"}]},
+                    {"batter": "w", "non_striker": "u", "bowler": "z", "extras": {"wides": 1}, "runs": {"batter": 0, "total": 1}},
+                    {"batter": "w", "non_striker": "u", "bowler": "z", "runs": {"batter": 1, "total": 1}},
+                ]
+            else:
+                deliveries = [
+                    {"batter": "x", "non_striker": "y", "bowler": "z", "runs": {"batter": 4 if b == 0 else 1, "total": 4 if b == 0 else 1}}
+                    for b in range(6)
+                ]
+            overs.append({"over": idx, "deliveries": deliveries})
+        doc = {
+            "info": {
+                "teams": ["Alpha", "Beta"],
+                "dates": ["2025-05-01"],
+                "team_type": "international",
+                "match_type": "T20",
+                "season": "2025",
+                "gender": "male",
+                "city": "Bangalore",
+                "venue": "M Chinnaswamy Stadium, Bangalore",
+                "event": {"name": "Tri Series", "stage": "Final"},
+                "toss": {"winner": "Alpha", "decision": "bat"},
+                "balls_per_over": 6,
+                "outcome": {"winner": "Alpha"},
+                "players": {"Alpha": ["x", "y", "w", "u"], "Beta": ["z"]},
+                "registry": {"people": {"x": "1", "y": "2", "w": "4", "u": "5", "z": "3"}},
+            },
+            "innings": [
+                {"team": "Alpha", "overs": overs},
+                {"team": "Alpha", "overs": overs[:1], "super_over": True},
+            ],
+        }
+        raw = json.dumps(doc).encode()
+        with closing(sqlite3.connect(self.db)) as db:
+            catalog.insert(db, "99", raw, hashlib.sha256(raw).hexdigest())
+            ctx = db.execute(
+                "SELECT venue_key, city, toss_winner, toss_decision, toss_uncontested, stage, canonical_format "
+                "FROM match_context WHERE match_id='99'"
+            ).fetchone()
+            self.assertEqual(
+                ctx,
+                ("M Chinnaswamy Stadium, Bengaluru", "Bangalore", "Alpha", "bat", 0, "Final", "IT20"),
+            )
+            phases = {
+                r[0]: r[1:]
+                for r in db.execute(
+                    "SELECT phase, start_over, end_over, start_score, start_wickets, "
+                    "runs, wickets, legal_balls, dots, fours, sixes, complete "
+                    "FROM team_phases WHERE match_id='99' AND number=1"
+                )
+            }
+            self.assertEqual(set(phases), {"powerplay", "post_powerplay", "middle_late", "death"})
+            # Overs 1-6: 6 overs * 9 runs = 54, 0 wickets, 36 legal, 0 dots, 6 fours, 0 sixes, complete=1
+            self.assertEqual(phases["powerplay"], (1, 6, 0, 0, 54, 0, 36, 0, 6, 0, 1))
+            # Overs 7-9: starts at 54/0; over 7 has 12 runs, 1 real wicket (retired hurt ignored), 3 dots, 0 genuine fours, 1 six;
+            # overs 8 & 9 have 9 runs each, 2 fours -> total 30 runs, 1 wicket, 18 legal, 3 dots, 2 fours, 1 six, complete=1
+            self.assertEqual(phases["post_powerplay"], (7, 9, 54, 0, 30, 1, 18, 3, 2, 1, 1))
+            self.assertEqual(phases["middle_late"][:4], (10, 15, 84, 1))
+            self.assertEqual(phases["death"][:4], (16, 20, 138, 1))
 
     def test_replace(self):
         self.assertEqual(catalog.refresh(self.root, self.db), 1)

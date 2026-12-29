@@ -86,13 +86,15 @@ MILESTONES = {
 
 
 def boundary_ready(db):
-    return db.execute("PRAGMA user_version").fetchone()[0] in (0, 6, 7) and bool(
+    version = db.execute("PRAGMA user_version").fetchone()[0]
+    return (version == 0 or version >= 6) and bool(
         db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='boundaries'").fetchone()
     )
 
 
 def lineup_ready(db):
-    return db.execute("PRAGMA user_version").fetchone()[0] in (0, 7) and bool(
+    version = db.execute("PRAGMA user_version").fetchone()[0]
+    return (version == 0 or version >= 7) and bool(
         db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='lineups'").fetchone()
     )
 
@@ -724,9 +726,16 @@ def pick_html(i, item, *, compact=False):
     context = ""
     if item["kind"] == "discovery":
         context = f"{item['competition'] or item['calculation']['ref']['level']} / {item['gender']} {item['format']} / "
+    elif item["kind"] == "critical":
+        context = f"{item['competition']} / {item['gender']} {item['format']} / "
+    throwback = (
+        f" &middot; Throwback ({esc(str(item['date'])[:4])})"
+        if item.get("throwback") and item.get("date")
+        else ""
+    )
     parts = []
     parts.append(
-        f"<b>{i} / {esc(item['category'])}</b><h2>{esc(title)}</h2><p>{esc(item['summary'])}</p>"
+        f"<b>{i} / {esc(item['category'])}{throwback}</b><h2>{esc(title)}</h2><p>{esc(item['summary'])}</p>"
         f"<small>{esc(context)}Evidence date {esc(item['date'])}</small>"
     )
     parts.append(f"<p><b>Why this pick</b> &middot; {esc(item['why_selected'])}</p>")
@@ -762,6 +771,29 @@ def pick_html(i, item, *, compact=False):
             "Five-year window, at least 12 legal balls per spell and 36 by teammates. "
             f"Verify coverage and prior posts. Match IDs {esc(', '.join(item['matches']))}</small>"
         )
+    elif item["kind"] == "critical":
+        if item["topic"] == "repeat_pattern":
+            span = (
+                f"{item['first_date']} to {item['date']}"
+                if item.get("first_date")
+                else item["date"]
+            )
+            parts.append(
+                f"<small>Research only · Critical score {item['critical_score']}/100 · "
+                f"{esc(item['basis'])} · {len(item.get('matches', []))} matches ({esc(span)}). "
+                "Verify coverage and prior posts.</small>"
+            )
+        else:
+            peer_note = (
+                f" · {len(item['peer_match_ids'])} earlier peer matches"
+                if item.get("peer_match_ids")
+                else ""
+            )
+            parts.append(
+                f"<small>Research only · Critical score {item['critical_score']}/100 · "
+                f"{esc(item['basis'])} · Match {esc(item['subject'])}{peer_note}. "
+                "Verify coverage and prior posts.</small>"
+            )
     elif item["kind"] == "milestone":
         parts.append(
             f"<small>Research only &middot; Match {esc(item['subject'])} &middot; "
@@ -798,6 +830,18 @@ def pick_html(i, item, *, compact=False):
         parts.append("<small>Matching evidence logged as published in the last 14 days. Review before reuse.</small>")
     if compact:
         parts.append("</details>")
+    if item["kind"] == "critical":
+        thread = item.get("deep_thread") or {}
+        if thread.get("eligible"):
+            parts.append(
+                f'<details style="margin-top:10px"><summary>Deep research thread ({thread["card_count"]} cards)</summary>'
+                '<ol style="margin:8px 0 0;padding-left:1.25rem;font-size:14px;line-height:1.5">'
+            )
+            for card in thread["cards"]:
+                parts.append(
+                    f"<li><b>{esc(card['role'])} — {esc(card['title'])}</b><br>{esc(card['body'])}</li>"
+                )
+            parts.append("</ol></details>")
     return "".join(parts)
 
 

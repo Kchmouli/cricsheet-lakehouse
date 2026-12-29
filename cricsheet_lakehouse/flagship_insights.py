@@ -1,0 +1,916 @@
+"""Flagship cricket analytics built on the Surprise + Baseline + Consequence test:
+1. Turning Point (Win Probability Added — max |ΔWP| over + comeback context)
+2. Impact Above Expectation (delivery-exact Batter & Bowler RAE, ranked historically)
+3. Repeat Patterns (multi-match sub-phase tendencies on Schema 8 team_phases)
+
+Read-only analytical research. No draft export or publication authority.
+"""
+
+import argparse
+import json
+import sqlite3
+from collections import Counter, defaultdict
+from contextlib import closing
+from datetime import date, timedelta
+from pathlib import Path
+from zipfile import BadZipFile
+
+from . import win_model as wm
+from .discover import sources
+from .eligibility import (
+    TOP_MEN_INTL,
+    TOP_WOMEN_INTL,
+    canonical_format,
+    canonical_venue,
+    display_format,
+    international_tier,
+    team_key,
+)
+from .situations import FORMATS, trace, windows
+from .timing import india_today
+
+PHASE_LABELS = {
+    "powerplay": "powerplay",
+    "post_powerplay": "post-powerplay",
+    "middle_late": "late middle overs",
+    "death": "death overs",
+    "new_ball_1": "opening new ball",
+    "session_2": "middle session",
+    "old_ball": "old ball",
+    "new_ball_2": "second new ball",
+}
+
+
+def _score(deviation, leverage, rarity, stability):
+    points = {
+        "deviation": max(0, min(35, round(deviation))),
+        "leverage": max(0, min(25, round(leverage))),
+        "rarity": max(0, min(20, round(rarity))),
+        "stability": max(0, min(20, round(stability))),
+    }
+    return points, sum(points.values())
+
+
+def _over_actors(doc, innings_no, over_no):
+    """Extract the bowler and main batter(s) for a 1-indexed over from verified JSON."""
+    if not doc or innings_no < 1 or innings_no > len(doc.get("innings", [])):
+        return None
+    inn = doc["innings"][innings_no - 1]
+    for idx, ov in enumerate(inn.get("overs", [])):
+        if ov.get("over", idx) + 1 == over_no:
+            bowlers = []
+            bat_runs = Counter()
+            for d in ov.get("deliveries", []):
+                if d["bowler"] not in bowlers:
+                    bowlers.append(d["bowler"])
+                bat_runs[d["batter"]] += d["runs"]["batter"]
+            top_bat = bat_runs.most_common(1)[0] if bat_runs else None
+            return {
+                "bowler": bowlers[0] if len(bowlers) == 1 else ", ".join(bowlers),
+                "top_batter": top_bat[0] if top_bat and top_bat[1] > 0 else None,
+                "top_batter_runs": top_bat[1] if top_bat else 0,
+            }
+    return None
+
+
+def _innings_hero(doc, innings_no):
+    """Return top batter's (name, runs, balls, not_out) in a 1-indexed innings."""
+    if not doc or innings_no < 1 or innings_no > len(doc.get("innings", [])):
+        return None
+    inn = doc["innings"][innings_no - 1]
+    runs = Counter()
+    balls = Counter()
+    outs = set()
+    for ov in inn.get("overs", []):
+        for d in ov.get("deliveries", []):
+            bat = d["batter"]
+            runs[bat] += d["runs"]["batter"]
+            if "wides" not in d.get("extras", {}):
+                balls[bat] += 1
+            for w in d.get("wickets", []):
+                if w["kind"] not in ("retired hurt", "retired not out"):
+                    outs.add(w["player_out"])
+    if not runs:
+        return None
+    name, total = runs.most_common(1)[0]
+    return {"player": name, "runs": total, "balls": balls[name], "not_out": name not in outs}
+
+
+def _scope_label(meta, model):
+    base = display_format(meta["format"], meta["level"], meta["gender"])
+    if meta["level"] == "international" and model.tier == "top":
+        return f"top-tier {base}"
+    return base
+
+
+def detect_turning_point_wpa(db, meta, model, *, doc=None):
+    """Find the single over that moved calibrated model win probability the most."""
+    if not model or meta.get("has_conflict") or meta.get("result") != "win" or not meta.get("winner"):
+        return []
+    try:
+        tr = model.trace_match(db, meta["match_id"])
+    except ValueError:
+        return []
+    tp = tr.get("turning_point")
+    if not tp:
+        return []
+
+    winner = tr["winner"]
+    bat1 = tr["bat1"]
+    winner_is_bat1 = winner == bat1
+
+    def winner_wp(ov, key):
+        p = ov[key]
+        return p if winner_is_bat1 else 1.0 - p
+
+    min_winner_wp = min(
+        (min(winner_wp(o, "wp_bat1_before"), winner_wp(o, "wp_bat1_after")) for o in tr["overs"]),
+        default=0.5,
+    )
+    min_ov = min(
+        tr["overs"],
+        key=lambda o: min(winner_wp(o, "wp_bat1_before"), winner_wp(o, "wp_bat1_after")),
+    )
+
+    abs_wpa = tp["abs_wpa"]
+    comeback = min_winner_wp <= 0.15
+    if abs_wpa < 0.18 and not (comeback and abs_wpa >= 0.12):
+        return []
+
+    pct = model.swing_percentile(abs_wpa)
+    pct_val = pct if pct is not None else 50.0
+    runner_up = tr["top_swings"][1] if len(tr["top_swings"]) > 1 else None
+    actors = _over_actors(doc, tp["innings"], tp["over"]) if doc else None
+    hero = _innings_hero(doc, tp["innings"]) if doc else None
+
+    w_before = winner_wp(tp, "wp_bat1_before")
+    w_after = winner_wp(tp, "wp_bat1_after")
+    swing_pts = round(abs_wpa * 100, 1)
+    favored = bat1 if tp["wpa_bat1"] > 0 else tr["bat2"]
+    scope_text = _scope_label(meta, model)
+
+    actor_clause = ""
+    if actors and actors["bowler"]:
+        actor_clause = f" (bowled by {actors['bowler']}"
+        if actors["top_batter"] and tp["runs"] >= 10:
+            actor_clause += f"; {actors['top_batter']} hit {actors['top_batter_runs']}"
+        actor_clause += ")"
+
+    hero_clause = ""
+    if hero and hero["runs"] >= 40 and hero["balls"] and tp["batting_team"] == winner:
+        star = "*" if hero["not_out"] else ""
+        sr = 100.0 * hero["runs"] / hero["balls"]
+        if (model.quota == 20 and sr >= 150) or (model.quota == 50 and sr >= 110):
+            verb = "powered"
+        elif (model.quota == 20 and sr >= 120) or (model.quota == 50 and sr >= 85):
+            verb = "led"
+        else:
+            verb = "anchored"
+        hero_clause = f" {hero['player']} {verb} the chase with {hero['runs']}{star} off {hero['balls']} balls." if tp["innings"] == 2 else f" {hero['player']} {verb} the innings with {hero['runs']}{star} off {hero['balls']} balls."
+
+    comeback_clause = ""
+    if comeback and min_ov["over"] != tp["over"]:
+        comeback_clause = (
+            f" {winner} had dropped as low as {min_winner_wp * 100:.1f}% model win probability "
+            f"after innings {min_ov['innings']} over {min_ov['over']}."
+        )
+
+    runner_clause = ""
+    if runner_up:
+        runner_clause = (
+            f" Next largest swing: innings {runner_up['innings']} over {runner_up['over']} "
+            f"({runner_up['abs_wpa'] * 100:.1f} points)."
+        )
+
+    # Craft a punchy chase-specific headline when a late over seals the chase.
+    if (
+        tp["innings"] == 2
+        and tp.get("need_after") is not None
+        and tp["runs"] >= 12
+        and actors
+        and actors.get("top_batter")
+    ):
+        need_before = tp["need_after"] + tp["runs"]
+        balls_before = (model.quota - tp["over"] + 1) * 6
+        headline = (
+            f"{need_before} needed off {balls_before}, then {actors['top_batter']} "
+            f"took {actors['top_batter_runs']} of {tp['runs']} in over {tp['over']}"
+        )
+    else:
+        headline = f"Innings {tp['innings']}, over {tp['over']} swung the match for {favored}"
+
+    possessive_winner = f"{winner}'" if winner.endswith("s") else f"{winner}'s"
+    summary = (
+        f"In over {tp['over']} of innings {tp['innings']}{actor_clause}, {tp['batting_team']} went "
+        f"{tp['runs']}/{tp['wickets']} to reach {tp['score']}/{tp['fallen']}. "
+        f"{possessive_winner} model win probability moved from {w_before * 100:.1f}% to {w_after * 100:.1f}% "
+        f"(a {swing_pts:.1f}-point swing, {tp['rae']:+.1f} runs vs expected).{hero_clause}{comeback_clause}{runner_clause}"
+    )
+    why = (
+        f"Larger single-over swing than {pct_val:.1f}% of {model.train_matches:,} earlier "
+        f"{scope_text} matches (venue par {tr['venue_par']})."
+    )
+
+    deviation = min(35, abs_wpa * 85)
+    leverage = min(25, 10 + (15 if comeback else 9 if min_winner_wp <= 0.30 else 4))
+    rarity = min(20, round(20 * (pct_val / 100.0) ** 2))
+    stability = min(20, round(min(1.0, model.train_matches / 200) * 16 + 4))
+    points, total_score = _score(deviation, leverage, rarity, stability)
+
+    return [
+        {
+            "topic": "turning_point_wpa",
+            "match_id": meta["match_id"],
+            "team": favored,
+            "innings": tp["innings"],
+            "headline": headline,
+            "summary": summary,
+            "why": why,
+            "basis": f"Calibrated {scope_text} win model ({model.train_matches} earlier matches)",
+            "points": points,
+            "score": total_score,
+            "calculation": {
+                "turning_point": tp,
+                "runner_up": runner_up,
+                "actors": actors,
+                "hero": hero,
+                "winner": winner,
+                "favored": favored,
+                "min_winner_wp": round(min_winner_wp, 4),
+                "min_winner_over": {"innings": min_ov["innings"], "over": min_ov["over"]},
+                "swing_percentile": pct_val,
+                "train_matches": model.train_matches,
+                "venue_par": tr["venue_par"],
+                "scope_label": scope_text,
+            },
+            "peers": [],
+        }
+    ]
+
+
+def _historical_batting_rae_dist(db, canonical_fmt, gender, before_date, scope_rpb, min_balls, *, tier="all"):
+    """Empirical distribution of simple batting runs-above-scope-par across earlier innings."""
+    scope_sql = wm._scope_sql(canonical_fmt)
+    tier_sql, tier_params = "", ()
+    if tier == "top" and canonical_fmt in ("IT20", "ODI"):
+        pool = sorted(TOP_WOMEN_INTL if gender == "female" else TOP_MEN_INTL)
+        ph = ",".join("?" for _ in pool)
+        tier_sql = f"AND m.team1 IN ({ph}) AND m.team2 IN ({ph})"
+        tier_params = (*pool, *pool)
+    params = (*wm._scope_params(canonical_fmt), gender, before_date, before_date, min_balls, *tier_params)
+    vals = [
+        runs - balls * scope_rpb
+        for runs, balls in db.execute(
+            f"""SELECT f.runs, f.balls
+                FROM figures f JOIN matches m USING(match_id)
+                WHERE {scope_sql} AND m.gender=? AND m.balls_per_over=6
+                  AND m.date < ? AND m.date >= date(?, '-5 years')
+                  AND f.batted=1 AND f.balls >= ?
+                  {tier_sql}
+                  AND NOT EXISTS (SELECT 1 FROM lineup_conflicts x WHERE x.match_id=m.match_id)""",
+            params,
+        )
+    ]
+    return vals
+
+
+def _historical_bowling_impact_dist(db, canonical_fmt, gender, before_date, scope_rpb, avg_wkt_val, min_balls, *, tier="all"):
+    """Empirical distribution of bowling impact (econ saved + wicket value) across earlier spells."""
+    scope_sql = wm._scope_sql(canonical_fmt)
+    tier_sql, tier_params = "", ()
+    if tier == "top" and canonical_fmt in ("IT20", "ODI"):
+        pool = sorted(TOP_WOMEN_INTL if gender == "female" else TOP_MEN_INTL)
+        ph = ",".join("?" for _ in pool)
+        tier_sql = f"AND m.team1 IN ({ph}) AND m.team2 IN ({ph})"
+        tier_params = (*pool, *pool)
+    params = (*wm._scope_params(canonical_fmt), gender, before_date, before_date, min_balls, *tier_params)
+    vals = [
+        (legal * scope_rpb - conceded) + wickets * avg_wkt_val
+        for legal, conceded, wickets in db.execute(
+            f"""SELECT f.legal_balls, f.conceded, f.wickets
+                FROM figures f JOIN matches m USING(match_id)
+                WHERE {scope_sql} AND m.gender=? AND m.balls_per_over=6
+                  AND m.date < ? AND m.date >= date(?, '-5 years')
+                  AND f.legal_balls >= ?
+                  {tier_sql}
+                  AND NOT EXISTS (SELECT 1 FROM lineup_conflicts x WHERE x.match_id=m.match_id)""",
+            params,
+        )
+    ]
+    return vals
+
+
+def _competition_high_score(db, meta):
+    """Return (max_runs, match_count) in the recorded competition catalog."""
+    if not meta.get("competition") or meta.get("level") != "club":
+        return None
+    row = db.execute(
+        """SELECT max(f.runs), count(DISTINCT m.match_id)
+           FROM figures f JOIN matches m USING(match_id)
+           WHERE m.competition=? AND m.level=? AND m.gender=?
+             AND m.format=? AND m.balls_per_over=6 AND f.batted=1""",
+        (meta["competition"], meta["level"], meta["gender"], meta["format"]),
+    ).fetchone()
+    if not row or not row[0] or row[1] < 100:
+        return None
+    return row[0], row[1]
+
+
+def detect_impact_above_expected(db, meta, model, doc, *, dist_cache=None):
+    """Compute delivery-exact Batter & Bowler Impact Above Expected, ranked historically."""
+    if not model or not doc or meta.get("has_conflict"):
+        return []
+    info = doc["info"]
+    limits = windows(doc)
+    if info["match_type"] in FORMATS and not limits:
+        return []
+    if any(i.get("super_over") for i in doc["innings"]):
+        return []
+
+    is_t20 = model.quota == 20
+    min_bat_balls = 15 if is_t20 else 30
+    min_bat_rae = 18.0 if is_t20 else 25.0
+    min_bowl_balls = 12 if is_t20 else 30
+    min_bowl_impact = 22.0 if is_t20 else 30.0
+    venue = canonical_venue(info.get("venue"))
+    vpar = round(model.venue_par(venue), 1)
+    people = info["registry"]["people"]
+
+    scope_rpb = model.scope_par / (6.0 * model.quota)
+    avg_wkt_val = model.wicket_run_value(model.quota // 2, 3, venue)
+    cache = dist_cache if dist_cache is not None else {}
+    scope_text = _scope_label(meta, model)
+
+    bat_key = ("bat", model.canonical_format, model.gender, model.tier, meta["date"])
+    if bat_key not in cache:
+        cache[bat_key] = _historical_batting_rae_dist(
+            db, model.canonical_format, model.gender, meta["date"], scope_rpb, min_bat_balls, tier=model.tier
+        )
+    bat_hist = cache[bat_key]
+
+    bowl_key = ("bowl", model.canonical_format, model.gender, model.tier, meta["date"])
+    if bowl_key not in cache:
+        cache[bowl_key] = _historical_bowling_impact_dist(
+            db, model.canonical_format, model.gender, meta["date"], scope_rpb, avg_wkt_val, min_bowl_balls, tier=model.tier
+        )
+    bowl_hist = cache[bowl_key]
+
+    comp_record = _competition_high_score(db, meta)
+
+    findings = []
+    for num, inn in enumerate(doc["innings"], 1):
+        if inn.get("forfeited") or inn.get("penalty_runs"):
+            continue
+        rows = trace(inn, limits)
+        if not rows:
+            continue
+        team = inn["team"]
+        opp = next(t for t in info["teams"] if t != team)
+        expected = db.execute(
+            "SELECT runs, wickets, legal_balls FROM innings WHERE match_id=? AND number=? AND team=?",
+            (meta["match_id"], num, team),
+        ).fetchone()
+        if tuple(sum(r[k] for r in rows) for k in ("total", "lost", "valid")) != expected:
+            continue
+
+        bat_stats = defaultdict(lambda: {"runs": 0, "balls": 0, "xruns": 0.0, "out": False, "overs": set()})
+        bowl_stats = defaultdict(lambda: {"runs": 0, "legal": 0, "xruns": 0.0, "wickets": 0, "wkt_val": 0.0, "overs": set()})
+
+        for r in rows:
+            ov = r["over"]
+            w_before = r["fallen"]
+            xrpb = model.expected_over_runs(ov, w_before, venue) / 6.0
+            if r["faced"]:
+                bs = bat_stats[r["batter"]]
+                bs["runs"] += r["runs"]
+                bs["balls"] += 1
+                bs["xruns"] += xrpb
+                bs["overs"].add(ov)
+            if r["lost"] and r["out"]:
+                bat_stats[r["batter"]]["out"] = True
+
+            bw = bowl_stats[r["bowler"]]
+            bw["runs"] += r["total"]
+            bw["overs"].add(ov)
+            if r["valid"]:
+                bw["legal"] += 1
+                bw["xruns"] += xrpb
+            if r["out"]:
+                bw["wickets"] += 1
+                bw["wkt_val"] += model.wicket_run_value(ov, w_before, venue)
+
+        # Evaluate top batting impact
+        for player, s in bat_stats.items():
+            rae = s["runs"] - s["xruns"]
+            if s["balls"] < min_bat_balls or rae < min_bat_rae or len(bat_hist) < 50:
+                continue
+            higher = sum(x >= rae for x in bat_hist)
+            top_pct = max(0.1, round(100.0 * higher / len(bat_hist), 1))
+            if top_pct > 10.0:
+                continue
+            won = meta.get("winner") == team
+            not_out = "" if s["out"] else "*"
+            lo, hi = min(s["overs"]), max(s["overs"])
+            is_record = bool(comp_record and s["runs"] == comp_record[0])
+            if is_record:
+                headline = (
+                    f"{player}'s {s['runs']}{not_out}: highest recorded {meta['competition']} score, "
+                    f"{rae:+.1f} runs above expected"
+                )
+                summary = (
+                    f"{player} made {s['runs']}{not_out} off {s['balls']} against {opp}, the highest "
+                    f"score in {comp_record[1]:,} recorded {meta['competition']} matches. "
+                    f"An average {scope_text} batter facing those over and wicket states scores "
+                    f"{s['xruns']:.1f} (venue par {vpar}). "
+                    f"That puts {player} {rae:+.1f} runs above expectation "
+                    f"(top {top_pct:.1f}% of {len(bat_hist):,} earlier innings)."
+                )
+                why = f"Highest score in recorded {meta['competition']} history, {rae:+.1f} runs above expected."
+            else:
+                headline = f"{player} added {rae:+.1f} runs above expectation"
+                summary = (
+                    f"In overs {lo}-{hi} against {opp} (venue par {vpar}), an average {scope_text} "
+                    f"batter facing those states scores {s['xruns']:.1f} off {s['balls']} balls. "
+                    f"{player} made {s['runs']}{not_out} — {rae:+.1f} runs above expectation."
+                )
+                why = (
+                    f"Top {top_pct:.1f}% among {len(bat_hist):,} earlier {scope_text} "
+                    f"innings of {min_bat_balls}+ balls."
+                )
+            deviation = min(35, rae * (0.95 if is_t20 else 0.65))
+            leverage = 10 + (6 if won else 2) + (5 if num == 2 else 2)
+            rarity = min(20, 20 if is_record else round(20 * (1.0 - top_pct / 100.0) ** 2))
+            stability = min(20, round(min(1.0, s["balls"] / (min_bat_balls * 2.5)) * 12 + 8))
+            points, total_score = _score(deviation, leverage, rarity, stability)
+            findings.append(
+                {
+                    "topic": "impact_above_expected",
+                    "role": "batting",
+                    "is_record": is_record,
+                    "match_id": meta["match_id"],
+                    "team": team,
+                    "player_id": people.get(player),
+                    "player": player,
+                    "innings": num,
+                    "headline": headline,
+                    "summary": summary,
+                    "why": why,
+                    "basis": f"Delivery-level expected-runs model ({len(bat_hist):,} historical innings)",
+                    "points": points,
+                    "score": total_score,
+                    "calculation": {
+                        "role": "batting",
+                        "is_record": is_record,
+                        "competition_matches": comp_record[1] if is_record else None,
+                        "player": player,
+                        "player_id": people.get(player),
+                        "team": team,
+                        "opponent": opp,
+                        "innings": num,
+                        "runs": s["runs"],
+                        "balls": s["balls"],
+                        "not_out": not s["out"],
+                        "expected_runs": round(s["xruns"], 1),
+                        "rae": round(rae, 1),
+                        "top_pct": top_pct,
+                        "historical_sample": len(bat_hist),
+                        "venue_par": vpar,
+                        "team_won": won,
+                    },
+                    "peers": [],
+                }
+            )
+
+        # Evaluate top bowling impact
+        for bowler, s in bowl_stats.items():
+            econ_saved = s["xruns"] - s["runs"]
+            impact = econ_saved + s["wkt_val"]
+            if s["legal"] < min_bowl_balls or impact < min_bowl_impact or len(bowl_hist) < 50:
+                continue
+            higher = sum(x >= impact for x in bowl_hist)
+            top_pct = max(0.1, round(100.0 * higher / len(bowl_hist), 1))
+            if top_pct > 10.0:
+                continue
+            won = meta.get("winner") == opp
+            wkt_label = "wicket" if s["wickets"] == 1 else "wickets"
+            headline = f"{bowler} saved {impact:+.1f} runs above expectation"
+            wkt_clause = (
+                f"That 1 bowler-credited wicket added +{s['wkt_val']:.1f} expected runs, for {impact:+.1f} total impact."
+                if s["wickets"] == 1
+                else f"Those {s['wickets']} bowler-credited wickets added +{s['wkt_val']:.1f} expected runs, for {impact:+.1f} total impact."
+                if s["wickets"] > 1
+                else f"With 0 wickets, that gave {impact:+.1f} total impact."
+            )
+            summary = (
+                f"Across {s['legal']} legal balls against {team} (venue par {vpar}), {bowler} allowed "
+                f"{s['runs']} team runs against {s['xruns']:.1f} expected ({econ_saved:+.1f} economy runs). "
+                f"{wkt_clause}"
+            )
+            why = (
+                f"Top {top_pct:.1f}% among {len(bowl_hist):,} earlier {scope_text} "
+                f"spells of {min_bowl_balls}+ legal balls."
+            )
+            deviation = min(35, impact * (0.85 if is_t20 else 0.6))
+            leverage = 10 + (6 if won else 2) + (5 if num == 2 else 2)
+            rarity = min(20, round(20 * (1.0 - top_pct / 100.0) ** 2))
+            stability = min(20, round(min(1.0, s["legal"] / (min_bowl_balls * 2)) * 12 + 8))
+            points, total_score = _score(deviation, leverage, rarity, stability)
+            findings.append(
+                {
+                    "topic": "impact_above_expected",
+                    "role": "bowling",
+                    "match_id": meta["match_id"],
+                    "team": opp,
+                    "player_id": people.get(bowler),
+                    "player": bowler,
+                    "innings": num,
+                    "headline": headline,
+                    "summary": summary,
+                    "why": why,
+                    "basis": f"Delivery-level expected-runs model ({len(bowl_hist):,} historical spells)",
+                    "points": points,
+                    "score": total_score,
+                    "calculation": {
+                        "role": "bowling",
+                        "player": bowler,
+                        "player_id": people.get(bowler),
+                        "team": opp,
+                        "opponent": team,
+                        "innings": num,
+                        "legal_balls": s["legal"],
+                        "runs_allowed": s["runs"],
+                        "expected_runs": round(s["xruns"], 1),
+                        "econ_saved": round(econ_saved, 1),
+                        "wickets": s["wickets"],
+                        "wicket_value": round(s["wkt_val"], 1),
+                        "impact": round(impact, 1),
+                        "top_pct": top_pct,
+                        "historical_sample": len(bowl_hist),
+                        "venue_par": vpar,
+                        "team_won": won,
+                    },
+                    "peers": [],
+                }
+            )
+    findings.sort(key=lambda f: (-f["score"], f["headline"]))
+    return findings
+
+
+def detect_repeat_patterns(db, today, *, fixtures=(), min_games=6, lookback_days=240, max_games=15):
+    """Detect recurring multi-match sub-phase tendencies from Schema 8 team_phases."""
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='team_phases'").fetchone():
+        return []
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='match_context'").fetchone():
+        return []
+
+    since = (today - timedelta(days=lookback_days)).isoformat()
+    baseline_since = (today - timedelta(days=3 * 365)).isoformat()
+    cutoff = today.isoformat()
+
+    # Determine target (scope, team) pairs: scheduled fixture sides if given, else active recent teams.
+    target_teams = set()
+    for row in fixtures:
+        if row.get("kind") == "evergreen":
+            continue
+        cfmt = canonical_format(row.get("format"), row.get("level"))
+        comp = row.get("competition") if row.get("level") == "club" else None
+        for side in ("team", "opponent"):
+            if row.get(side):
+                tier = (
+                    international_tier(row.get("gender"), row[side])
+                    if row.get("level") == "international"
+                    else "club"
+                )
+                target_teams.add((comp, row.get("level"), row.get("gender"), cfmt, tier, team_key(comp, row[side])))
+
+    # Pull all completed sub-phase rows in the lookback window.
+    rows = db.execute(
+        """
+        SELECT tp.match_id, m.date, m.competition, m.level, m.gender, m.format, mc.canonical_format,
+               tp.phase, tp.start_over, tp.end_over, tp.team, tp.opponent,
+               tp.runs, tp.wickets, tp.legal_balls, m.winner, m.result
+        FROM team_phases tp
+        JOIN matches m ON m.match_id=tp.match_id
+        JOIN match_context mc ON mc.match_id=tp.match_id
+        WHERE tp.complete=1 AND m.date >= ? AND m.date < ?
+          AND mc.canonical_format IN ('T20', 'IT20', 'ODI', 'ODM')
+          AND NOT EXISTS (SELECT 1 FROM lineup_conflicts x WHERE x.match_id=m.match_id)
+        ORDER BY m.date DESC, tp.match_id DESC
+        """,
+        (since, cutoff),
+    ).fetchall()
+
+    # Group recent games by (scope, phase, role, team_key).
+    # For international top-tier sides, keep ONLY matches against top-tier opponents so baselines are fair.
+    grouped = defaultdict(list)
+    team_display = {}
+    for mid, dt, comp, level, gender, raw_fmt, cfmt, phase, lo, hi, bat_team, bowl_team, runs, wkts, legal, winner, result in rows:
+        scope_comp = comp if level == "club" and comp else None
+        match_tier = international_tier(gender, bat_team, bowl_team) if level == "international" else "club"
+        scope = (scope_comp, level, gender, cfmt, match_tier)
+        for role, side in (("batting", bat_team), ("bowling", bowl_team)):
+            # Do not compare a top-tier international side using associate-opponent matches.
+            if level == "international" and international_tier(gender, side) == "top" and match_tier != "top":
+                continue
+            tk = team_key(scope_comp, side)
+            if target_teams and (*scope, tk) not in target_teams:
+                continue
+            team_display[scope, tk] = side
+            grouped[scope, phase, role, tk].append(
+                {
+                    "match_id": mid,
+                    "date": dt,
+                    "raw_format": raw_fmt,
+                    "start_over": lo,
+                    "end_over": hi,
+                    "runs": runs,
+                    "wickets": wkts,
+                    "legal_balls": legal,
+                    "rpo": 6.0 * runs / legal,
+                    "won": int(result == "win" and winner == side),
+                    "decided": int(result == "win"),
+                }
+            )
+
+    # Cache competition/scope baselines over trailing 3 years (excluding the team being evaluated).
+    baseline_cache = {}
+
+    def scope_baseline(scope, phase, exclude_team_key):
+        key = (scope, phase)
+        if key not in baseline_cache:
+            scope_comp, level, gender, cfmt, tier = scope
+            if scope_comp:
+                sql = "m.competition=? AND m.level=? AND m.gender=? AND mc.canonical_format=?"
+                params = (scope_comp, level, gender, cfmt)
+            else:
+                sql = "m.level=? AND m.gender=? AND mc.canonical_format=?"
+                params = (level, gender, cfmt)
+                if tier == "top":
+                    pool = sorted(TOP_WOMEN_INTL if gender == "female" else TOP_MEN_INTL)
+                    ph = ",".join("?" for _ in pool)
+                    sql += f" AND m.team1 IN ({ph}) AND m.team2 IN ({ph})"
+                    params = (*params, *pool, *pool)
+            baseline_cache[key] = db.execute(
+                f"""SELECT tp.team, tp.opponent, tp.runs, tp.wickets, tp.legal_balls
+                    FROM team_phases tp
+                    JOIN matches m ON m.match_id=tp.match_id
+                    JOIN match_context mc ON mc.match_id=tp.match_id
+                    WHERE tp.complete=1 AND tp.phase=? AND {sql}
+                      AND m.date >= ? AND m.date < ?
+                      AND NOT EXISTS (SELECT 1 FROM lineup_conflicts x WHERE x.match_id=m.match_id)""",
+                (phase, *params, baseline_since, cutoff),
+            ).fetchall()
+        scope_comp = scope[0]
+        peer_rows = [
+            (r, w, b)
+            for bt, bl, r, w, b in baseline_cache[key]
+            if team_key(scope_comp, bt) != exclude_team_key and team_key(scope_comp, bl) != exclude_team_key
+        ]
+        if len(peer_rows) < 40:
+            return None
+        n = len(peer_rows)
+        mean_runs = sum(r for r, _, _ in peer_rows) / n
+        mean_rpo = sum(6.0 * r / b for r, _, b in peer_rows) / n
+        mean_wkts = sum(w for _, w, _ in peer_rows) / n
+        two_plus_rate = sum(w >= 2 for _, w, _ in peer_rows) / n
+        return {
+            "n": n,
+            "mean_runs": mean_runs,
+            "mean_rpo": mean_rpo,
+            "mean_wkts": mean_wkts,
+            "two_plus_rate": two_plus_rate,
+        }
+
+    patterns = []
+    for (scope, phase, role, tk), games in grouped.items():
+        # Deduplicate by match_id and cap to trailing max_games.
+        sample = []
+        seen_mids = set()
+        for g in games:
+            if g["match_id"] not in seen_mids:
+                seen_mids.add(g["match_id"])
+                sample.append(g)
+            if len(sample) >= max_games:
+                break
+        if len(sample) < min_games:
+            continue
+
+        base = scope_baseline(scope, phase, tk)
+        if not base:
+            continue
+
+        scope_comp, level, gender, cfmt, tier = scope
+        fmt_disp = display_format(sample[0]["raw_format"], level, gender)
+        if scope_comp:
+            scope_label = scope_comp
+        elif tier == "top":
+            scope_label = f"top-tier {fmt_disp}"
+        else:
+            scope_label = fmt_disp
+        comp_display = scope_comp or (f"Top-tier {fmt_disp}" if tier == "top" else fmt_disp)
+        team_name = team_display[scope, tk]
+        lo, hi = sample[0]["start_over"], sample[0]["end_over"]
+        phase_name = PHASE_LABELS.get(phase, phase)
+        n = len(sample)
+        latest_date = sample[0]["date"]
+        first_date = sample[-1]["date"]
+        is_t20 = cfmt in ("T20", "IT20")
+        rpo_gate = 1.6 if is_t20 else 1.0
+
+        # Check Pattern A: recurring 2+ wickets in powerplay / post-powerplay
+        if phase in ("powerplay", "post_powerplay"):
+            hits = [g for g in sample if g["wickets"] >= 2]
+            hit_rate = len(hits) / n
+            rate_gap = hit_rate - base["two_plus_rate"]
+            if hit_rate >= 0.55 and rate_gap >= 0.25:
+                decided_hits = [g for g in hits if g["decided"]]
+                won_hits = sum(g["won"] for g in decided_hits)
+                if role == "batting":
+                    headline = f"{team_name} keep losing wickets in overs {lo}-{hi}"
+                    verb = "lost 2+ wickets"
+                    conseq = (
+                        f" They lost {len(decided_hits) - won_hits} of the {len(decided_hits)} "
+                        f"decided matches where that happened."
+                        if decided_hits
+                        else ""
+                    )
+                else:
+                    headline = f"{team_name} repeatedly strike in overs {lo}-{hi}"
+                    verb = "took 2+ wickets"
+                    conseq = (
+                        f" They won {won_hits} of the {len(decided_hits)} decided matches where they did."
+                        if decided_hits
+                        else ""
+                    )
+                summary = (
+                    f"Across {n} recent {scope_label} matches ({first_date} to {latest_date}), "
+                    f"{team_name} {verb} in the {phase_name} (overs {lo}-{hi}) {len(hits)} times "
+                    f"({100 * hit_rate:.0f}%), compared with a {100 * base['two_plus_rate']:.0f}% "
+                    f"baseline across {base['n']:,} earlier innings.{conseq}"
+                )
+                why = (
+                    f"{100 * rate_gap:+.0f} percentage points above the {scope_label} baseline "
+                    f"across {n} completed {phase_name} stretches."
+                )
+                deviation = min(35, rate_gap * 85)
+                leverage = min(25, 12 + (8 if phase == "post_powerplay" else 5) + (4 if decided_hits else 0))
+                rarity = min(20, round(rate_gap * 42))
+                stability = min(20, round(min(1.0, n / 10) * 14 + 6))
+                points, total_score = _score(deviation, leverage, rarity, stability)
+                patterns.append(
+                    {
+                        "topic": "repeat_pattern",
+                        "pattern_type": "wicket_burst",
+                        "role": role,
+                        "phase": phase,
+                        "team": team_name,
+                        "competition": comp_display,
+                        "gender": gender,
+                        "format": "T20" if cfmt == "IT20" else cfmt,
+                        "canonical_format": cfmt,
+                        "level": level,
+                        "date": latest_date,
+                        "first_date": first_date,
+                        "subject": f"pattern:{cfmt}:{gender}:{tier}:{tk}:{phase}:{role}:wkts",
+                        "matches": [g["match_id"] for g in sample],
+                        "headline": headline,
+                        "summary": summary,
+                        "why": why,
+                        "basis": f"Multi-match sub-phase pattern ({n} games vs {base['n']:,} baseline innings)",
+                        "points": points,
+                        "score": total_score,
+                        "calculation": {
+                            "team": team_name,
+                            "scope": scope_label,
+                            "tier": tier,
+                            "phase": phase,
+                            "role": role,
+                            "overs": f"{lo}-{hi}",
+                            "games": n,
+                            "hits": len(hits),
+                            "hit_rate": round(hit_rate, 3),
+                            "baseline_rate": round(base["two_plus_rate"], 3),
+                            "baseline_n": base["n"],
+                            "won_in_hits": won_hits,
+                            "decided_in_hits": len(decided_hits),
+                        },
+                    }
+                )
+
+        # Check Pattern B: recurring scoring/conceding gap vs competition phase average
+        team_mean_runs = sum(g["runs"] for g in sample) / n
+        team_mean_rpo = sum(g["rpo"] for g in sample) / n
+        rpo_diff = team_mean_rpo - base["mean_rpo"]
+        runs_diff = team_mean_runs - base["mean_runs"]
+        if abs(rpo_diff) >= rpo_gate:
+            above = rpo_diff > 0
+            consistent = [g for g in sample if (g["runs"] > base["mean_runs"] if above else g["runs"] < base["mean_runs"])]
+            cons_rate = len(consistent) / n
+            if cons_rate < 0.72:
+                continue
+            decided_c = [g for g in consistent if g["decided"]]
+            won_c = sum(g["won"] for g in decided_c)
+            if role == "batting":
+                verb = "outscore the baseline in" if above else "stall below the baseline in"
+                headline = f"{team_name} consistently {verb} overs {lo}-{hi}"
+                action = "averaged"
+                conseq = (
+                    f" They won {won_c} of {len(decided_c)} decided games in that streak."
+                    if decided_c
+                    else ""
+                )
+            else:
+                verb = "leak runs above baseline in" if above else "restrict scoring below baseline in"
+                headline = f"{team_name} consistently {verb} overs {lo}-{hi}"
+                action = "conceded an average of"
+                conseq = (
+                    f" They won {won_c} of {len(decided_c)} decided games when that held."
+                    if decided_c
+                    else ""
+                )
+            summary = (
+                f"Across {n} recent {scope_label} matches ({first_date} to {latest_date}), "
+                f"{team_name} {action} {team_mean_runs:.1f} runs in the {phase_name} (overs {lo}-{hi}) "
+                f"versus a {base['mean_runs']:.1f} baseline across {base['n']:,} earlier innings "
+                f"({runs_diff:+.1f} runs/match; {'above' if above else 'below'} par in {len(consistent)} of {n}).{conseq}"
+            )
+            why = (
+                f"{rpo_diff:+.2f} runs per over vs {scope_label} baseline, repeated in "
+                f"{len(consistent)} of {n} recent games."
+            )
+            deviation = min(35, abs(rpo_diff) * (12 if is_t20 else 18))
+            leverage = min(25, 11 + (7 if phase in ("death", "post_powerplay") else 4) + (4 if decided_c else 0))
+            rarity = min(20, round(cons_rate * 18))
+            stability = min(20, round(min(1.0, n / 10) * 14 + 6))
+            points, total_score = _score(deviation, leverage, rarity, stability)
+            patterns.append(
+                {
+                    "topic": "repeat_pattern",
+                    "pattern_type": "phase_scoring",
+                    "role": role,
+                    "phase": phase,
+                    "team": team_name,
+                    "competition": comp_display,
+                    "gender": gender,
+                    "format": "T20" if cfmt == "IT20" else cfmt,
+                    "canonical_format": cfmt,
+                    "level": level,
+                    "date": latest_date,
+                    "first_date": first_date,
+                    "subject": f"pattern:{cfmt}:{gender}:{tier}:{tk}:{phase}:{role}:runs",
+                    "matches": [g["match_id"] for g in sample],
+                    "headline": headline,
+                    "summary": summary,
+                    "why": why,
+                    "basis": f"Multi-match sub-phase pattern ({n} games vs {base['n']:,} baseline innings)",
+                    "points": points,
+                    "score": total_score,
+                    "calculation": {
+                        "team": team_name,
+                        "scope": scope_label,
+                        "tier": tier,
+                        "phase": phase,
+                        "role": role,
+                        "overs": f"{lo}-{hi}",
+                        "games": n,
+                        "consistent": len(consistent),
+                        "team_mean_runs": round(team_mean_runs, 1),
+                        "baseline_mean_runs": round(base["mean_runs"], 1),
+                        "rpo_diff": round(rpo_diff, 2),
+                        "baseline_n": base["n"],
+                        "won_in_consistent": won_c,
+                        "decided_in_consistent": len(decided_c),
+                    },
+                }
+            )
+
+    patterns.sort(key=lambda p: (-p["score"], p["subject"]))
+    # Keep at most the strongest pattern per (team, phase) to avoid clutter.
+    best_by_team = []
+    seen_tp = set()
+    for pat in patterns:
+        key = (pat["team"], pat["phase"])
+        if key not in seen_tp:
+            seen_tp.add(key)
+            best_by_team.append(pat)
+    return best_by_team
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--db", type=Path, default=Path("data/analytics.sqlite"))
+    p.add_argument("--patterns", action="store_true", help="List top recent repeat patterns")
+    p.add_argument("--as-of", type=date.fromisoformat, default=india_today())
+    p.add_argument("--limit", type=int, default=8)
+    args = p.parse_args()
+    with closing(sqlite3.connect(args.db.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+        db.execute("BEGIN")
+        if args.patterns:
+            rows = detect_repeat_patterns(db, args.as_of)[: args.limit]
+            print(json.dumps(rows, indent=2))
+            return
+        p.error("Pass --patterns to inspect multi-match repeat patterns")
+
+
+if __name__ == "__main__":
+    main()

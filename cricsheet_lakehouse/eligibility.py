@@ -90,6 +90,66 @@ def team_key(competition, team):
     return names[0].casefold() if names else ""
 
 
+# Explicit city-rename map only. Never strip cities generically (e.g. County Ground).
+VENUE_ALIASES = {
+    "M Chinnaswamy Stadium, Bangalore": "M Chinnaswamy Stadium, Bengaluru",
+    "Zahur Ahmed Chowdhury Stadium, Chittagong": "Zahur Ahmed Chowdhury Stadium, Chattogram",
+    "St George's Park, Port Elizabeth": "St George's Park, Gqeberha",
+    "Buffalo Park, KuGumpo City": "Buffalo Park, East London",
+}
+
+
+def canonical_venue(venue):
+    """Map reviewed city renames while preserving distinct grounds with shared prefixes."""
+    if not venue:
+        return ""
+    text = venue.strip()
+    for old, current in VENUE_ALIASES.items():
+        if text.casefold() == old.casefold():
+            return current
+    return text
+
+
+def venue_key(venue):
+    return canonical_venue(venue).casefold()
+
+
+def canonical_format(fmt, level):
+    """Unify international T20s stored under both T20 and IT20 labels."""
+    if level == "international" and fmt in ("T20", "IT20"):
+        return "IT20"
+    return fmt or ""
+
+
+TOP_WOMEN_INTL = frozenset({
+    "Australia", "England", "India", "South Africa",
+    "New Zealand", "West Indies", "Sri Lanka", "Pakistan",
+})
+
+TOP_MEN_INTL = frozenset({
+    "Australia", "England", "India", "South Africa",
+    "New Zealand", "West Indies", "Sri Lanka", "Pakistan",
+    "Bangladesh", "Afghanistan", "Ireland", "Zimbabwe",
+})
+
+
+def international_tier(gender, *teams):
+    """Return 'top' when all participating sides belong to the top international tier."""
+    pool = TOP_WOMEN_INTL if gender == "female" else TOP_MEN_INTL
+    valid = [t for t in teams if t]
+    return "top" if valid and all(t in pool for t in valid) else "all"
+
+
+def display_format(raw_format, level, gender=None):
+    """Honest user-facing format label: never call official T20Is 'IT20'."""
+    prefix = f"{'women\'s ' if gender == 'female' else 'men\'s ' if gender == 'male' else ''}"
+    if level == "international" and raw_format == "T20":
+        return f"{prefix}T20I".strip()
+    if level == "international" and raw_format == "IT20":
+        return f"{prefix}international T20".strip()
+    return f"{prefix}{raw_format}".strip()
+
+
 def aggregate_restriction(scope):
     """A date range or an event name alone cannot certify international totals."""
     if scope.get("level") != "international" or scope.get("fixtures", 0) <= 1:
