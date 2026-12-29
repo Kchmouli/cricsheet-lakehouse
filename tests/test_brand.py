@@ -94,6 +94,17 @@ class BrandTest(unittest.TestCase):
                     1,
                 )
 
+    def test_fmt_label_keeps_month_year_and_throwback_together(self):
+        self.assertEqual(
+            brand.fmt_label("India Women tour of South Africa · Apr 2026"),
+            "India Women tour of South Africa · Apr\u00a02026",
+        )
+        self.assertEqual(
+            brand.fmt_label("Big Bash League · Throwback (2022)"),
+            "Big Bash League · Throwback\u00a0(2022)",
+        )
+        self.assertEqual(brand.fmt_label("A & B"), "A &amp; B")
+
     def test_reject_overflow(self):
         page = Mock()
         page.evaluate.return_value = False

@@ -3,6 +3,7 @@
 import base64
 import json
 import hashlib
+import re
 from html import escape
 from pathlib import Path
 
@@ -44,8 +45,19 @@ def option(parser):
     )
 
 
+_KICKER_PAIR = re.compile(
+    r"\b(?:(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\s+\d{4}|Throwback\s+\(\d{4}\))",
+    re.IGNORECASE,
+)
+
+
 def fmt(value):
     return escape(str(value))
+
+
+def fmt_label(value):
+    text = _KICKER_PAIR.sub(lambda m: m.group(0).replace(" ", "\u00a0"), str(value))
+    return escape(text)
 
 
 def comparison(rows):
@@ -132,7 +144,7 @@ class Brand:
         return f"""<!doctype html><meta charset="utf-8"><meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:"><style>{self.css}</style>
         <article class="card" style="--height:{height / 1.8}px">
         <div class="mast"><img src="{self.word}" alt="CricByNumbers"><span>{fmt(stamp)}</span></div>
-        <div><label>{fmt(topic)}</label><h2>{fmt(title)}</h2></div>{content}
+        <div><label>{fmt_label(topic)}</label><h2>{fmt(title)}</h2></div>{content}
         <p>{fmt(note)}</p><div class="credit"><div>{fmt(source)}<br>Cricsheet.org &nbsp; / &nbsp; ODC-By 1.0</div><img src="{self.mark}" alt=""></div></article>"""
 
     def match(self, data):
