@@ -27,14 +27,14 @@ class Catalog(unittest.TestCase):
         )
         self.input(0, 4)
 
-    def input(self, version, runs):
+    def input(self, version, runs, dates=None):
         run = self.root / str(version) if version else self.root
         run.mkdir(exist_ok=True)
         if version:
             (run / "manifest.json").write_text(json.dumps({"source": str(run)}))
         info = {
             "teams": ["A", "B"],
-            "dates": ["2024-01-01"],
+            "dates": dates or ["2024-01-01"],
             "team_type": "international",
             "match_type": "ODI",
             "season": "2024",
@@ -68,6 +68,20 @@ class Catalog(unittest.TestCase):
             ],
         }
         publish(self.root, state)
+
+    def test_schema9_date_backfill_and_revision(self):
+        catalog.refresh(self.root, self.db)
+        with closing(sqlite3.connect(self.db)) as db:
+            db.execute("DROP TABLE match_dates")
+            db.execute("PRAGMA user_version=8")
+        self.assertEqual(catalog.refresh(self.root, self.db), 1)
+        self.assertEqual(catalog.refresh(self.root, self.db), 0)
+        with closing(sqlite3.connect(self.db)) as db:
+            self.assertEqual(db.execute("SELECT * FROM match_dates").fetchall(), [("1", "2024-01-01")])
+        self.input(1, 4, ["2024-01-01", "2024-01-03"])
+        catalog.refresh(self.root, self.db)
+        with closing(sqlite3.connect(self.db)) as db:
+            self.assertEqual(db.execute("SELECT * FROM match_dates").fetchall(), [("1", "2024-01-03")])
 
     def test_conflicting_player_isolated_and_correctable(self):
         from cricsheet_lakehouse.daily import figure_appearances
@@ -120,7 +134,7 @@ class Catalog(unittest.TestCase):
         self.assertEqual(catalog.refresh(self.root, self.db), 1)
         self.assertEqual(catalog.refresh(self.root, self.db), 0)
         with closing(sqlite3.connect(self.db)) as db:
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone(), (8,))
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone(), (9,))
             self.assertEqual(db.execute("SELECT * FROM boundaries").fetchall(), [("1", "1", 1, 0)])
         self.input(1, 6)
         catalog.refresh(self.root, self.db)
@@ -158,7 +172,7 @@ class Catalog(unittest.TestCase):
         self.assertEqual(catalog.refresh(self.root, self.db), 1)
         self.assertEqual(catalog.refresh(self.root, self.db), 0)
         with closing(sqlite3.connect(self.db)) as db:
-            self.assertEqual(db.execute("PRAGMA user_version").fetchone(), (8,))
+            self.assertEqual(db.execute("PRAGMA user_version").fetchone(), (9,))
             ctx = db.execute("SELECT venue_key, canonical_format FROM match_context WHERE match_id='1'").fetchone()
             self.assertEqual(ctx, ("Test", "ODI"))
 

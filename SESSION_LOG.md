@@ -4,6 +4,14 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-29 | Historical regression
+
+Resolved the historical BBL count. Version zero has 668 matches and the first verified update adds 1545504 and 1545505. Created an isolated schema 9 catalog at `data/historical-schema9/analytics.sqlite` by excluding 15 additions from a copy. All 23,645 baseline match IDs and digests matched the pinned manifest after the void exclusion. Foreign keys passed and refresh processed zero. Corrected API.md setup. All 103 tests across ten suites passed without skips using this snapshot.
+
+## 2026-12-29 | Completion dates and historical form
+
+Schema 9 stores the final recorded match date from verified archives. Form cutoffs and prior self/peer comparisons exclude matches ending on or after the boundary. Backed up schema 8 and upgraded 23,660 matches (3,243 multi-day). Repeat refresh processed zero. JE Root had 245 eligible Test innings before July 31, 2023 and 247 before August 1. Across ten suites 102 checks passed including historical reconciliation. One historical snapshot assertion expects 668 BBL matches while both catalogs return 670. Resolve the snapshot mismatch separately.
+
 ## 2026-12-29 | Historical form CLI
 
 Added an exclusive match-start cutoff to the form CLI with `--as-of YYYY-MM-DD`. Verified JE Root Test results before 2024-01-01 (247 innings, latest start 2023-07-27) and fixture parity with the corresponding full-series prefix. Passed 15 checks with one historical snapshot skip. Multi-day completion dates remain unavailable.
@@ -15,11 +23,3 @@ Form windows now compare batting runs per innings or bowling economy with other 
 ## 2026-12-29 | Analytics correctness review
 
 Verified standard limited-overs quotas and targets by default in toss analysis (IPL 1,185 decisive matches, previously 1,195). Separated placement games from title knockouts and aligned case handling. Labelled the full-span peer benchmark including the player. Ten suites passed with 98 successes and 3 historical-data skips. Next decision is whether historical comparisons need per-window peer benchmarks.
-
-## 2026-12-29 | P2 descriptive analytics (rows 22, 24, 26, 27)
-
-Added `descriptive_analytics.py` and `test_descriptive_analytics.py` covering Row 22 (batting order reconstruction with retired-hurt returns and opportunity vs performance), Row 24 (venue-matched toss advantage excluding uncontested/revised matches), Row 26 (verified stage-map knockout vs group comparison scoped strictly to knockout editions), and Row 27 (time-safe rolling `W`-innings form cycles vs prior self and peer baselines). Verified 4/4 unit tests and live catalog checks across IPL, IT20 women, and Test data. Next: commit P1.1–P2 locally on `main`.
-
-## 2026-12-29 | P1.3 on-demand opponent filters & verified country labels
-
-Extended `locations.py` (`on_demand locations`) with `--opponent` filtering, verified `country` / `by_country` splits (unsourced countries stay `"unknown"`), and scoped domestic/club eligibility (`--level club --competition --gender`). Added regression tests in `test_locations.py` (25 passed, 1 skipped across `test_locations`, `test_context`, `test_eligibility`, `test_career`) and validated live across men's Test, women's T20I, men's BBL, and women's WBBL samples. Next: commit P1.1–P1.3 or start P2 descriptive gaps.

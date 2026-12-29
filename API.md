@@ -105,8 +105,9 @@ recorded participants and include substitutes where the source gives a name.
 The IPL-specific [dashboard](LIVE.md) continues to use its own franchise
 aliases and league adjustments.
 
-For a historical regression, set CATALOG_DB to data/analytics.sqlite and run
-`python -m unittest tests.test_catalog -v`. See the [scorecard references](FORMAT_TESTS.md).
+For historical regression, use the [version-zero catalog](#historical-regression-after-daily-updates)
+with `python -m unittest discover -s tests -p test_catalog.py`.
+See the [scorecard references](FORMAT_TESTS.md).
 The synthetic suite checks archive rollback, replay, corrections and HTTP errors.
 
 ## Batting matchups and scoring progression
@@ -156,7 +157,7 @@ rebuilds the new tables from local archives. Filters follow the player profile.
   are required. Revised targets count, ties and no-results do not. First
   innings averages use the same games and do not represent adjusted targets.
 
-Set CATALOG_DB to the local analytics.sqlite path and run
+Set `CATALOG_DB` to the [version-zero catalog](#historical-regression-after-daily-updates) and run
 `python -m unittest discover -s tests -p test_catalog.py` to check phase totals
 by player, overall matchup totals and partnership legal balls per innings.
 
@@ -240,16 +241,21 @@ These numbers were checked separately by slicing individual innings in
 the source ZIP. The increase after ball 30 persists in the fixed cohort.
 It may partly reflect when in the team innings those balls were faced.
 
-## Historical browser regression after daily updates
+<a id="historical-browser-regression-after-daily-updates"></a>
+
+## Historical regression after daily updates
 
 Set `CATALOG_DB` to a version-zero SQLite catalog built with the current
-schema. The browser test defaults to `data/analytics.sqlite`, which can move
-past the historical assertions after a daily refresh. Use the same isolated
+schema for both catalog and browser tests. The working catalog can move
+past the historical assertions after a daily refresh. For example, version
+zero contains 668 Big Bash League matches. The first update added matches
+`1545504` and `1545505`, bringing the total to 670. Use the same isolated
 [replay](REPLAY.md) for all tests. Build reference Gold tables using its
 incremental directory so that their manifest roots remain at version zero.
 
 ```powershell
 $env:CATALOG_DB = 'data/reproduction/analytics.sqlite'
+python -m unittest discover -s tests -p test_catalog.py
 uv run --no-project --with playwright python tests/explorer_smoke.py
 ```
 

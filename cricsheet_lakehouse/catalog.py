@@ -33,6 +33,8 @@ CREATE TABLE IF NOT EXISTS matches(
  match_id TEXT PRIMARY KEY, date TEXT, year INTEGER, season TEXT, competition TEXT,
  level TEXT, format TEXT, gender TEXT, balls_per_over INTEGER, venue TEXT,
  team1 TEXT, team2 TEXT, winner TEXT, result TEXT, sha256 TEXT);
+CREATE TABLE IF NOT EXISTS match_dates(
+ match_id TEXT PRIMARY KEY REFERENCES matches ON DELETE CASCADE, end_date TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS chase_targets(
  match_id TEXT PRIMARY KEY REFERENCES matches ON DELETE CASCADE,
  scheduled REAL, target_overs REAL, target_runs INTEGER, method TEXT);
@@ -340,12 +342,22 @@ def save_team_phases(db, mid, doc):
         )
 
 
-def insert(db, mid, raw, digest, *, targets_only=False):
+def save_dates(db, mid, doc):
+    dates = doc["info"]["dates"]
+    if dates[-1] < dates[0]:
+        raise ValueError(f"Match ends before it starts: {mid}")
+    db.execute("INSERT OR REPLACE INTO match_dates VALUES (?,?)", (mid, dates[-1]))
+
+
+def insert(db, mid, raw, digest, *, targets_only=False, dates_only=False):
     if hashlib.sha256(raw).hexdigest() != digest:
         raise ValueError(f"Source no longer matches Silver: {mid}")
-    if targets_only:
+    if targets_only or dates_only:
         if mid != "1473495":
             doc = json.loads(raw)
+            save_dates(db, mid, doc)
+            if dates_only:
+                return
             save_target(db, mid, doc)
             save_boundaries(db, mid, doc)
             save_lineups(db, mid, doc)
@@ -382,6 +394,7 @@ def insert(db, mid, raw, digest, *, targets_only=False):
             digest,
         ),
     )
+    save_dates(db, mid, doc)
     save_target(db, mid, doc)
     save_boundaries(db, mid, doc)
     save_lineups(db, mid, doc)
@@ -541,6 +554,7 @@ def refresh(source, path):
             db.execute("BEGIN IMMEDIATE")
             old = db.execute("SELECT * FROM checkpoint").fetchone()
             existing = {}
+            schema_version = db.execute("PRAGMA user_version").fetchone()[0]
             if old:
                 version, base, history = old
                 if (
@@ -549,9 +563,8 @@ def refresh(source, path):
                     or json.loads(history) != state["batches"][:version]
                 ):
                     raise ValueError("Source history changed. Use a new database.")
-                schema_version = db.execute("PRAGMA user_version").fetchone()[0]
-                if schema_version < 8:
-                    if schema_version in (3, 4, 5, 6, 7):
+                if schema_version < 9:
+                    if schema_version in (3, 4, 5, 6, 7, 8):
                         existing = dict(
                             db.execute("SELECT match_id,sha256 FROM matches")
                         )
@@ -576,13 +589,14 @@ def refresh(source, path):
             for run, ids in grouped.items():
                 with ZipFile(run / "source.zip") as z:
                     for mid in ids:
+                        unchanged = existing.get(mid) == state["matches"][mid]["sha256"]
                         insert(
                             db,
                             mid,
                             z.read(mid + ".json"),
                             state["matches"][mid]["sha256"],
-                            targets_only=existing.get(mid)
-                            == state["matches"][mid]["sha256"],
+                            targets_only=unchanged and schema_version < 8,
+                            dates_only=unchanged and schema_version == 8,
                         )
             count = db.execute("SELECT count(*) FROM matches").fetchone()[0]
             if count != len(state["matches"]) - int("1473495" in state["matches"]):
@@ -596,7 +610,9 @@ def refresh(source, path):
                     json.dumps(state["batches"]),
                 ),
             )
-            db.execute("PRAGMA user_version=8")
+            if db.execute("SELECT count(*) FROM match_dates").fetchone()[0] != count:
+                raise ValueError("Incomplete match end dates")
+            db.execute("PRAGMA user_version=9")
             return len(sources)
 
 

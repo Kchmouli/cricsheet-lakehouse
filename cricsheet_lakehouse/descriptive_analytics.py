@@ -642,9 +642,13 @@ def form_cycles(
         raise ValueError("Choose batting or bowling role")
 
     cutoff = (as_of or india_today()).isoformat() if isinstance(as_of or india_today(), date) else str(as_of)
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE name='match_dates'").fetchone() or (
+        db.execute("SELECT 1 FROM matches LEFT JOIN match_dates USING(match_id) WHERE end_date IS NULL LIMIT 1").fetchone()
+    ):
+        raise ValueError("Missing match end dates. Refresh the catalog with python -m cricsheet_lakehouse.catalog")
     where = [
         "mc.canonical_format=?",
-        "m.date<?",
+        "md.end_date<?",
         "NOT EXISTS (SELECT 1 FROM lineup_conflicts x WHERE x.match_id=m.match_id)",
     ]
     params = [canonical_fmt, cutoff]
@@ -658,9 +662,10 @@ def form_cycles(
     if role == "batting":
         rows = db.execute(
             f"""
-            SELECT m.match_id, m.date, f.number, f.runs, f.balls, f.outs, m.gender
+            SELECT m.match_id, m.date, f.number, f.runs, f.balls, f.outs, m.gender, md.end_date
             FROM figures f
             JOIN matches m USING(match_id)
+            JOIN match_dates md USING(match_id)
             JOIN match_context mc USING(match_id)
             WHERE f.player_id=? AND f.batted=1 AND (f.balls>0 OR f.outs>0 OR f.runs>0)
               AND {' AND '.join(where)}
@@ -671,9 +676,10 @@ def form_cycles(
     else:
         rows = db.execute(
             f"""
-            SELECT m.match_id, m.date, f.number, f.conceded, f.legal_balls, f.wickets, m.gender
+            SELECT m.match_id, m.date, f.number, f.conceded, f.legal_balls, f.wickets, m.gender, md.end_date
             FROM figures f
             JOIN matches m USING(match_id)
+            JOIN match_dates md USING(match_id)
             JOIN match_context mc USING(match_id)
             WHERE f.player_id=? AND f.legal_balls>0
               AND {' AND '.join(where)}
@@ -688,12 +694,12 @@ def form_cycles(
         )
 
     eff_gender = gender or rows[0][6]
-    first_date, last_date = rows[0][1], rows[-1][1]
+    first_date, last_date = rows[0][1], max(r[7] for r in rows)
     peer_where = [
         "mc.canonical_format=?",
         "m.gender=?",
         "m.date>=?",
-        "m.date<=?",
+        "md.end_date<=?",
         "NOT EXISTS (SELECT 1 FROM lineup_conflicts x WHERE x.match_id=m.match_id)",
     ]
     peer_params = [canonical_fmt, eff_gender, first_date, last_date]
@@ -711,10 +717,11 @@ def form_cycles(
     # Aggregate once. Keep the player in the historical full-span summary only.
     daily = db.execute(
         f"""
-        SELECT m.date, f.player_id=? AS is_self, count(*), {measures}
+        SELECT md.end_date, f.player_id=? AS is_self, count(*), {measures}
         FROM figures f JOIN matches m USING(match_id) JOIN match_context mc USING(match_id)
+        JOIN match_dates md USING(match_id)
         WHERE {' AND '.join(peer_where)}
-        GROUP BY m.date, is_self ORDER BY m.date
+        GROUP BY md.end_date, is_self ORDER BY md.end_date
         """,
         (player_id, *peer_params),
     ).fetchall()
@@ -748,7 +755,7 @@ def form_cycles(
         if role == "batting":
             return {
                 "start_date": sl[0][1],
-                "end_date": sl[-1][1],
+                "end_date": max(r[7] for r in sl),
                 "innings": n,
                 "runs": a,
                 "balls": b,
@@ -759,7 +766,7 @@ def form_cycles(
             }
         return {
             "start_date": sl[0][1],
-            "end_date": sl[-1][1],
+            "end_date": max(r[7] for r in sl),
             "innings": n,
             "conceded": a,
             "legal_balls": b,
@@ -788,7 +795,7 @@ def form_cycles(
         w_stat["delta_vs_prior_peers"] = (
             round(w_stat[metric] - peers[metric], 2) if peers[metric] is not None else None
         )
-        prior = rows[: end_idx - window]
+        prior = [r for r in rows[: end_idx - window] if r[7] < w_stat["start_date"]]
         if len(prior) >= window:
             p_stat = summarize_slice(prior)
             if role == "batting":
@@ -837,7 +844,7 @@ def form_cycles(
         "windows_evaluated": len(series),
         "series": series,
         "status": "research only",
-        "limits": "Window peer deltas compare runs per innings or economy with other players from earlier match start dates. Multi-day matches can overlap. The full-span baseline includes the player and later results.",
+        "limits": "Prior comparisons use matches whose last recorded day precedes the window start. Peer deltas compare runs per innings or economy. The full-span baseline includes the player and later results.",
     }
 
 
@@ -869,7 +876,7 @@ def main(argv=None):
     pf.add_argument("--gender", choices=("male", "female"))
     pf.add_argument("--competition")
     pf.add_argument("--as-of", type=date.fromisoformat, metavar="YYYY-MM-DD",
-                    help="Include only matches starting before this date (default today in India)")
+                    help="Include only matches ending before this date (default today in India)")
     pf.add_argument("--role", choices=("batting", "bowling"), default="batting")
     pf.add_argument("--window", type=int, default=10)
     pf.add_argument("--min-innings", type=int, default=25)

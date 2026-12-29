@@ -233,6 +233,7 @@ class DescriptiveAnalyticsTests(unittest.TestCase):
         self.db.execute("INSERT INTO figures VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
                         ("fc-fut", 1, "A", "B", "p1", "Streaky", 1, 0, 1, 1, 0, 0, 0, 0, 0, 0))
 
+        self.db.execute("INSERT INTO match_dates SELECT match_id,date FROM matches")
         fc = da.form_cycles(self.db, "p1", "T20", gender="male", as_of=date(2025, 1, 1), window=5, min_career_innings=25)
         self.assertEqual(fc["career_innings"], 25)
         self.assertEqual(fc["latest_window"]["runs_per_innings"], 60.0)
@@ -272,6 +273,17 @@ class DescriptiveAnalyticsTests(unittest.TestCase):
             self.assertEqual(report["peer_baseline"]["end_date"], "2024-01-15")
             self.assertEqual(report["series"], updated["series"][:11])
 
+        self.db.execute("UPDATE match_dates SET end_date='2024-01-06' WHERE match_id='fc-4'")
+        self.db.execute("UPDATE match_dates SET end_date='2024-01-16' WHERE match_id='fc-14'")
+        historical = da.form_cycles(self.db, "p1", "T20", as_of="2024-01-16",
+                                    window=5, min_career_innings=10)
+        self.assertEqual(historical["career_innings"], 14)
+        self.assertEqual(historical["peer_baseline"]["innings"], 28)
+        opening = historical["series"][5]
+        self.assertEqual(opening["prior_peer_baseline"]["innings"], 4)
+        self.assertNotIn("prior_runs_per_innings", opening)
+        self.assertIn("prior_runs_per_innings", historical["series"][6])
+
     def test_bowling_peers_use_prior_dates_and_weight_by_legal_balls(self):
         for i in range(7):
             mid = str(i)
@@ -286,6 +298,7 @@ class DescriptiveAnalyticsTests(unittest.TestCase):
                     "INSERT INTO figures(match_id,number,player_id,legal_balls,conceded,wickets) "
                     "VALUES (?,1,?,?,?,0)", (mid, player, balls, runs),
                 )
+        self.db.execute("INSERT INTO match_dates SELECT match_id,date FROM matches")
         result = da.form_cycles(self.db, "p1", "T20", role="bowling", competition="League",
                                 window=3, min_career_innings=6, as_of="2025-01-01")
         windows = result["series"]
