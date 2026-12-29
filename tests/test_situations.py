@@ -229,6 +229,27 @@ class Situations(unittest.TestCase):
                 sc.record(self.root, dict(c, summary="Altered"), "irrelevant")
         self.assertFalse((self.root / "owner-decisions.sqlite").exists())
 
+    def test_reviewed_history(self):
+        self.archive()
+        insight_store.refresh(self.root)
+        with patch.object(daily, "india_today", return_value=self.day), patch.object(
+                insight_rank, "india_today", return_value=self.day):
+            report = daily.daily(self.root, [fixture()], self.day, 3)
+            with self.assertRaises(ValueError):
+                sc.remember(self.root, dict(report, posting_day="2025-01-06"))
+            sc.remember(self.root, report)
+            with self.assertRaises(FileExistsError):
+                sc.remember(self.root, report)
+            self.assertFalse(insight_rank.reviewed_subjects(self.root, self.day))
+        self.assertEqual(insight_rank.reviewed_subjects(self.root, date(2025, 1, 12)), {("match", "a")})
+        self.assertFalse(insight_rank.reviewed_subjects(self.root, date(2025, 1, 13)))
+        with patch.object(insight_rank, "india_today", return_value=date(2025, 1, 6)):
+            ranked = insight_rank.shortlist(self.root, mix=True)
+            self.assertEqual(ranked["reviewed_subjects_excluded"], 1)
+            self.assertFalse(ranked["picks"])
+            self.assertTrue(insight_rank.shortlist(self.root)["picks"])
+        self.assertFalse((self.root / "owner-decisions.sqlite").exists())
+
     def test_recurring_feedback(self):
         rows = {k: dict(topic="rebuild", mark="unclear") for k in ("a", "b")}
         self.assertEqual(sc.preferences(rows), {"rebuild": -6})

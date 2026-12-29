@@ -160,6 +160,17 @@ file before recording an opinion. The following is an example only.
 .\.venv\Scripts\python.exe -B -m cricsheet_lakehouse.storycraft
 ```
 
+After reviewing the whole list, optionally run
+`python -m cricsheet_lakehouse.storycraft --remember data/ideas-local.json`.
+This saves only subject IDs and kinds under `data/idea-history/YYYY-MM-DD.json`.
+Daily ranking skips those subjects for the next seven India calendar days,
+across platforms. Same-day reruns and manual research stay unchanged.
+A single match shares an identity across its milestone, bowling, delivery
+and recap angles. Different multi-game samples can share supporting games.
+The command accepts one same-day report per date and refuses to overwrite it.
+It neither approves a draft nor records publication. Skip this step if you
+want to keep other angles from a reviewed match in tomorrow's selection.
+
 Only an explicit mark appends to private `data/editorial-feedback.jsonl`.
 The latest mark per evidence key applies. Incorrect, misleading, irrelevant,
 obvious and repetitive hold the idea. Unclear requests revision and costs

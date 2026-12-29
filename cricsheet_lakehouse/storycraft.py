@@ -5,7 +5,7 @@ import hashlib
 import json
 import re
 from collections import Counter
-from datetime import datetime, timezone
+from datetime import date, datetime, timezone
 from pathlib import Path
 
 from .discover import review_key
@@ -411,14 +411,42 @@ def critique(item, selected, reviews):
                 feedback=mark, actions=reject + advice)
 
 
+def remember(root, report):
+    from .insight_rank import story_subject
+    from .timing import india_today
+
+    day = report["as_of"]
+    if day != report["posting_day"] or day > india_today().isoformat():
+        raise ValueError("Choose a same-day daily report from today or earlier")
+    if date.fromisoformat(day).isoformat() != day:
+        raise ValueError("Expected an ISO date")
+    subjects = set()
+    for item in report["picks"]:
+        if item["editorial"]["key"] != fingerprint(item):
+            raise ValueError("Use an unchanged daily report")
+        subjects.add(story_subject(item))
+    if not subjects:
+        raise ValueError("Nothing to remember")
+    folder = root / "idea-history"
+    folder.mkdir(exist_ok=True)
+    with (folder / (day + ".json")).open("x", encoding="utf8") as out:
+        json.dump(sorted(subjects), out)
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--root", type=Path, default=Path("data"))
     p.add_argument("--report", type=Path, help="Local daily JSON report")
+    p.add_argument("--remember", type=Path, help="Remember a reviewed daily JSON shortlist for seven days")
     p.add_argument("--pick", type=int)
     p.add_argument("--mark", choices=MARKS)
     p.add_argument("--note", default="")
     args = p.parse_args()
+    if args.remember:
+        if args.report or args.mark or args.pick is not None or args.note:
+            p.error("Remember a shortlist separately from marking a pick")
+        remember(args.root, json.loads(args.remember.read_text(encoding="utf-8-sig")))
+        return
     if args.report or args.mark or args.pick is not None or args.note:
         if not args.report or not args.mark or not args.pick or args.pick < 1:
             p.error("Provide --report, --pick (1-based) and --mark")

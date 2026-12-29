@@ -511,6 +511,23 @@ def competition_links(catalog, fixtures, today):
     return links
 
 
+def story_subject(c):
+    if c["kind"] == "bowling" and len(c["matches"]) == 1:
+        return "match", c["subject"]
+    kind = "match" if c["kind"] in ("milestone", "discovery") else c["kind"]
+    return kind, c["subject"]
+
+
+def reviewed_subjects(root, today):
+    subjects = set()
+    for age in range(1, 8):
+        day = (today - timedelta(days=age)).isoformat()
+        path = root / "idea-history" / (day + ".json")
+        if path.is_file():
+            subjects.update(tuple(row) for row in json.loads(path.read_text(encoding="utf8")))
+    return subjects
+
+
 def shortlist(
     root, limit=5, term="", platform=None, days=None, *, mix=False, fixtures=(), recent=None, scheduled=(), achievements=(), archives=()
 ):
@@ -687,6 +704,10 @@ def shortlist(
         candidate["fixture_link"] = (candidate["gender"], candidate["format"], team) in teams
         candidate["competition_link"] = team in linked.get(candidate["subject"], ())
     pool.extend(milestones)
+    seen = reviewed_subjects(root, today) if mix else set()
+    excluded = {story_subject(c) for c in pool if story_subject(c) in seen} if seen else set()
+    if excluded:
+        pool = [c for c in pool if story_subject(c) not in excluded]
     eligible = len(pool)
     holds = Counter()
     reviewed_topics = {r["topic"] for r in reviews.values()}
@@ -740,12 +761,6 @@ def shortlist(
             weight = 5 if c["kind"] == "discovery" else 12
             result["repeated category"] = -weight * counts["source", source(c)]
         return result
-
-    def subject(c):
-        if c["kind"] == "bowling" and len(c["matches"]) == 1:
-            return "match", c["subject"]
-        # A recap and a milestone from the same match compete for one slot.
-        return ("match" if c["kind"] in ("milestone", "discovery") else c["kind"], c["subject"])
 
     # Leave dated evergreen requests and direct meetings eligible independently.
     year_ago = (today - timedelta(days=365)).isoformat()
@@ -801,7 +816,7 @@ def shortlist(
         pool = [
             c
             for c in pool
-            if subject(c) != subject(best)
+            if story_subject(c) != story_subject(best)
             and not (limit_outside and outside_batting(c))
             and not (best["kind"] == c["kind"] == "discovery" and (
                 best["topic"] == c["topic"] or
@@ -819,6 +834,7 @@ def shortlist(
         if latest
         else None,
         "eligible": eligible,
+        "reviewed_subjects_excluded": len(excluded),
         "discovery": diagnosis,
         "editorial_holds": dict(holds),
         "stopped_early": stopped_early and len(selected) < limit,

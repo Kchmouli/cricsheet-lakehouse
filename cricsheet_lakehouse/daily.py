@@ -823,6 +823,8 @@ p{white-space:pre-wrap}strong{font: bold 1.5rem Georgia}em{color:#bf2313}</style
         parts.append("<p>No eligible recommendations.</p>")
     for i, item in enumerate(report["picks"], 1):
         parts.append(f"<article>{pick_html(i, item)}</article>")
+    if report.get("reviewed_subjects_excluded"):
+        parts.append(f"<p>Skipped {report['reviewed_subjects_excluded']} subjects reviewed in the previous seven days.</p>")
     if report.get("below_floor"):
         parts.append("<p>Older stories outside the scheduled matchup need at least 60 selection points.</p>")
     elif report.get("stopped_early"):
