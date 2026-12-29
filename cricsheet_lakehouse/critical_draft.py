@@ -173,6 +173,22 @@ def _human_date(iso_day):
     return f"{d.day} {d.strftime('%b %Y')}"
 
 
+def _age_labels(iso_day, today, comp, *, is_final=False):
+    """Return (is_throwback, throwback_prefix, eyebrow) distinguishing same-year rewinds."""
+    d = date.fromisoformat(iso_day)
+    age_days = (today - d).days
+    is_throwback = age_days > 30
+    year = iso_day[:4]
+    if not is_throwback:
+        eyebrow = f"{comp} · Final" if is_final else comp
+        return False, "", eyebrow
+    if d.year == today.year:
+        mon_abbr = d.strftime("%b")
+        mon_full = d.strftime("%B")
+        return True, f"Back in {mon_full} {year}: ", f"{comp} · {mon_abbr} {year}"
+    return True, f"Throwback to {year}: ", f"{comp} · Throwback ({year})"
+
+
 def _pronoun(meta, fallback):
     if meta.get("gender") == "male":
         return "he"
@@ -373,46 +389,7 @@ def _slide_from_card(
         }
 
     # Public match result slide (no internal methodology notes; "Final:" only for actual finals).
-    inns = [i for i in meta.get("innings", []) if i.get("runs") is not None]
-    title = f"{meta['team1']} vs {meta['team2']}"
-    if len(inns) == 2:
-        value = f"{inns[0]['runs']}/{inns[0]['wickets']} vs {inns[1]['runs']}/{inns[1]['wickets']}"
-    else:
-        value = day
-    unit = margin or bundle["scoreline"]
-    is_final = meta.get("stage") == "Final"
-    detail = (
-        f"{short_comp} Final · {meta['venue']} · {day}."
-        if is_final
-        else f"{meta['venue']} · {day}."
-    )
-    prefix = "Final: " if is_final else "Result: "
-    venue_short = _venue_prose(meta["venue"])
-    date_tail = "" if is_throwback else f" ({_human_date(day)})"
-    if len(inns) == 2 and margin and meta.get("winner"):
-        winner = meta["winner"]
-        winner_short = TEAM_SHORT_PROSE.get(winner, winner)
-        margin_tail = margin[len(winner):].strip() if margin.startswith(winner) else margin
-        score_txt = (
-            f"{inns[0]['team']} {inns[0]['runs']}/{inns[0]['wickets']}, "
-            f"{inns[1]['team']} {inns[1]['runs']}/{inns[1]['wickets']}."
-        )
-        post = (
-            f"{prefix}{score_txt} {winner_short} {margin_tail} at {venue_short}{date_tail}."
-            if venue_short
-            else f"{prefix}{score_txt} {winner_short} {margin_tail}{date_tail}."
-        )
-    else:
-        post = f"{prefix}{bundle['scoreline']} at {venue_short}{date_tail}."
-    return {
-        "title": title,
-        "value": value,
-        "unit": unit,
-        "detail": detail,
-        "period": day,
-        "scope_label": comp,
-        "text": post,
-    }
+    return _result_slide(meta, margin, short_comp, comp, day, is_throwback)
 
 
 def _unbeaten_chase_story(db, meta, today, player_names=None):
@@ -454,17 +431,7 @@ def _unbeaten_chase_story(db, meta, today, player_names=None):
     day = meta["date"]
     stage = meta.get("stage")
     is_final = stage == "Final"
-    age_days = (today - date.fromisoformat(day)).days
-    is_throwback = age_days > 30
-    year = day[:4]
-    throwback_prefix = f"Throwback to {year}: " if is_throwback else ""
-    eyebrow = (
-        f"{comp} · Final"
-        if is_final and not is_throwback
-        else f"{comp} · Throwback ({year})"
-        if is_throwback
-        else comp
-    )
+    is_throwback, throwback_prefix, eyebrow = _age_labels(day, today, comp, is_final=is_final)
     final_bit = f" to win the {short_comp} final and the title" if is_final else ""
     headline = (
         f"{n1} ({s1}) & {n2} ({s2}) sealed the {short_comp} final by 10 wickets"
@@ -565,16 +532,17 @@ def _result_slide(meta, margin, short_comp, comp, day, is_throwback):
     inns = [i for i in meta.get("innings", []) if i.get("runs") is not None]
     title = f"{meta['team1']} vs {meta['team2']}"
     if len(inns) == 2:
-        value = f"{inns[0]['runs']}/{inns[0]['wickets']} vs {inns[1]['runs']}/{inns[1]['wickets']}"
+        ov1 = rr._overs_text(inns[0]["legal_balls"]) if inns[0].get("legal_balls") else ""
+        ov2 = rr._overs_text(inns[1]["legal_balls"]) if inns[1].get("legal_balls") else ""
+        if ov1 and ov2 and meta.get("format") in ("T20", "IT20", "ODI", "ODM"):
+            value = f"{inns[0]['runs']}/{inns[0]['wickets']} ({ov1}) vs {inns[1]['runs']}/{inns[1]['wickets']} ({ov2})"
+        else:
+            value = f"{inns[0]['runs']}/{inns[0]['wickets']} vs {inns[1]['runs']}/{inns[1]['wickets']}"
     else:
         value = day
     unit = margin or f"{meta['team1']} vs {meta['team2']}"
     is_final = meta.get("stage") == "Final"
-    detail = (
-        f"{short_comp} Final · {meta['venue']} · {day}."
-        if is_final
-        else f"{meta['venue']} · {day}."
-    )
+    detail = f"{short_comp} Final · {meta['venue']}" if is_final else meta["venue"]
     prefix = "Final: " if is_final else "Result: "
     venue_short = _venue_prose(meta["venue"])
     date_tail = "" if is_throwback else f" ({_human_date(day)})"
@@ -599,7 +567,7 @@ def _result_slide(meta, margin, short_comp, comp, day, is_throwback):
         "unit": unit,
         "detail": detail,
         "period": day,
-        "scope_label": comp,
+        "scope_label": f"{meta['team1']} vs {meta['team2']}",
         "text": post,
     }
 
@@ -739,11 +707,9 @@ def _archive_story(db, meta, archives, today, player_names=None, *, single=False
     short_comp = _short_comp(comp)
     day = meta["date"]
     margin = _match_margin(meta)
-    age_days = (today - date.fromisoformat(day)).days
-    is_throwback = age_days > 30
-    year = day[:4]
-    throwback_prefix = f"Throwback to {year}: " if is_throwback else ""
-    eyebrow = f"{comp} · Throwback ({year})" if is_throwback else comp
+    is_throwback, throwback_prefix, eyebrow = _age_labels(
+        day, today, comp, is_final=meta.get("stage") == "Final"
+    )
     scope_label = f"{meta['team1']} vs {meta['team2']}"
     used_names = {}
     inns = [i for i in meta.get("innings", []) if i.get("runs") is not None]
@@ -776,7 +742,7 @@ def _archive_story(db, meta, archives, today, player_names=None, *, single=False
                 "period": day,
                 "scope_label": scope_label,
                 "text": (
-                    f"{throwback_prefix}{n_c} centuries and a five-wicket haul in one {fmt_plain}: "
+                    f"{throwback_prefix}{n_c} centuries and a five-wicket haul in one {fmt_plain} — "
                     f"{cent_short}, plus {ff['display_name']} {ff['wickets']}/{ff['conceded']}."
                 ),
             }
@@ -788,7 +754,7 @@ def _archive_story(db, meta, archives, today, player_names=None, *, single=False
                 "detail": f"{cent_short}.",
                 "period": day,
                 "scope_label": scope_label,
-                "text": f"{throwback_prefix}{chosen['headline']}: {cent_short}.",
+                "text": f"{throwback_prefix}{chosen['headline']} — {cent_short}.",
             }
         s2 = {
             "title": "The centurions",
@@ -872,7 +838,7 @@ def _archive_story(db, meta, archives, today, player_names=None, *, single=False
             "period": day,
             "scope_label": scope_label,
             "text": (
-                f"{throwback_prefix}{comb_ov} overs, {comb_runs} runs, two bowlers on opposite sides: "
+                f"{throwback_prefix}{comb_ov} overs, {comb_runs} runs on opposite sides — "
                 f"{sp1['player']} ({sp1['wickets']}/{sp1['charged_runs']}) for {sp1['team']} and "
                 f"{sp2['player']} ({sp2['wickets']}/{sp2['charged_runs']}) for {sp2['team']}."
             ),
@@ -947,7 +913,7 @@ def _archive_story(db, meta, archives, today, player_names=None, *, single=False
             "period": day,
             "scope_label": scope_label,
             "text": (
-                f"{throwback_prefix}{first_team} made {inns[0]['runs']}. {second_team} needed just {cb['overs_used']} overs: "
+                f"{throwback_prefix}{first_team} made {inns[0]['runs']}. {second_team} needed just {cb['overs_used']} overs — "
                 f"{player} smashed {runs} off {balls} ({cb['boundary_runs']} in boundaries) with {cb['balls_left']} balls left."
             ),
         }
@@ -957,7 +923,7 @@ def _archive_story(db, meta, archives, today, player_names=None, *, single=False
             "value": f"{cb['best_stand_runs']}",
             "unit": f"off {cb['best_stand_balls']} balls · {partner_txt or second_team}",
             "detail": (
-                f"The {cb['best_stand_runs']}-run partnership supplied {stand_pct}% of "
+                f"A stand of {cb['best_stand_runs']} supplied {stand_pct}% of "
                 f"{rr._possessive(second_team)} {inns[1]['runs']} against {first_team}."
             ),
             "period": day,
@@ -978,15 +944,23 @@ def _archive_story(db, meta, archives, today, player_names=None, *, single=False
             if ev.get("highest_sr_among_top") and len(hr) == 2
             else f" {player} struck at {own_sr:.1f}."
         )
+        if ev.get("highest_sr_among_top") and rank_num == 3:
+            s3_title = "Faster than #1 and #2"
+        elif ev.get("highest_sr_among_top") and rank_num == 2:
+            s3_title = "Faster than #1"
+        else:
+            s3_title = "Rare company"
         s3 = {
-            "title": f"#{rank_num} in {denom:,} chases",
+            "title": s3_title,
             "value": f"#{rank_num}",
-            "unit": f"of {denom:,} recorded {fmt_plain} chases",
-            "detail": f"Only {higher_str} scored more in recorded successful {fmt_plain} chases.{sr_note}",
+            "unit": f"of {denom:,} successful-chase innings",
+            "detail": (
+                f"Only {higher_str} scored more in recorded {fmt_plain} successful-chase innings.{sr_note}"
+            ),
             "period": day,
             "scope_label": scope_label,
             "text": (
-                f"Ranked #{rank_num} of {denom:,} recorded successful {fmt_plain} chases — "
+                f"Ranked #{rank_num} of {denom:,} recorded {fmt_plain} successful-chase innings — "
                 f"behind only {higher_str}.{sr_note}"
             ),
         }
@@ -1021,7 +995,7 @@ def _archive_story(db, meta, archives, today, player_names=None, *, single=False
             "period": day,
             "scope_label": scope_label,
             "text": (
-                f"{throwback_prefix}One batter, {share:g}% of the team total: "
+                f"{throwback_prefix}One batter scored {share:g}% of the team total — "
                 f"{player} made {runs}{star} off {balls} as {inn_obj['team']} finished on {inn_obj['runs']}/{inn_obj['wickets']}. "
                 f"Everyone else, including {ev['extras']} extras, added just {rest_all}."
             ),
@@ -1095,11 +1069,9 @@ def compose(db, match_id, archives, *, today=None, single=False, player_names=No
     name_map_full = _build_name_map(db, match_id, player_names=player_names)
     simple_name_map = {raw: full for raw, (full, _) in name_map_full.items()}
     margin = _match_margin(meta)
-    age_days = (today - date.fromisoformat(meta["date"])).days
-    is_throwback = age_days > 30
-    year = meta["date"][:4]
-    throwback_prefix = f"Throwback to {year}: " if is_throwback else ""
-    eyebrow = f"{bundle['competition']} · Throwback ({year})" if is_throwback else bundle["competition"]
+    is_throwback, throwback_prefix, eyebrow = _age_labels(
+        meta["date"], today, bundle["competition"], is_final=meta.get("stage") == "Final"
+    )
 
     finding_by_key = {}
     for f in bundle["findings"]:

@@ -88,8 +88,19 @@ class CriticalDraftTests(unittest.TestCase):
                 zf.writestr("m-cd.json", raw)
 
             story = critical_draft.compose(self.db, "m-cd", [zpath], today=date(2025, 8, 1))
-            self.assertIn("Throwback (2025)", story["competition"])
+            self.assertIn("May 2025", story["competition"])
+            self.assertTrue(story["posts"][0].startswith("Back in May 2025:"))
             self.assertGreaterEqual(len(story["slides"]), 3)
+            # Prior-year match uses Throwback (YYYY)
+            prior_yr = critical_draft.compose(self.db, "m-cd", [zpath], today=date(2026, 8, 1))
+            self.assertIn("Throwback (2025)", prior_yr["competition"])
+            self.assertTrue(prior_yr["posts"][0].startswith("Throwback to 2025:"))
+            # Result slide footer matches Cards 1-3 and omits duplicate date/period
+            res_slide = story["slides"][-1]
+            self.assertEqual(res_slide["scope_label"], story["slides"][0]["scope_label"])
+            self.assertNotIn("2025-05-10", res_slide["detail"])
+            self.assertFalse(res_slide["detail"].endswith("."))
+            self.assertIn("(20)", res_slide["value"])
             self.assertEqual(len(story["slides"]), len(story["posts"]))
             self.assertEqual(
                 [s["page"] for s in story["slides"]],
