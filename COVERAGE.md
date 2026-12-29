@@ -1,5 +1,40 @@
 # Cricket coverage and contextual drafts
 
+## 29 December 2026 reconciliation
+
+The scheduled run passed health. All 23 entries in the two-day feed were
+unchanged. A separate seven-day probe found 60 entries and no new,
+revised, older or conflicting IDs. All 23,660 catalog hashes agreed with
+the incremental index, recap queue and locally available archive members.
+This checks the stored sample, not the completeness of Cricsheet.
+
+The private check through 28 December covers 25 bilateral fixtures and
+seven recent BBL results. It excludes same-day fixtures, future fixtures
+and competitions without an expected-results list. Nineteen matched,
+13 were missing and none contradicted the recorded result.
+
+| Tracked group | Matched | Pending |
+|---|---:|---:|
+| India men vs Sri Lanka, ODIs and T20Is | 3 ODIs | 3 T20Is |
+| South Africa women vs India, Test, ODIs and T20Is | 1 Test and 2 ODIs | 1 ODI and 1 T20I |
+| New Zealand women vs Bangladesh, ODIs and T20Is | 2 ODIs and 3 T20Is | 1 ODI |
+| Australia men vs England, ODIs and T20Is | 3 ODIs and 5 T20Is | 0 |
+| BBL games 9 through 15 only | 0 | 7 |
+
+The [ICC series report](https://www.icc-cricket.com/news/sooryavanshi-iyer-star-as-india-complete-3-0-sweep)
+confirms the last men's T20I was played. The recap still needs deliveries.
+For the separate tournament watch, BBL has eight linked games. WBBL
+(43) and ILT20 (34) are ready for historical review. SMAT Elite has 120
+linked, four unplayed and one played fixture missing. SMAT Plate has 13
+linked and three unplayed. Keep the SMAT holds separate from the 13 gaps.
+
+Recheck the private snapshot after refresh with
+`python -m cricsheet_lakehouse.freshness --fixtures data/checked-results-through-20261228.json`.
+Extend the result list for later dates. Use dated historical ideas while
+latest claims are on hold.
+
+## Catalog baseline
+
 The local catalog through 21 December 2026 contains 23,660 matches. All
 matched their pinned source hashes. The project excludes void fixture
 1473495 from 23,661 input files. The [Cricsheet downloads page](https://cricsheet.org/downloads/)

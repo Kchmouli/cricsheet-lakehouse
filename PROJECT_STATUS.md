@@ -1,6 +1,6 @@
 # Project status
 
-**29 December audit.** [All 48 analytics topics](ANALYTICS_AUDIT.md) mapped. Next, reconcile the data cutoff and fixture coverage before rehearsing daily selection across formats.
+**29 December reconciliation.** [Coverage check](COVERAGE.md#29-december-2026-reconciliation) matched 19 of 32 tracked results. All 13 gaps await data. Latest catalog start date remains 21 December. Historical research only. Next, rehearse daily selection across formats using the [analytics backlog](ANALYTICS_AUDIT.md).
 
 **28 December refresh.** Health passed. Catalog and insight store agree at version 1. Latest match date remains 21 December. Current claims are on HOLD. Dated historical review remains available.
 

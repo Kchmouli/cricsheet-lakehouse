@@ -4,6 +4,12 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-29 | Fixture reconciliation
+
+No feed changes. Verified archive hashes and 32 tracked results. Updated
+one bilateral series and its tour. The recap is pending data. 30 tests
+passed. Next, rehearse selection with historical fallbacks and no drafts.
+
 ## 2026-12-29 | Analytics audit
 
 Mapped 48 topics to routes, evidence, tests and remaining gaps. 163 checks
@@ -26,10 +32,3 @@ differences. Next, evaluate coverage beyond this one season.
 
 Historical X text from sourced milestone innings. Root and Tendulkar
 example stays private. Pre-Centurion gap checked against the catalog. Ten career tests passed, including normalized milestone pace, with synthetic bowling checks, including reversed order and a lead change. The private v4 example identifies the largest gain. Live gap held.
-
-## 2026-12-29 | Story diversity across days
-
-Dec 26 to Jan 1 ranking simulation using explicitly remembered shortlists.
-Summed intersections of consecutive angle sets fell from 19 to 2 with
-34 unique subjects in both runs. Temporary history only. Evaluate with
-editor ratings before inferring any change in audience interest.
