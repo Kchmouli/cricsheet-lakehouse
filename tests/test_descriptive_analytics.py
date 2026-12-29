@@ -1,7 +1,12 @@
 import hashlib
+import io
+import json
 import sqlite3
+import tempfile
 import unittest
+from contextlib import redirect_stdout
 from datetime import date
+from pathlib import Path
 
 from cricsheet_lakehouse import catalog, descriptive_analytics as da
 
@@ -249,6 +254,23 @@ class DescriptiveAnalyticsTests(unittest.TestCase):
         updated = da.form_cycles(self.db, "p1", "T20", as_of="2025-01-01", window=5)
         self.assertEqual(updated["series"][:6], fc["series"][:6])
         self.assertEqual(updated["series"][6]["prior_peer_baseline"]["runs_per_innings"], 33.33)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "catalog.sqlite"
+            self.db.commit()
+            disk = sqlite3.connect(path)
+            try:
+                self.db.backup(disk)
+            finally:
+                disk.close()
+            with redirect_stdout(io.StringIO()) as output:
+                da.main(["--catalog", str(path), "form", "p1", "T20", "--as-of", "2024-01-16",
+                         "--window", "5", "--min-innings", "10"])
+            report = json.loads(output.getvalue())
+            self.assertEqual(report["scope"]["as_of"], "2024-01-16")
+            self.assertEqual(report["career_innings"], 15)
+            self.assertEqual(report["peer_baseline"]["end_date"], "2024-01-15")
+            self.assertEqual(report["series"], updated["series"][:11])
 
     def test_bowling_peers_use_prior_dates_and_weight_by_legal_balls(self):
         for i in range(7):

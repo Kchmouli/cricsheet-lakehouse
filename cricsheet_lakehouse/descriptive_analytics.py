@@ -868,6 +868,8 @@ def main(argv=None):
     pf.add_argument("format")
     pf.add_argument("--gender", choices=("male", "female"))
     pf.add_argument("--competition")
+    pf.add_argument("--as-of", type=date.fromisoformat, metavar="YYYY-MM-DD",
+                    help="Include only matches starting before this date (default today in India)")
     pf.add_argument("--role", choices=("batting", "bowling"), default="batting")
     pf.add_argument("--window", type=int, default=10)
     pf.add_argument("--min-innings", type=int, default=25)
@@ -890,7 +892,7 @@ def main(argv=None):
         else:
             res = form_cycles(
                 db, args.player_id, args.format, gender=args.gender,
-                competition=args.competition, role=args.role,
+                competition=args.competition, role=args.role, as_of=args.as_of,
                 window=args.window, min_career_innings=args.min_innings,
             )
     print(json.dumps(res, indent=2))

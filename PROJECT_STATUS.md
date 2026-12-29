@@ -1,5 +1,7 @@
 # Project status
 
+**29 December historical form CLI.** Added an exclusive match-start cutoff to the form CLI with `--as-of YYYY-MM-DD`. Verified JE Root Test results before 2024-01-01 (247 innings, latest start 2023-07-27) and fixture parity with the corresponding full-series prefix. Passed 15 checks with one historical snapshot skip. Multi-day completion dates remain unavailable.
+
 **29 December rolling peer comparisons.** Form windows now compare batting runs per innings or bowling economy with other players from the selected career span before each window starts. The full-span summary remains available. Match start dates can overlap in multi-day cricket, so completion-time forecasting remains unverified. Passed 15 tests with one historical snapshot skip. Independent latest-window counts matched for JE Root (19,836 peer innings) and JM Anderson (14,909).
 
 **29 December analytics correctness review.** Verified standard limited-overs quotas and targets by default in toss analysis (IPL 1,185 decisive matches, previously 1,195). Separated placement games from title knockouts and aligned case handling. Labelled the full-span peer benchmark including the player. Ten suites passed with 98 successes and 3 historical-data skips.
