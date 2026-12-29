@@ -430,7 +430,8 @@ def remember(root, report):
     folder = root / "idea-history"
     folder.mkdir(exist_ok=True)
     with (folder / (day + ".json")).open("x", encoding="utf8") as out:
-        json.dump(sorted(subjects), out)
+        json.dump({"subjects": sorted(subjects),
+                   "topics": sorted({item["topic"] for item in report["picks"]})}, out)
 
 
 def main():

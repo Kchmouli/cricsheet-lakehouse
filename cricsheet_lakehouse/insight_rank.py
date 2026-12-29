@@ -518,14 +518,29 @@ def story_subject(c):
     return kind, c["subject"]
 
 
-def reviewed_subjects(root, today):
+def story_angle(topic):
+    return "asking rate" if topic in ("squeeze", "counterattack") else topic
+
+
+def review_history(root, today):
     subjects = set()
+    penalties = Counter()
     for age in range(1, 8):
         day = (today - timedelta(days=age)).isoformat()
         path = root / "idea-history" / (day + ".json")
         if path.is_file():
-            subjects.update(tuple(row) for row in json.loads(path.read_text(encoding="utf8")))
-    return subjects
+            history = json.loads(path.read_text(encoding="utf8"))
+            if isinstance(history, list):  # Earlier snapshots saved only subjects.
+                history = {"subjects": history, "topics": []}
+            subjects.update(tuple(row) for row in history["subjects"])
+            if age <= 3:
+                for angle in {story_angle(topic) for topic in history["topics"]}:
+                    penalties[angle] += (12, 6, 3)[age - 1]
+    return subjects, penalties
+
+
+def reviewed_subjects(root, today):
+    return review_history(root, today)[0]
 
 
 def shortlist(
@@ -704,7 +719,7 @@ def shortlist(
         candidate["fixture_link"] = (candidate["gender"], candidate["format"], team) in teams
         candidate["competition_link"] = team in linked.get(candidate["subject"], ())
     pool.extend(milestones)
-    seen = reviewed_subjects(root, today) if mix else set()
+    seen, topic_costs = review_history(root, today) if mix else (set(), Counter())
     excluded = {story_subject(c) for c in pool if story_subject(c) in seen} if seen else set()
     if excluded:
         pool = [c for c in pool if story_subject(c) not in excluded]
@@ -728,6 +743,8 @@ def shortlist(
 
     def adjustments(c):
         result = {}
+        if topic_costs and (cost := topic_costs[story_angle(c["topic"])]):
+            result["recently reviewed angle"] = -cost
         if c.get("editorial_adjustment"):
             result["editorial feedback"] = c["editorial_adjustment"]
         if c.get("recent_publication_penalty"):

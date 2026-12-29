@@ -162,9 +162,13 @@ file before recording an opinion. The following is an example only.
 
 After reviewing the whole list, optionally run
 `python -m cricsheet_lakehouse.storycraft --remember data/ideas-local.json`.
-This saves only subject IDs and kinds under `data/idea-history/YYYY-MM-DD.json`.
+This saves only subject IDs, kinds and topic names under `data/idea-history/YYYY-MM-DD.json`.
 Daily ranking skips those subjects for the next seven India calendar days,
 across platforms. Same-day reruns and manual research stay unchanged.
+A previously reviewed topic costs 12 points the next day, six on day two
+and three on day three. Costs accumulate once per day up to 21. Rising
+and falling required rates count as one angle. Older files without topics
+still exclude subjects. The daily score shows this adjustment separately.
 A single match shares an identity across its milestone, bowling, delivery
 and recap angles. Different multi-game samples can share supporting games.
 The command accepts one same-day report per date and refuses to overwrite it.

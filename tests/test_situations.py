@@ -324,3 +324,18 @@ class Situations(unittest.TestCase):
         sc.record(self.root, item, "incorrect")
         variant["why_selected"] = variant["angle"]
         self.assertEqual(sc.critique(variant, [], sc.feedback(self.root))["decision"], "hold")
+
+    def test_recent_angles_decay_and_legacy_history(self):
+        folder = self.root / "idea-history"
+        folder.mkdir()
+        for i in (1, 2, 3, 4, 5):
+            record = {"subjects": [["match", str(i)]],
+                      "topics": ["counterattack", "squeeze", "duel"]}
+            (folder / f"2025-01-0{i}.json").write_text(json.dumps(record))
+        (folder / "2024-12-31.json").write_text('[["match","old"]]')
+        seen, costs = insight_rank.review_history(self.root, self.day)
+        self.assertEqual(costs, {"asking rate": 21, "duel": 21})
+        self.assertIn(("match", "old"), seen)
+        self.assertNotIn(("match", "5"), seen)
+        self.assertEqual(insight_rank.review_history(self.root, date(2025,1,8))[1]["duel"], 3)
+        self.assertFalse(insight_rank.review_history(self.root, date(2025,1,9))[1])
