@@ -557,7 +557,7 @@ def daily(root, rows, day, limit=5, platform=None, away=(), archives=None):
         )
     report = shortlist(
         root, limit=limit, platform=platform, mix=True, fixtures=requests, recent=recent,
-        scheduled=scheduled, achievements=achievements,
+        scheduled=scheduled, achievements=achievements, archives=replay_archives,
     )
     if version != report["catalog_version"] or report["as_of"] != today.isoformat():
         raise ValueError("Date or catalog changed during selection. Retry.")
@@ -720,9 +720,14 @@ def pick_html(i, item, *, compact=False):
     def esc(value):
         return escape(str(value))
 
+    title = item.get("headline") or f"{item['competition'] or item['topic']} \u00b7 {item['topic'].replace('_', ' ')}"
+    context = ""
+    if item["kind"] == "discovery":
+        context = f"{item['competition'] or item['calculation']['ref']['level']} / {item['gender']} {item['format']} / "
     parts = []
     parts.append(
-        f"<b>{i} / {esc(item['category'])}</b><h2>{esc(item['competition'] or item['topic'])} · {esc(item['topic'].replace('_', ' '))}</h2><p>{esc(item['summary'])}</p><small>Evidence date {esc(item['date'])}</small>"
+        f"<b>{i} / {esc(item['category'])}</b><h2>{esc(title)}</h2><p>{esc(item['summary'])}</p>"
+        f"<small>{esc(context)}Evidence date {esc(item['date'])}</small>"
     )
     parts.append(f"<p><b>Why this pick</b> &middot; {esc(item['why_selected'])}</p>")
     if compact:
@@ -735,7 +740,18 @@ def pick_html(i, item, *, compact=False):
         f"<small>Selection score {item['selection_score']} &middot; "
         f"{esc(', '.join(factors) or 'No scoring factors')}</small>"
     )
-    if item.get("window") and item["kind"] == "bowling":
+    if audit := item.get("editorial"):
+        for action in audit["actions"]:
+            parts.append(f"<small>{esc(action)}</small>")
+    if item["kind"] == "discovery":
+        ref = item["calculation"]["ref"]
+        scope = (f"Sample from {item['calculation']['sample'][0]['ref']['date']} to {ref['date']}"
+                 if "sample" in item["calculation"] else f"{ref['venue']}, innings {ref['innings']}")
+        parts.append(
+            f"<small>Research only. {esc(item['basis'])}. {esc(scope)}. Source matches "
+            f"{esc(', '.join(dict.fromkeys(e['match_id'] for e in item['evidence'])))}.</small>"
+        )
+    elif item.get("window") and item["kind"] == "bowling":
         parts.append(
             f"<small>Research only. Match {esc(item['subject'])}, innings {item['spells'][0]['innings']}, "
             f"{esc(item['window'])}. Fixed over window in a standard T20. Check prior posts.</small>"

@@ -571,6 +571,8 @@ for advanced profiles. The default is today in IST. Use --day YYYY-MM-DD
 for tomorrow or pair it with --away-date for an explicit absence. Use
 --platform x or --platform instagram for platform-specific recap filtering.
 
+See [cricket stories and editorial feedback](STORYTELLING.md) for the
+delivery replay, on-demand match research, sample rules and examples.
 The default limit is five ideas. Daily review scores calendar candidates
 before choosing a representative per matchup, then compares them directly
 with stored leads. No category gets first place automatically. The separate
@@ -617,7 +619,8 @@ Explicit evergreen requests stay eligible under their own rules. Evergreen
 requests receive no schedule bonus. A recent same-competition link adds
 6 for stored matches. Recent publication costs 12 points. Alongside the
 topic, team, competition and gender adjustments above, each earlier daily
-pick in the same category costs 12 points. Recalculate after each pick.
+pick in the same category costs 12 points for existing categories and
+five for delivery discoveries. Recalculate after each pick.
 Daily selection stops if the best remaining score is zero or lower.
 Scores can exceed 100. Read Why this pick in HTML or why_selected in
 JSON alongside the points and adjustments fields. Verify historical

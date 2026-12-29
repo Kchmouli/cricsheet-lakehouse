@@ -4,6 +4,13 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-29 | Evidence and storytelling
+
+Daily ranking uses delivery research and private feedback. Checked 24 local
+examples against 126 source files. All 163 targeted tests passed. The
+feedback CLI used a temporary root only. Next, calibrate interest and
+novelty on held-out schedules. Style labels and career coverage remain gaps.
+
 ## 2026-12-29 | Early and late bowling
 
 85 targeted tests passed. All six qualifying fixed-window spells matched
@@ -27,8 +34,3 @@ These still draw from similar categories. Next, expand cross-match analysis.
 82 targeted tests passed. Checked snapshot returned four stories, three
 from the scheduled matchups. No drafts created. Next, evaluate repeated
 story angles and compare results across fixture days before tuning weights.
-
-## 2026-12-29 | Review exclusions
-
-30 tests and two Edge widths passed. Checked snapshot excludes 71 incomplete entries, eight unsupported totals and 21 additional blocked drafts. All 30 remaining exports have older artwork. Both Rayudu examples are absent.
-Replace January 3, 6 and 9 after refreshing the catalog and schedule.

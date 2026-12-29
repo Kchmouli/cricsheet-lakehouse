@@ -8,6 +8,7 @@ from contextlib import closing
 from datetime import date, timedelta
 from pathlib import Path
 
+from . import situations, storycraft
 from .eligibility import team_key
 from .insight_store import RULES, past_actions
 from .timing import india_today
@@ -310,15 +311,24 @@ def daily_story(data, lead):
         names = " and ".join(lead["batters"])
         if points == 12:
             return (
-                f"{names} completed the entire chase for {winner}, "
-                f"putting on {lead['runs']} in {lead['legal_balls']} legal balls without losing a wicket "
-                f"against {first['team']}.", points
+                f"{first['team']} made {first['runs']}/{first['wickets']}. "
+                f"{names} saw {winner} home without losing a wicket, adding "
+                f"{lead['runs']} in {lead['legal_balls']} legal balls.", points
             )
         if points == 10 and first["team"] == side and second["runs"] > first["runs"]:
             return (
                 f"{names} put on {lead['runs']} of the {first['runs']} runs for {side}. "
                 f"{winner} still won, reaching {second['runs']}/{second['wickets']} "
                 f"in {second['balls']} legal balls.", points
+            )
+    if (topic == "batting_share" and points == 10 and side == second["team"]
+            and first["runs"] > second["runs"] and 2 * lead["runs"] > second["runs"]):
+        name, sep, _ = lead["summary"].partition(" scored ")
+        if sep:
+            return (
+                f"{name} made {lead['runs']} off {lead['balls_faced']}, more than half of "
+                f"the {second['runs']} runs {side} scored in reply to "
+                f"{first['runs']}/{first['wickets']} from {winner}.", points
             )
     if topic == "batting_share" and side == winner == second["team"] and points:
         name, sep, _ = lead["summary"].partition(" scored ")
@@ -376,10 +386,10 @@ def phase_angles(catalog, mid, pair, day, competition):
             if wk < 2 or wk < others or runs * rest > charged * balls:
                 continue
             topic, window = "early_wickets", "overs 1-6"
-            summary = (f"In the first six overs against {opponent}, {name} took "
-                       f"{wk} for {runs} off {balls} legal balls for {team}.")
-            reason = (f"{wk} of the {wk + others} bowler-credited wickets came from "
-                      f"{balls} of the first 36 legal balls.")
+            summary = (f"{name} bowled {balls} of the first 36 legal balls against {opponent} "
+                       f"and took {wk} for {runs}.")
+            reason = (f"The other {team} bowlers took {others} "
+                      f"{'wicket' if others == 1 else 'wickets'} for {charged} in that stretch.")
         else:
             if runs > balls or charged == 0 or 2 * runs * rest > charged * balls:
                 continue
@@ -502,7 +512,7 @@ def competition_links(catalog, fixtures, today):
 
 
 def shortlist(
-    root, limit=5, term="", platform=None, days=None, *, mix=False, fixtures=(), recent=None, scheduled=(), achievements=()
+    root, limit=5, term="", platform=None, days=None, *, mix=False, fixtures=(), recent=None, scheduled=(), achievements=(), archives=()
 ):
     if not 1 <= limit <= 10:
         raise ValueError("Choose 1 to 10 leads")
@@ -527,6 +537,9 @@ def shortlist(
         for team in (r.get("team"), r.get("opponent"))
         if team
     }
+    reviews = storycraft.feedback(root) if mix else {}
+    preferences = storycraft.preferences(reviews)
+    discovery, diagnosis = [], {}
     candidates = []
     with closing(
         sqlite3.connect(
@@ -553,6 +566,10 @@ def shortlist(
             linked = competition_links(catalog, fixtures, today)
             pairs = matchup_links(catalog, fixtures, today) if mix else {}
             bowling = list(bowling_angles(catalog, pairs, today)) if not (term or days) else []
+            if mix and archives and not (term or days):
+                facts, diagnosis = situations.research(
+                    catalog, archives, pairs, today, situations.Rules.load(root))
+                discovery, diagnosis["rejected"] = storycraft.evaluate(facts, pairs)
         for kind, key, revision, payload in db.execute(
             "SELECT kind,subject,id,payload FROM latest"
         ):
@@ -656,7 +673,14 @@ def shortlist(
                 candidate["recent_publication_penalty"] = 12
     # Publication history for calendar stories was checked during planning.
     pool.extend(scheduled)
+    if recent:
+        overlap = {c["subject"] for c in candidates if c.get("recent_publication_penalty")}
+        for item in bowling + discovery:
+            ids = item.get("matches") or [s["match_id"] for s in item["evidence"] if "innings" in s]
+            if overlap.intersection(ids):
+                item["recent_publication_penalty"] = 12
     pool.extend(bowling)
+    pool.extend(discovery)
     milestones = list(milestone_candidates(achievements, today))
     for candidate in milestones:
         team = team_key(candidate["competition"], candidate["team"])
@@ -664,14 +688,27 @@ def shortlist(
         candidate["competition_link"] = team in linked.get(candidate["subject"], ())
     pool.extend(milestones)
     eligible = len(pool)
+    holds = Counter()
+    reviewed_topics = {r["topic"] for r in reviews.values()}
+    for item in pool:
+        if preferences.get(item["topic"]):
+            item["editorial_adjustment"] = preferences[item["topic"]]
+        if item["topic"] in reviewed_topics:
+            mark = reviews.get(storycraft.fingerprint(item), {}).get("mark")
+            if mark in ("explore", "interesting", "unclear"):
+                item["editorial_adjustment"] = {"explore": 6, "interesting": 3, "unclear": -6}[mark]
     selected = []
     counts = Counter()
 
     def source(c):
+        if c["kind"] == "discovery":
+            return "discovery", c["category"]
         return c["kind"], c.get("in_recap_queue")
 
     def adjustments(c):
         result = {}
+        if c.get("editorial_adjustment"):
+            result["editorial feedback"] = c["editorial_adjustment"]
         if c.get("recent_publication_penalty"):
             result["recent publication"] = -c["recent_publication_penalty"]
         if pair := c.get("matchup"):
@@ -687,24 +724,39 @@ def shortlist(
                 result["rarity discount"] = -round(c["points"]["rarity"] / 3)
         if c["competition_link"]:
             result["recent competition"] = 6
+        if discovery and pairs and c["kind"] == "match" and not c.get("matchup"):
+            if not c["fixture_link"]:
+                result["outside fixture"] = -12
+            elif c["date"] < year_ago:
+                result["older meeting with another opponent"] = -18
+        if c["kind"] == "discovery" and c.get("matchup") and c["topic"] in (
+                "duel", "squeeze", "counterattack", "breaker", "last_ball", "rebuild"):
+            result["specific match situation"] = 10
         for k, weight in (("topic", 12), ("team", 10), ("competition", 6), ("gender", 3)):
             value = team_key(c["competition"], c[k]) if k == "team" else c[k]
             if value and counts[k, value]:
                 result["repeated " + k] = -weight * counts[k, value]
         if mix and counts["source", source(c)]:
-            result["repeated category"] = -12 * counts["source", source(c)]
+            weight = 5 if c["kind"] == "discovery" else 12
+            result["repeated category"] = -weight * counts["source", source(c)]
         return result
 
     def subject(c):
         if c["kind"] == "bowling" and len(c["matches"]) == 1:
             return "match", c["subject"]
         # A recap and a milestone from the same match compete for one slot.
-        return ("match" if c["kind"] == "milestone" else c["kind"], c["subject"])
+        return ("match" if c["kind"] in ("milestone", "discovery") else c["kind"], c["subject"])
 
     # Leave dated evergreen requests and direct meetings eligible independently.
+    year_ago = (today - timedelta(days=365)).isoformat()
     dated = (today - timedelta(days=7)).isoformat()
+    def outside_batting(c):
+        return (bool(discovery and pairs) and c["kind"] == "match" and not c["fixture_link"]
+                and not c.get("matchup") and c["date"] < dated
+                and c["topic"] in ("batting_share", "partnership"))
+
     def clears_floor(c, total):
-        older = teams and c["date"] < dated and c["kind"] in ("match", "series", "tour", "milestone")
+        older = teams and c["date"] < dated and c["kind"] in ("match", "series", "tour", "milestone", "discovery")
         return total > 0 and (not older or bool(c.get("matchup")) or total >= 60)
 
     stopped_early = False
@@ -731,19 +783,29 @@ def shortlist(
                 pool = [c for c in pool if clears_floor(c, c["score"] + sum(adjustments(c).values()))]
                 continue
             best["why_selected"] = selection_reason(best)
-            if best.get("matchup"):
-                counts["matchup", best["matchup"]] += 1
             if best["topic"] == "wicket_cluster" and best.get("story_points"):
                 best["why_selected"] = "The batting side stopped losing wickets for five overs but still lost the chase."
+            best["editorial"] = storycraft.critique(best, selected, reviews)
+            if best["editorial"]["decision"] == "hold":
+                holds.update(best["editorial"]["actions"])
+                pool.remove(best)
+                continue
+            if best.get("matchup"):
+                counts["matchup", best["matchup"]] += 1
         for k in ("topic", "team", "competition", "gender"):
             value = team_key(best["competition"], best[k]) if k == "team" else best[k]
             counts[k, value] += 1
         counts["source", source(best)] += 1
         selected.append(best)
+        limit_outside = outside_batting(best)
         pool = [
             c
             for c in pool
             if subject(c) != subject(best)
+            and not (limit_outside and outside_batting(c))
+            and not (best["kind"] == c["kind"] == "discovery" and (
+                best["topic"] == c["topic"] or
+                {best["topic"], c["topic"]} <= {"squeeze", "counterattack"}))
             and not (best["kind"] == c["kind"] == "bowling" and (
                 best["topic"] == c["topic"] or best["player_id"] == c["player_id"]))
             and not (mix and best.get("story_points") and c["kind"] == "match"
@@ -757,12 +819,14 @@ def shortlist(
         if latest
         else None,
         "eligible": eligible,
+        "discovery": diagnosis,
+        "editorial_holds": dict(holds),
         "stopped_early": stopped_early and len(selected) < limit,
         "below_floor": below_floor,
         "synced": sync[0],
         "catalog_version": sync[1],
         "as_of": today.isoformat(),
-        "candidates": len(candidates) + len(scheduled) + len(milestones) + len(bowling),
+        "candidates": len(candidates) + len(scheduled) + len(milestones) + len(bowling) + len(discovery),
         "milestone_candidates": len(milestones),
         "picks": selected,
     }
