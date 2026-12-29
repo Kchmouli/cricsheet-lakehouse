@@ -4,6 +4,12 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-29 | Reusable venue schedules
+
+Five private rules matched the existing 17 match classifications across
+97 players and 379 player-match records. All 14 targeted tests passed.
+Next, add opposition filtering without widening the coverage claim.
+
 ## 2026-12-29 | Venue splits
 
 13 targeted tests passed. Checked 17 Root Tests in 2024 against the tour
@@ -27,10 +33,3 @@ editor ratings before inferring any change in audience interest.
 Dec 26 to Jan 1 ranking simulation on a fixed catalog. Remembering each
 shortlist produced 34 distinct subjects in 34 slots versus 25 in 35.
 Temporary history only. Next, assess recurring topics across days.
-
-## 2026-12-29 | Evidence and storytelling
-
-Daily ranking uses delivery research and private feedback. Checked 24 local
-examples against 126 source files. All 163 targeted tests passed. The
-feedback CLI used a temporary root only. Next, calibrate interest and
-novelty on held-out schedules. Style labels and career coverage remain gaps.

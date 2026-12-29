@@ -26,6 +26,32 @@ class Locations(unittest.TestCase):
     def research(self):
         return report(self.db, "id", "Test", date(2020, 1, 1), date(2020, 1, 4), self.refs)
 
+    def test_schedules(self):
+        self.db.execute("UPDATE matches SET gender='female',venue='Ground'")
+        rule = dict(teams=["B", "A"], venues=["Ground"], home_team="A", gender="female",
+                    format="Test", start="2020-01-01", before="2020-01-03",
+                    source="https://example.org/tour")
+        def run(rules, refs=None):
+            return report(self.db, "id", "Test", date(2020, 1, 1), date(2020, 1, 4),
+                          refs or [], rules)
+        result = run([rule], [self.refs[1]])
+        self.assertEqual([r["method"] for r in result["evidence"]], ["schedule", "match", "unknown"])
+        self.assertEqual(result["groups"]["away"]["matches"], 1)
+        self.assertFalse(result["home_minus_away"])
+        for change in (dict(teams=["A", "C"]), dict(venues=["Elsewhere"]),
+                       dict(gender="male"), dict(format="ODI")):
+            self.assertEqual(run([dict(rule, **change)])["groups"]["unknown"]["matches"], 3)
+        neutral = dict(rule, home_team="neutral")
+        self.assertEqual(run([neutral])["groups"]["neutral"]["matches"], 2)
+        with self.assertRaisesRegex(ValueError, "Overlapping"):
+            run([rule, neutral])
+        with self.assertRaisesRegex(ValueError, "revision"):
+            run([rule], [dict(self.refs[0], sha256="stale")])
+        for change in (dict(home_team="C"), dict(venues=[]), dict(source=""),
+                       dict(before=rule["start"])):
+            with self.assertRaises(ValueError):
+                run([dict(rule, **change)])
+
     def test_splits(self):
         result = self.research()
         self.assertEqual(result["matches"], 3)

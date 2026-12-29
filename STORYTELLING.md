@@ -81,6 +81,23 @@ manually. Check sample sizes and archive coverage before interpreting the
 results. Batting average uses dismissals, bowling average uses wickets.
 Zero denominators return null. Differences use unrounded averages.
 
+To reuse a reviewed tour schedule across players, pass
+`--venues data/venues.json` with a list of rules. Synthetic example
+
+```json
+[{"teams":["A","B"],"gender":"female","format":"Test","venues":["Ground"],
+  "start":"2020-01-01","before":"2020-02-01","home_team":"A",
+  "source":"https://example.org/tour"}]
+```
+
+Use exact catalog venue names and both teams in either order. Scope each
+rule to the reviewed fixtures using inclusive start and exclusive end dates.
+A rule applies to every matching fixture, including later catalog additions.
+Recheck schedules after revisions. Use `neutral` for neutral fixtures.
+Match evidence overrides a schedule. A stale match hash or overlapping
+applicable schedules stop the report. Inspect the method and source for each
+fixture. Without a match record or applicable rule the fixture stays unknown.
+
 ### Career milestone comparisons
 
 The segments array reports the difference in batting or bowling innings between each pair of consecutive milestones in request order. With three or more milestones, the thread highlights a stretch accounting for more than half the gain only if the same player trails at every checkpoint and the gap shrinks each time.
