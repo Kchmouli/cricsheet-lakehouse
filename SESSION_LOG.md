@@ -4,6 +4,12 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-29 | Venue splits
+
+13 targeted tests passed. Checked 17 Root Tests in 2024 against the tour
+schedule. Private host evidence stays local. Unknown locations block
+differences. Next, evaluate coverage beyond this one season.
+
 ## 2026-12-29 | Career comparison
 
 Historical X text from sourced milestone innings. Root and Tendulkar
@@ -28,9 +34,3 @@ Daily ranking uses delivery research and private feedback. Checked 24 local
 examples against 126 source files. All 163 targeted tests passed. The
 feedback CLI used a temporary root only. Next, calibrate interest and
 novelty on held-out schedules. Style labels and career coverage remain gaps.
-
-## 2026-12-29 | Early and late bowling
-
-85 targeted tests passed. All six qualifying fixed-window spells matched
-raw deliveries for both bowler and teammates. Three of five ranked ideas
-feature bowling. Next, check publication overlap for bowling research.

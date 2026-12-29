@@ -256,6 +256,9 @@ def _run(root, edition, limit, filters, select):
 
 
 def main():
+    if sys.argv[1:2] == ["locations"]:
+        from .locations import main as locations_main
+        return locations_main(sys.argv[2:])
     if sys.argv[1:2] == ["career"]:
         from .career import main as career_main
         return career_main(sys.argv[2:])

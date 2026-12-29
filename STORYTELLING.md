@@ -62,6 +62,27 @@ change the examples. Keep the evidence JSON with the report.
 
 ## On-demand career milestones
 
+### International venue splits
+
+Run `python -m cricsheet_lakehouse.on_demand locations PLAYER_ID Test 2024-01-01 2025-01-01`
+for an inventory of catalog matches with player figures. Select Test, ODI or
+T20I. Match start dates include the first date and exclude the second.
+Verify each fixture against a schedule or scorecard, including relocations.
+Repeat with `--evidence data/hosts.json` using a list like this.
+
+```json
+[{"match_id":"123","sha256":"copy from inventory","home_team":"England","source":"https://example.org/fixture"}]
+```
+
+Use the exact participating home team or the literal `neutral`. An omitted
+match stays unknown and blocks home-minus-away differences. Invalid hosts,
+duplicate IDs and changed match hashes require review. Sources are checked
+manually. Check sample sizes and archive coverage before interpreting the
+results. Batting average uses dismissals, bowling average uses wickets.
+Zero denominators return null. Differences use unrounded averages.
+
+### Career milestone comparisons
+
 The segments array reports the difference in batting or bowling innings between each pair of consecutive milestones in request order. With three or more milestones, the thread highlights a stretch accounting for more than half the gain only if the same player trails at every checkpoint and the gap shrinks each time.
 
 Run `python -m cricsheet_lakehouse.on_demand career "X thread on A vs B Test milestones" --evidence data/landmarks.json`.
