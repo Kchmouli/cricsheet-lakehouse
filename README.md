@@ -1,4 +1,4 @@
-﻿# Cricsheet Lakehouse
+# Cricsheet Lakehouse
 
 [![Offline tests](https://github.com/Kchmouli/cricsheet-lakehouse/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/Kchmouli/cricsheet-lakehouse/actions/workflows/tests.yml)
 [![Release](https://img.shields.io/github/v/release/Kchmouli/cricsheet-lakehouse)](https://github.com/Kchmouli/cricsheet-lakehouse/releases/latest)

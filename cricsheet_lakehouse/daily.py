@@ -14,6 +14,7 @@ from .calendar import plan
 from .eligibility import team_key
 from .insight_rank import preview_angle, preview_score, recent_facts, shortlist
 from .milestone_pace import add_delivery_pace
+from .player_names import apply_to_daily_picks, load_player_names, resolve_name
 from .timing import away_option, eligible, india_today
 
 
@@ -538,6 +539,7 @@ def daily(root, rows, day, limit=5, platform=None, away=(), archives=None):
                 "angle": preview_angle(entry["story"], entry["evidence_matches"]),
                 "score": sum(points.values()),
                 "kind": "evergreen" if evergreen else "fixture",
+                "format": row.get("format"),
                 "subject": entry["story"]["id"],
                 "rank": entry["rank"],
                 "fixture_link": not evergreen and bool(row.get("team") or row.get("opponent")),
@@ -565,9 +567,32 @@ def daily(root, rows, day, limit=5, platform=None, away=(), archives=None):
     if version != report["catalog_version"] or report["as_of"] != today.isoformat():
         raise ValueError("Date or catalog changed during selection. Retry.")
     picks = report.pop("picks")
-    for item in picks:
+    display_items = picks + report.get("research_library", [])
+    for item in display_items:
         if "category" not in item:
             item["category"] = category(item)
+
+    verified_names = load_player_names(root / "player-names.json")
+    if verified_names:
+        with closing(
+            sqlite3.connect(
+                (root / "analytics.sqlite").resolve().as_uri() + "?mode=ro", uri=True
+            )
+        ) as db:
+            # Preserve the original copy for feedback fingerprints and discovery replay.
+            from copy import deepcopy
+            formatted = deepcopy(display_items)
+            apply_to_daily_picks(db, formatted, verified_names)
+            for item, shown in zip(display_items, formatted):
+                item["display"] = {k: shown[k] for k in ("headline","summary","why_selected","deep_thread")
+                                   if k in shown and shown[k]!=item.get(k)}
+        for group_key in ("milestones", "all_rounder_milestones", "record_watch"):
+            for entry in milestones.get(group_key, ()):
+                if entry.get("player") and entry.get("player_id"):
+                    entry["player"] = resolve_name(entry["player"], entry["player_id"], verified_names)
+        for entry in achievements:
+            if entry.get("player") and entry.get("player_id"):
+                entry["player"] = resolve_name(entry["player"], entry["player_id"], verified_names)
 
     held = [k for k, v in queue.get("series", {}).items() if v["state"] != "ready"]
     return {
@@ -720,6 +745,7 @@ def window_table(sample):
 
 
 def pick_html(i, item, *, compact=False):
+    item = {**item, **item.get("display", {})}
     def esc(value):
         return escape(str(value))
 
@@ -727,7 +753,7 @@ def pick_html(i, item, *, compact=False):
     context = ""
     if item["kind"] == "discovery":
         context = f"{item['competition'] or item['calculation']['ref']['level']} / {item['gender']} {item['format']} / "
-    elif item["kind"] == "critical":
+    elif item["kind"] in ("critical","archive"):
         context = f"{item['competition']} / {item['gender']} {item['format']} / "
     throwback = (
         f" &middot; Throwback ({esc(str(item['date'])[:4])})"
@@ -753,7 +779,39 @@ def pick_html(i, item, *, compact=False):
     if audit := item.get("editorial"):
         for action in audit["actions"]:
             parts.append(f"<small>{esc(action)}</small>")
-    if item["kind"] == "discovery":
+    if item.get("analysis_level"):
+        parts.append(f"<small>{esc(item['analysis_level'].title())} · Editorial value {item['score']}/100. "
+                     "This score is not a probability.</small>")
+    if item.get("visual"):
+        parts.append(f"<p>Visual idea · {esc(item['visual'])}</p>")
+    if item["kind"] == "archive":
+        ev = item["evidence"][0]
+        parts.append(f"<small>Research only · match {esc(item['subject'])}, innings {ev['innings']} · "
+                     f"{esc(ev['location'])} · {esc(ev['level'])}, {esc(ev['format'])}, "
+                     f"{ev['balls_per_over']} balls per over. {esc(ev['outcome'])}.</small>")
+        if ev.get("duels"):
+            parts.append("<details><summary>Against each bowler</summary>")
+            for duel in ev["duels"]:
+                parts.append(f"<small>{esc(duel['bowler'])} · {duel['runs']} runs off {duel['balls']} balls, "
+                             f"{duel['dismissals']} dismissals</small>")
+            parts.append("</details>")
+        if ev.get("recovery"):
+            rec = ev["recovery"]
+            parts.append(f"<p>{esc(' and '.join(rec['pair']))} added {rec['runs_after_six']} "
+                         f"together after six overs in {rec['legal_balls']} legal balls.</p>")
+        for fact in ev.get("follow_ups",[]):
+            parts.append(f"<small>{esc(fact)}</small>")
+        if item["history"]:
+            parts.append(f"<p>{esc(next(iter(item['history'].values()))['qualification'])}</p>")
+            parts.append("<p>Rank within available data through this performance. Only earlier completed matches "
+                         "qualify. The total includes this result. Ties count earlier equals.</p>")
+            for key, r in item["history"].items():
+                parts.append(f"<small>{esc(key.title())} · {r['order']} rank {r['rank']:,} of "
+                             f"{r['denominator']:,}, {r['prior_ties']:,} ties. "
+                             f"Earlier sample {r['first']} to {r['last']}.</small>")
+        parts.append("<details><summary>Scorecard, follow-ups and source IDs</summary><pre>"
+                     + esc(json.dumps([ev,item["history"]],ensure_ascii=False,indent=2)) + "</pre></details>")
+    elif item["kind"] == "discovery":
         ref = item["calculation"]["ref"]
         scope = (f"Sample from {item['calculation']['sample'][0]['ref']['date']} to {ref['date']}"
                  if "sample" in item["calculation"] else f"{ref['venue']}, innings {ref['innings']}")
@@ -773,6 +831,9 @@ def pick_html(i, item, *, compact=False):
             f"Verify coverage and prior posts. Match IDs {esc(', '.join(item['matches']))}</small>"
         )
     elif item["kind"] == "critical":
+        if item.get("calculation"):
+            parts.append("<details><summary>Calculation and sources</summary><pre>"
+                         + esc(json.dumps([item.get("matches"), item["calculation"]],indent=2)) + "</pre></details>")
         if item["topic"] in ("repeat_pattern", "toss_bias", "knockout_split", "form_cycle"):
             span = (
                 f"{item['first_date']} to {item['date']}"
@@ -833,6 +894,16 @@ def pick_html(i, item, *, compact=False):
         parts.append("<small>Matching evidence logged as published in the last 14 days. Review before reuse.</small>")
     if compact:
         parts.append("</details>")
+    if item.get("related"):
+        parts.append("<details><summary>Other angles from this match</summary>")
+        for angle in item["related"]:
+            parts.append(f"<p>{esc(angle['headline'])}</p><small>{esc(angle['summary'])}</small>")
+            if angle.get("explanation"):
+                parts.append(f"<small>{esc(angle['explanation'])}</small><details><summary>Supporting evidence</summary><pre>"
+                             + esc(json.dumps(angle,ensure_ascii=False,indent=2)) + "</pre></details>")
+        parts.append("</details>")
+    if item.get("before_copy"):
+        parts.append(f"<details><summary>Plain explanation</summary>{esc(item['before_copy'])}</details>")
     if item["kind"] == "critical":
         thread = item.get("deep_thread") or {}
         if thread.get("eligible"):

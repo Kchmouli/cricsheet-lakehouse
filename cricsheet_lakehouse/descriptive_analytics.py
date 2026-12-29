@@ -466,6 +466,7 @@ def toss_advantage(
         "excluded_non_results": excluded_non_results,
         "overall": overall,
         "by_venue": venues,
+        "evidence_ids": [r[0] for r in decisive],
         "status": "research only",
         "limits": "Descriptive historical outcomes excluding uncontested tosses and non-results; team strength and pitch/dew conditions vary.",
     }
@@ -662,6 +663,8 @@ def knockout_performance(
         "group": grp_stats,
         "excluded_stage_counts": {"placement": len(buckets["placement"]), "other": len(buckets["other"])},
         "knockout_minus_group_win_rate": delta,
+        "evidence_ids": [r[0] for stage in ("group","knockout") for r in buckets[stage]
+                         if r[6]=="win" and r[5]],
         "status": "research only",
     }
 
@@ -892,6 +895,7 @@ def form_cycles(
             "window": window,
         },
         "career_innings": len(rows),
+        "evidence_ids": list(dict.fromkeys(r[0] for r in rows)),
         "career_summary": summarize_slice(rows),
         "peer_baseline": {
             "period": "full_selected_span",

@@ -79,6 +79,12 @@ header{flex-wrap:wrap}
 #ideas button[data-action=draft],#copyRequest{background:var(--ink);color:white}
 #ideas button[data-action=skip]{border:none;background:none;color:var(--dim)}
 #restoreIdeas{margin-top:12px}
+.researchTools{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-bottom:10px}
+#ideas pre{white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px}
+#ideas article{min-width:0;overflow-wrap:anywhere}
+#ideas .actions label{font-size:13px}
+#ideas button[data-action=save][aria-pressed=true]{background:#d9eddf}
+#localNote{margin-bottom:16px}
 #requestBox{background:white;color:inherit;border:1px solid var(--line);padding:24px;border-radius:14px;width:min(94vw,580px);overflow-wrap:anywhere}
 #requestBox::backdrop{background:#211f1c80}
 #requestBox h2{margin:0}
@@ -150,8 +156,41 @@ function switchView(research){
 $('draftTab').onclick=()=>switchView(false);
 $('ideaTab').onclick=()=>switchView(true);
 
+const ideaCards=ideas?[...ideas.querySelectorAll('article')]:[];
+function rememberIdea(card){
+ try{localStorage.setItem('cbn.research.'+card.dataset.key,JSON.stringify({
+  saved:card.dataset.saved==='yes',mark:card.querySelector('.ideaMark').value
+ }))}catch{$('localNote').textContent='Storage unavailable. Changes last only for this session.'}
+}
+function filterResearch(){
+ const view=$('researchView').value,q=$('ideaSearch').value.trim().toLowerCase();
+ let shown=0,skips=0;
+ for(const card of ideaCards){
+  const saved=card.dataset.saved==='yes',btn=card.querySelector('[data-action=save]');
+  btn.textContent=saved?'Saved':'Save';btn.setAttribute('aria-pressed',String(saved));
+  const fits=view==='Saved'?saved:card.dataset.views.split('|').includes(view);
+  const text=card.dataset.subject+' '+card.firstElementChild.textContent;
+  card.hidden=!fits||card.dataset.skip==='yes'||!text.toLowerCase().includes(q);
+  shown+=Number(!card.hidden);skips+=Number(card.dataset.skip==='yes');
+ }
+ $('researchCount').textContent=shown?shown+' ideas':'No matching ideas in this report.';
+ if($('restoreIdeas')){
+  $('restoreIdeas').hidden=!skips;
+  $('restoreIdeas').textContent='Restore skipped ideas ('+skips+')'
+ }
+}
 if(ideas){
- const count=ideas.querySelectorAll('article').length;
+ for(const card of ideaCards){
+  try{
+   const state=JSON.parse(localStorage.getItem('cbn.research.'+card.dataset.key)||'{}');
+   if(state.saved)card.dataset.saved='yes';
+   card.querySelector('.ideaMark').value=state.mark||'';
+  }catch{}
+  card.querySelector('.ideaMark').onchange=()=>rememberIdea(card)
+ }
+ $('researchView').onchange=filterResearch;$('ideaSearch').oninput=filterResearch;
+ filterResearch();
+ const count=ideaCards.filter(c=>!c.hidden).length;
  $('ideaTab').hidden=false;
  $('ideaTab').textContent='Ideas ('+count+')';
  switchView(count>0||!cards.length);
@@ -166,17 +205,21 @@ if(ideas) ideas.onclick=e=>{
  const button=e.target.closest('button');
  if(!button)return;
  if(button.id==='restoreIdeas'){
-  for(const idea of $('ideas').querySelectorAll('article'))idea.hidden=false;
-  button.hidden=true;
+  for(const card of ideaCards)delete card.dataset.skip;
+  filterResearch();
   return;
  }
  const idea=button.closest('article');
+ if(button.dataset.action==='save'){
+  idea.dataset.saved=idea.dataset.saved==='yes'?'no':'yes';
+  rememberIdea(idea);filterResearch();return
+ }
  if(button.dataset.action==='skip'){
-  idea.hidden=true;
-  $('restoreIdeas').hidden=false;
-  $('restoreIdeas').textContent='Restore skipped ideas ('+ideas.querySelectorAll('article[hidden]').length+')';
+  idea.dataset.skip='yes';filterResearch();
   return;
  }
+ const feedback=button.dataset.action==='feedback',mark=idea.querySelector('.ideaMark').value;
+ if(feedback&&!mark){idea.querySelector('.ideaMark').focus();return}
  const prompt=button.dataset.action==='draft'?'Develop this idea':'Find a different angle on this subject';
  const brief=$('brief');
  if(brief.value.trim()&&!confirm('Replace the current request text?'))return;
@@ -184,7 +227,8 @@ if(ideas) ideas.onclick=e=>{
  const details=[...idea.querySelectorAll('details')];
  const states=details.map(d=>d.open);
  for(const d of details)d.open=true;
- brief.value=prompt+' after verifying the latest data.\n'+idea.firstElementChild.innerText;
+ brief.value=feedback?JSON.stringify({key:idea.dataset.key,subject:idea.dataset.subject,topic:idea.dataset.topic,mark},null,2):
+  prompt+' after verifying the latest data.\n'+idea.firstElementChild.innerText;
  details.forEach((d,i)=>d.open=states[i]);
  reference();
  $('requestBox').showModal();
@@ -292,6 +336,11 @@ toggle.onclick=()=>{plan.hidden=!plan.hidden;toggle.setAttribute('aria-expanded'
 for(const jump of plan.querySelectorAll('[data-target]'))jump.onclick=()=>{
  const card=cards.find(c=>c.dataset.folder===jump.dataset.target);
  if(card){switchView(false);toggle.click();reset('all');show(card,true)}
+};
+for(const btn of document.querySelectorAll('.copy-cap'))btn.onclick=async()=>{
+ const p=btn.closest('.row').nextElementSibling;
+ try{await navigator.clipboard.writeText(p.textContent);btn.textContent='Copied';setTimeout(()=>btn.textContent='Copy caption',1500)}
+ catch{btn.textContent='Select text below'}
 };
 reset('review');
 </script></html>

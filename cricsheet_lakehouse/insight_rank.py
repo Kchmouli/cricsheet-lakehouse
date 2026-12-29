@@ -8,7 +8,7 @@ from contextlib import closing
 from datetime import date, timedelta
 from pathlib import Path
 
-from . import critical_insights, situations, storycraft
+from . import critical_insights, situations, storycraft, editorial_rank
 from .eligibility import team_key
 from .insight_store import RULES, past_actions
 from .timing import india_today
@@ -299,7 +299,7 @@ def match_story(data, lead):
     return outcome, 0
 
 
-def daily_story(data, lead, *, stage=None, scores=None):
+def daily_story(data, lead, *, stage=None, scores=None, standard_target=True):
     """Compose one review angle from the same match, leaving stored leads intact."""
     outcome, points = match_story(data, lead)
     if not outcome:
@@ -321,7 +321,7 @@ def daily_story(data, lead, *, stage=None, scores=None):
             fmt = data.get("format")
             quota = 120 if fmt in ("T20", "IT20") else 300 if fmt in ("ODI", "ODM") else 0
             balls_used = second.get("balls") or lead.get("legal_balls") or 0
-            balls_left = quota - balls_used if quota and 0 < balls_used <= quota else None
+            balls_left = quota - balls_used if standard_target and quota and 0 < balls_used <= quota else None
             spare = (
                 f" with {balls_left} {'ball' if balls_left == 1 else 'balls'} left"
                 if balls_left is not None and balls_left > 0
@@ -568,7 +568,7 @@ def story_subject(c):
         return "pattern", c["subject"]
     if c["kind"] == "critical" and c["topic"] in ("toss_bias", "knockout_split", "form_cycle"):
         return "descriptive", c["subject"]
-    kind = "match" if c["kind"] in ("milestone", "discovery", "critical") else c["kind"]
+    kind = "match" if c["kind"] in ("milestone", "discovery", "critical", "archive") else c["kind"]
     return kind, c["subject"]
 
 
@@ -627,10 +627,13 @@ def shortlist(
     preferences = storycraft.preferences(reviews)
     discovery, diagnosis = [], {}
     critical = []
+    archive = []
+    library = []
     candidates = []
     queue_meta = {}
     stage_map = {}
     unbeaten_scores = {}
+    standard_targets = set()
     with closing(
         sqlite3.connect(
             (root / "insights.sqlite").resolve().as_uri() + "?mode=ro", uri=True
@@ -655,6 +658,24 @@ def shortlist(
                 raise ValueError("Insight repository is behind the catalog")
             linked = competition_links(catalog, fixtures, today)
             pairs = matchup_links(catalog, fixtures, today) if mix else {}
+            # Older research catalogs lack the completion dates required by the evidence gate.
+            editorial = mix and catalog.execute("PRAGMA user_version").fetchone()[0] >= 9
+            if editorial:
+                from .record_research import research
+                from .player_names import load_player_names
+                config = editorial_rank.settings(root)
+                standard_targets = {mid for mid, in catalog.execute(
+                    """SELECT match_id FROM chase_targets t JOIN innings i USING(match_id)
+                       JOIN matches m USING(match_id)
+                       WHERE i.number=1 AND m.balls_per_over=6 AND t.method IS NULL
+                       AND t.target_runs=i.runs+1 AND t.scheduled=t.target_overs
+                       AND t.scheduled=CASE WHEN m.format IN ('T20','IT20') THEN 20
+                                            WHEN m.format IN ('ODI','ODM') THEN 50 END""")}
+                valid = dict(catalog.execute(
+                    """SELECT m.match_id,m.sha256 FROM matches m JOIN match_dates d USING(match_id)
+                       WHERE d.end_date>=m.date AND d.end_date<?
+                       AND NOT EXISTS (SELECT 1 FROM lineup_conflicts x WHERE x.match_id=m.match_id)""",
+                    (today.isoformat(),)))
             bowling = list(bowling_angles(catalog, pairs, today)) if not (term or days) else []
             if mix and archives and not (term or days):
                 facts, diagnosis = situations.research(
@@ -664,6 +685,10 @@ def shortlist(
                 critical = critical_insights.daily_candidates(
                     catalog, pairs, linked, teams, today, archives, fixtures=fixtures
                 )
+                if editorial and archives:
+                    archive, diagnosis["archive_issues"] = research(
+                        catalog,archives,today,pairs=pairs,teams=teams,posting=review_day,
+                        names=load_player_names(root/"player-names.json"))
             queue_ids = sorted({
                 f["match_id"]
                 for group in ("series", "tours")
@@ -750,7 +775,8 @@ def shortlist(
                 stage = stage_map.get(key) if kind == "match" else None
                 if mix and kind == "match":
                     summary, impact = daily_story(
-                        data, lead, stage=stage, scores=unbeaten_scores.get(key)
+                        data, lead, stage=stage, scores=unbeaten_scores.get(key),
+                        standard_target=not editorial or key in standard_targets,
                     )
                     story = {"summary": summary, "story_points": impact, "matchup": pairs.get(key), "stage": stage}
                 history = lead.get("comparison")
@@ -762,6 +788,9 @@ def shortlist(
                         "kind": kind,
                         "subject": key,
                         "revision": revision,
+                        "sha256": data.get("sha256"),
+                        "matches": [key] if kind == "match" else [
+                            f["match_id"] for f in data["fixtures"] if f.get("state")=="ready" and f.get("match_id")],
                         "rank": rank,
                         "in_recap_queue": queued is not None,
                         "suggested_format": "comparison pair"
@@ -772,6 +801,7 @@ def shortlist(
                         "gender": item_gender,
                         "format": item_format,
                         "topic": lead["topic"],
+                        "player_id": lead.get("player_id"),
                         "team": lead["team"],
                         "summary": lead["summary"],
                         **story,
@@ -788,6 +818,9 @@ def shortlist(
                             "last": history["sample"][0]["date"],
                             "hits": history["hits"],
                             "sample": len(history["sample"]),
+                            "evidence_ids": [s.get("id") for s in history["sample"]],
+                            "verified": all(s.get("sha256") and valid.get(s.get("id"))==s["sha256"]
+                                            and s["date"]<day for s in history["sample"]) if editorial else None,
                         }
                         if history
                         else None,
@@ -820,13 +853,16 @@ def shortlist(
     pool.extend(scheduled)
     if recent:
         overlap = {c["subject"] for c in candidates if c.get("recent_publication_penalty")}
-        for item in bowling + discovery + critical:
-            ids = item.get("matches") or [s["match_id"] for s in item["evidence"] if "innings" in s]
+        for item in bowling + discovery + critical + archive:
+            ids = item.get("matches") or [s["match_id"] for s in item.get("evidence",[]) if "innings" in s]
             if overlap.intersection(ids):
                 item["recent_publication_penalty"] = 12
     pool.extend(bowling)
     pool.extend(discovery)
     pool.extend(critical)
+    exported = {c["subject"] for c in candidates if c["kind"]=="match" and any(
+        platform is None or a["platform"]==platform for a in c["past_exports"])}
+    pool.extend(c for c in archive if c["subject"] not in exported)
     milestones = list(milestone_candidates(achievements, today))
     for candidate in milestones:
         team = team_key(candidate["competition"], candidate["team"])
@@ -837,24 +873,8 @@ def shortlist(
     excluded = {story_subject(c) for c in pool if story_subject(c) in seen} if seen else set()
     if excluded:
         pool = [c for c in pool if story_subject(c) not in excluded]
-    has_flagship = any(
-        c["topic"] in critical_insights.FLAGSHIP_TOPICS for c in critical
-    )
-    if mix and has_flagship:
-        # Hide low-consequence / small-sample match facts when calibrated flagship analytics exist.
-        pool = [
-            c
-            for c in pool
-            if not (
-                c["kind"] == "discovery"
-                and (
-                    c["topic"] in ("breaker", "release", "contrast", "squeeze", "counterattack", "rebuild")
-                    or (c["topic"] == "duel" and c.get("calculation", {}).get("n", 0) < 20)
-                )
-            )
-        ]
     eligible = len(pool)
-    offered = Counter(c["kind"] for batch in (candidates, scheduled, milestones, bowling, discovery, critical)
+    offered = Counter(c["kind"] for batch in (candidates, scheduled, milestones, bowling, discovery, critical, archive)
                       for c in batch)
     admitted = Counter(c["kind"] for c in pool)
     holds = Counter()
@@ -916,8 +936,6 @@ def shortlist(
             result["specific match situation"] = 10
         if c["kind"] == "critical" and (thread := c.get("deep_thread")) and thread.get("eligible"):
             result["compound thread"] = 8 if thread["card_count"] >= 4 else 5
-        if c["kind"] == "critical" and c["topic"] in critical_insights.FLAGSHIP_TOPICS:
-            result["flagship analytic"] = 6
         for k, weight in (("topic", 12), ("team", 10), ("competition", 6), ("gender", 3)):
             value = team_key(c["competition"], c[k]) if k == "team" else c[k]
             if value and counts[k, value]:
@@ -944,6 +962,15 @@ def shortlist(
 
     stopped_early = False
     below_floor = False
+    if editorial:
+        pool = editorial_rank.prepare(pool,today,valid,config,topic_costs,holds)
+        eligible = len(pool)
+        admitted = Counter(c["kind"] for c in pool)
+        selected, library = editorial_rank.choose(
+            pool,today,config,reviews,holds,story_subject,selection_reason,limit)
+        stopped_early = len(selected)<limit
+        below_floor = stopped_early and bool(holds["Below editorial floor"] or pool)
+        pool = []
     while pool and len(selected) < limit:
         best = min(
             pool,
@@ -1026,6 +1053,8 @@ def shortlist(
             "selected": dict(Counter(c["kind"] for c in selected)),
         },
         "milestone_candidates": len(milestones),
+        "research_library": library,
+        "ranking_policy": config if editorial else None,
         "picks": selected,
     }
 

@@ -7,7 +7,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from zipfile import ZipFile
 
-from cricsheet_lakehouse import approval, catalog, critical_draft
+from cricsheet_lakehouse import approval, catalog, critical_draft, series
 
 
 def _ball(runs=0, batter="Bat1", non_striker="Bat2", bowler="Bowl1", wickets=None):
@@ -91,21 +91,30 @@ class CriticalDraftTests(unittest.TestCase):
             self.assertIn("Throwback (2025)", story["competition"])
             self.assertGreaterEqual(len(story["slides"]), 3)
             self.assertEqual(len(story["slides"]), len(story["posts"]))
+            self.assertEqual(
+                [s["page"] for s in story["slides"]],
+                list(range(1, len(story["slides"]) + 1)),
+            )
             for post in story["posts"]:
                 self.assertLessEqual(critical_draft._x_weight(post), 280)
-            self.assertIn("2025-05-10", " ".join(story["posts"]))
+            self.assertIn("2025", " ".join(story["posts"]))
             self.assertIn("2025-05-10", story["instagram"])
             self.assertLessEqual(len(story["instagram"]), 2200)
 
-            # Verify provenance slide has distinct title, score value, and margin unit (no duplication)
+            # Non-final matches must use "Result:" instead of "Final:" and omit methodology notes
             last_slide = story["slides"][-1]
             self.assertNotEqual(last_slide["title"], last_slide["value"])
             self.assertNotEqual(last_slide["value"], last_slide["unit"])
             self.assertNotEqual(last_slide["title"], last_slide["unit"])
+            self.assertNotIn("Baselines use", last_slide["detail"])
+            self.assertNotIn("Descriptive historical evidence only", last_slide["detail"])
+            self.assertTrue(story["posts"][-1].startswith("Result: "))
+            self.assertNotIn("Final:", story["posts"][-1])
 
             single = critical_draft.compose(self.db, "m-cd", [zpath], today=date(2025, 5, 15), single=True)
             self.assertNotIn("Throwback", single["competition"])
             self.assertEqual(len(single["slides"]), 1)
+            self.assertEqual(single["slides"][0]["page"], 1)
             self.assertLessEqual(critical_draft._x_weight(single["posts"][0]), 280)
 
             # Verify approval.insight_keys works on critical_draft story.json
@@ -113,6 +122,69 @@ class CriticalDraftTests(unittest.TestCase):
             folder.mkdir()
             (folder / "story.json").write_text(json.dumps(single), encoding="utf-8")
             self.assertEqual(len(approval.insight_keys(folder)), 1)
+
+    def test_validate_slides_blocks_duplicate_or_missing_page_numbers(self):
+        with self.assertRaisesRegex(ValueError, "Duplicate slide page numbers"):
+            series.validate_slides({
+                "slides": [{"page": 1, "title": "A"}, {"page": 1, "title": "B"}, {"page": 3, "title": "C"}],
+                "posts": ["p1", "p2", "p3"],
+            })
+        with self.assertRaisesRegex(ValueError, "missing or invalid page number"):
+            series.validate_slides({
+                "slides": [{"page": 1, "title": "A"}, {"title": "B"}],
+                "posts": ["p1", "p2"],
+            })
+        with self.assertRaisesRegex(ValueError, "sequential"):
+            series.validate_slides({
+                "slides": [{"page": 1, "title": "A"}, {"page": 3, "title": "C"}],
+                "posts": ["p1", "p2"],
+            })
+
+    def test_full_names_and_matched_or_beat_wording(self):
+        verified = {
+            "b681e71e": {
+                "cricsheet_name": "GJ Maxwell",
+                "full_name": "Glenn Maxwell",
+                "source": "https://www.wikidata.org/wiki/Q5568989",
+            }
+        }
+        used = {}
+        self.assertEqual(critical_draft._display_name("GJ Maxwell", "b681e71e", verified, used), "Glenn Maxwell")
+        self.assertIn("b681e71e", used)
+        # Unknown player_id falls back cleanly to Cricsheet's exact recorded label
+        self.assertEqual(critical_draft._display_name("M Kapp", "63e3b6b3", verified, used), "M Kapp")
+        self.assertEqual(critical_draft._venue_prose("Melbourne Cricket Ground"), "the MCG")
+        meta = {
+            "match_id": "1269693", "date": "2022-01-19", "competition": "Big Bash League",
+            "level": "club", "format": "T20", "gender": "male", "venue": "Melbourne Cricket Ground",
+            "team1": "Melbourne Stars", "team2": "Hobart Hurricanes", "winner": "Melbourne Stars",
+            "result": "win", "stage": None,
+            "innings": [
+                {"team": "Melbourne Stars", "runs": 273, "wickets": 2},
+                {"team": "Hobart Hurricanes", "runs": 167, "wickets": 6},
+            ],
+        }
+        bundle = {"competition": "Big Bash League", "date": "2022-01-19", "scoreline": "Melbourne Stars 273/2 vs Hobart Hurricanes 167/6"}
+        card2 = {"topic": "state_par_phase", "role": "Supporting mechanism", "title": "Melbourne Stars surged past death par"}
+        finding2 = {
+            "calculation": {
+                "team": "Melbourne Stars", "start_over": 16, "end_over": 20,
+                "runs": 77, "wickets": 0, "median_par": 52.5, "runs_vs_median": 24.5,
+                "hits": 1, "peer_count": 50, "start_score": 196, "start_wickets": 2,
+                "scope": "Big Bash League (male T20)",
+            }
+        }
+        s2 = critical_draft._slide_from_card(card2, finding2, bundle, meta, "Melbourne Stars won by 106 runs", "", {})
+        self.assertEqual(s2["title"], "Melbourne Stars exploded in the last five overs")
+        self.assertEqual(s2["unit"], "24.5 runs above the median of 52.5")
+        self.assertIn("matched or beat it", s2["detail"])
+        self.assertIn("BBL innings", s2["detail"])
+        self.assertNotIn("male T20", s2["detail"])
+        self.assertNotIn("went higher", s2["detail"])
+        self.assertEqual(
+            s2["text"],
+            "Melbourne Stars scored 77 without loss in overs 16-20. The median was 52.5, and only 1 of 50 comparable earlier innings matched or beat 77.",
+        )
 
     def test_unbeaten_chase_final_fallback_story(self):
         # Seed a 10-wicket chase Final where no flagship model/state-par triggers

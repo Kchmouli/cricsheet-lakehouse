@@ -30,8 +30,8 @@ from .situations import FORMATS, trace, windows
 from .timing import india_today
 
 PHASE_LABELS = {
-    "powerplay": "powerplay",
-    "post_powerplay": "post-powerplay",
+    "powerplay": "opening window",
+    "post_powerplay": "second window",
     "middle_late": "late middle overs",
     "death": "death overs",
     "new_ball_1": "opening new ball",
@@ -309,19 +309,27 @@ def _historical_bowling_impact_dist(db, canonical_fmt, gender, before_date, scop
 
 
 def _competition_high_score(db, meta):
-    """Return (max_runs, match_count) in the recorded competition catalog."""
-    if not meta.get("competition") or meta.get("level") != "club":
+    """Compare with completed matches before this game, plus the game itself."""
+    if not meta.get("competition") or meta.get("level") != "club" or not meta.get("match_id"):
         return None
-    row = db.execute(
-        """SELECT max(f.runs), count(DISTINCT m.match_id)
-           FROM figures f JOIN matches m USING(match_id)
+    if not db.execute("SELECT 1 FROM sqlite_master WHERE name='match_dates'").fetchone():
+        return None
+    scores = db.execute(
+        """SELECT f.runs,m.match_id,f.number,f.player_id,m.date
+           FROM figures f JOIN matches m USING(match_id) JOIN match_dates d USING(match_id)
            WHERE m.competition=? AND m.level=? AND m.gender=?
-             AND m.format=? AND m.balls_per_over=6 AND f.batted=1""",
-        (meta["competition"], meta["level"], meta["gender"], meta["format"]),
-    ).fetchone()
-    if not row or not row[0] or row[1] < 100:
+             AND m.format=? AND m.balls_per_over=6 AND f.batted=1
+             AND d.end_date>=m.date AND (d.end_date<? OR m.match_id=?)
+             AND NOT EXISTS (SELECT 1 FROM lineup_conflicts x WHERE x.match_id=m.match_id)
+           ORDER BY m.date,m.match_id,f.number,f.player_id""",
+        (meta["competition"], meta["level"], meta["gender"], meta["format"],meta["date"],meta["match_id"]),
+    ).fetchall()
+    matches = {s[1] for s in scores}
+    if len(matches)<100 or meta["match_id"] not in matches:
         return None
-    return row[0], row[1]
+    top = max(s[0] for s in scores)
+    return top,len(matches),dict(first=scores[0][-1],last=scores[-1][-1],innings=len(scores),
+        matches=sorted(matches),leaders=[f"{mid}/{n}/{pid}" for v,mid,n,pid,_ in scores if v==top])
 
 
 def detect_impact_above_expected(db, meta, model, doc, *, dist_cache=None):
@@ -421,21 +429,21 @@ def detect_impact_above_expected(db, meta, model, doc, *, dist_cache=None):
             lo, hi = min(s["overs"]), max(s["overs"])
             is_record = bool(comp_record and s["runs"] == comp_record[0])
             if is_record:
+                label = "joint highest" if len(comp_record[2]["leaders"])>1 else "highest"
                 headline = (
-                    f"{player}'s {s['runs']}{not_out}: highest recorded {meta['competition']} score, "
-                    f"{rae:+.1f} runs above expected"
+                    f"{player} hit {s['runs']}{not_out} off {s['balls']}, the {label} recorded {meta['competition']} score by then"
                 )
                 summary = (
-                    f"{player} made {s['runs']}{not_out} off {s['balls']} against {opp}, the highest "
-                    f"score in {comp_record[1]:,} recorded {meta['competition']} matches. "
+                    f"Against {opp}, {player} posted the {label} score in {comp_record[1]:,} recorded "
+                    f"{meta['competition']} matches through {meta['date']}. "
                     f"An average {scope_text} batter facing those over and wicket states scores "
                     f"{s['xruns']:.1f} (venue par {vpar}). "
                     f"That puts {player} {rae:+.1f} runs above expectation "
                     f"(top {top_pct:.1f}% of {len(bat_hist):,} earlier innings)."
                 )
-                why = f"Highest score in recorded {meta['competition']} history, {rae:+.1f} runs above expected."
+                why = f"The model estimated {s['xruns']:.0f} runs from those {s['balls']} balls. {player} made {s['runs']}."
             else:
-                headline = f"{player} added {rae:+.1f} runs above expectation"
+                headline = f"{player} made {s['runs']}{not_out} off {s['balls']} against {opp}"
                 summary = (
                     f"In overs {lo}-{hi} against {opp} (venue par {vpar}), an average {scope_text} "
                     f"batter facing those states scores {s['xruns']:.1f} off {s['balls']} balls. "
@@ -470,6 +478,7 @@ def detect_impact_above_expected(db, meta, model, doc, *, dist_cache=None):
                         "role": "batting",
                         "is_record": is_record,
                         "competition_matches": comp_record[1] if is_record else None,
+                        "record_sample": comp_record[2] if is_record else None,
                         "player": player,
                         "player_id": people.get(player),
                         "team": team,
@@ -501,7 +510,7 @@ def detect_impact_above_expected(db, meta, model, doc, *, dist_cache=None):
                 continue
             won = meta.get("winner") == opp
             wkt_label = "wicket" if s["wickets"] == 1 else "wickets"
-            headline = f"{bowler} saved {impact:+.1f} runs above expectation"
+            headline = f"{team} scored {s['runs']} from {s['legal']} legal balls against {bowler}"
             wkt_clause = (
                 f"That 1 bowler-credited wicket added +{s['wkt_val']:.1f} expected runs, for {impact:+.1f} total impact."
                 if s["wickets"] == 1
@@ -659,21 +668,24 @@ def detect_repeat_patterns(db, today, *, fixtures=(), min_games=6, lookback_days
                     sql += f" AND m.team1 IN ({ph}) AND m.team2 IN ({ph})"
                     params = (*params, *pool, *pool)
             baseline_cache[key] = db.execute(
-                f"""SELECT tp.team, tp.opponent, tp.runs, tp.wickets, tp.legal_balls
+                f"""SELECT tp.team, tp.opponent, tp.runs, tp.wickets, tp.legal_balls,
+                           tp.match_id, tp.number, m.date
                     FROM team_phases tp
                     JOIN matches m ON m.match_id=tp.match_id
                     JOIN match_context mc ON mc.match_id=tp.match_id
                     WHERE tp.complete=1 AND tp.phase=? AND {sql}
                       AND m.date >= ? AND m.date < ?
-                      AND NOT EXISTS (SELECT 1 FROM lineup_conflicts x WHERE x.match_id=m.match_id)""",
+                      AND NOT EXISTS (SELECT 1 FROM lineup_conflicts x WHERE x.match_id=m.match_id)
+                    ORDER BY m.date,tp.match_id,tp.number""",
                 (phase, *params, baseline_since, cutoff),
             ).fetchall()
         scope_comp = scope[0]
-        peer_rows = [
-            (r, w, b)
-            for bt, bl, r, w, b in baseline_cache[key]
+        peers = [
+            (r,w,b,mid,num,dt)
+            for bt, bl, r, w, b,mid,num,dt in baseline_cache[key]
             if team_key(scope_comp, bt) != exclude_team_key and team_key(scope_comp, bl) != exclude_team_key
         ]
+        peer_rows = [row[:3] for row in peers]
         if len(peer_rows) < 40:
             return None
         n = len(peer_rows)
@@ -683,6 +695,8 @@ def detect_repeat_patterns(db, today, *, fixtures=(), min_games=6, lookback_days
         two_plus_rate = sum(w >= 2 for _, w, _ in peer_rows) / n
         return {
             "n": n,
+            "peer_ids": [f"{mid}/{num}" for _,_,_,mid,num,_ in peers],
+            "peer_dates": [peers[0][-1],peers[-1][-1]],
             "mean_runs": mean_runs,
             "mean_rpo": mean_rpo,
             "mean_wkts": mean_wkts,
@@ -754,7 +768,7 @@ def detect_repeat_patterns(db, today, *, fixtures=(), min_games=6, lookback_days
                     f"Across {n} recent {scope_label} matches ({first_date} to {latest_date}), "
                     f"{team_name} {verb} in the {phase_name} (overs {lo}-{hi}) {len(hits)} times "
                     f"({100 * hit_rate:.0f}%), compared with a {100 * base['two_plus_rate']:.0f}% "
-                    f"baseline across {base['n']:,} earlier innings.{conseq}"
+                    f"rate across {base['n']:,} other innings.{conseq}"
                 )
                 why = (
                     f"{100 * rate_gap:+.0f} percentage points above the {scope_label} baseline "
@@ -799,6 +813,8 @@ def detect_repeat_patterns(db, today, *, fixtures=(), min_games=6, lookback_days
                             "hit_rate": round(hit_rate, 3),
                             "baseline_rate": round(base["two_plus_rate"], 3),
                             "baseline_n": base["n"],
+                            "peer_ids": base["peer_ids"],
+                            "peer_dates": base["peer_dates"],
                             "won_in_hits": won_hits,
                             "decided_in_hits": len(decided_hits),
                         },
@@ -819,17 +835,15 @@ def detect_repeat_patterns(db, today, *, fixtures=(), min_games=6, lookback_days
             decided_c = [g for g in consistent if g["decided"]]
             won_c = sum(g["won"] for g in decided_c)
             if role == "batting":
-                verb = "outscore the baseline in" if above else "stall below the baseline in"
-                headline = f"{team_name} consistently {verb} overs {lo}-{hi}"
+                headline = f"{team_name} averaged {round(team_mean_runs,1):g} runs in overs {lo}-{hi} across {n} matches"
                 action = "averaged"
                 conseq = (
-                    f" They won {won_c} of {len(decided_c)} decided games in that streak."
+                    f" They won {won_c} of {len(decided_c)} decided games when that held."
                     if decided_c
                     else ""
                 )
             else:
-                verb = "leak runs above baseline in" if above else "restrict scoring below baseline in"
-                headline = f"{team_name} consistently {verb} overs {lo}-{hi}"
+                headline = f"{team_name} conceded {round(team_mean_runs,1):g} runs on average in overs {lo}-{hi} across {n} matches"
                 action = "conceded an average of"
                 conseq = (
                     f" They won {won_c} of {len(decided_c)} decided games when that held."
@@ -839,8 +853,8 @@ def detect_repeat_patterns(db, today, *, fixtures=(), min_games=6, lookback_days
             summary = (
                 f"Across {n} recent {scope_label} matches ({first_date} to {latest_date}), "
                 f"{team_name} {action} {team_mean_runs:.1f} runs in the {phase_name} (overs {lo}-{hi}) "
-                f"versus a {base['mean_runs']:.1f} baseline across {base['n']:,} earlier innings "
-                f"({runs_diff:+.1f} runs/match; {'above' if above else 'below'} par in {len(consistent)} of {n}).{conseq}"
+                f"versus {base['mean_runs']:.1f} across {base['n']:,} other innings "
+                f"({'above' if above else 'below'} that average in {len(consistent)} of {n}).{conseq}"
             )
             why = (
                 f"{rpo_diff:+.2f} runs per over vs {scope_label} baseline, repeated in "
@@ -886,6 +900,8 @@ def detect_repeat_patterns(db, today, *, fixtures=(), min_games=6, lookback_days
                         "baseline_mean_runs": round(base["mean_runs"], 1),
                         "rpo_diff": round(rpo_diff, 2),
                         "baseline_n": base["n"],
+                        "peer_ids": base["peer_ids"],
+                        "peer_dates": base["peer_dates"],
                         "won_in_consistent": won_c,
                         "decided_in_consistent": len(decided_c),
                     },
@@ -893,11 +909,11 @@ def detect_repeat_patterns(db, today, *, fixtures=(), min_games=6, lookback_days
             )
 
     patterns.sort(key=lambda p: (-p["score"], p["subject"]))
-    # Keep at most the strongest pattern per (team, phase) to avoid clutter.
+    # Do not let e.g. India's men displace India's women in the same window.
     best_by_team = []
     seen_tp = set()
     for pat in patterns:
-        key = (pat["team"], pat["phase"])
+        key = (pat["team"], pat["phase"], pat["gender"], pat["canonical_format"], pat["competition"])
         if key not in seen_tp:
             seen_tp.add(key)
             best_by_team.append(pat)
@@ -989,7 +1005,7 @@ def detect_descriptive_insights(db, today, *, fixtures=()):
                             "level": level,
                             "date": last_dt,
                             "first_date": first_dt,
-                            "matches": [],
+                            "matches": t_res["evidence_ids"],
                             "headline": headline,
                             "summary": summary,
                             "why": why,
@@ -1058,7 +1074,7 @@ def detect_descriptive_insights(db, today, *, fixtures=()):
                             "level": level,
                             "date": last_dt,
                             "first_date": first_dt,
-                            "matches": [],
+                            "matches": k_res["evidence_ids"],
                             "headline": headline,
                             "summary": summary,
                             "why": why,
@@ -1115,10 +1131,10 @@ def detect_descriptive_insights(db, today, *, fixtures=()):
             if best_fc:
                 pid, pname, delta, fc = best_fc
                 lw = fc["latest_window"]
-                prior_n = fc["career_innings"] - lw["innings"]
+                prior_n = lw["prior_self_innings"]
                 peer_rpi = fc["peer_baseline"]["runs_per_innings"]
                 trend = "surging" if delta > 0 else "cooling"
-                headline = f"{pname} {trend} across last 10 {scope_name} innings"
+                headline = f"{pname} made {lw['runs']} runs in 10 {scope_name} innings"
                 sr_part = f" (SR {lw['strike_rate']:.1f})" if lw.get("strike_rate") is not None else ""
                 summary = (
                     f"Across their last 10 {scope_name} innings ({lw['start_date']} to {lw['end_date']}), "
@@ -1147,7 +1163,7 @@ def detect_descriptive_insights(db, today, *, fixtures=()):
                         "level": level,
                         "date": lw["end_date"],
                         "first_date": lw["start_date"],
-                        "matches": [],
+                        "matches": fc["evidence_ids"],
                         "headline": headline,
                         "summary": summary,
                         "why": why,

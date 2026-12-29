@@ -9,6 +9,7 @@ from zipfile import BadZipFile
 
 from . import brand
 from .discover import sources
+from .player_names import load_player_names, match_display_map, replace_display_names
 from .recaps import build
 from .series import export
 from .social import CREDIT
@@ -107,7 +108,7 @@ def panel(lead, period):
     }
 
 
-def compose(db, root, request, today, archives):
+def compose(db, root, request, today, archives, *, player_names=None):
     kind, key, ranks = request["kind"], request["id"], request["ranks"]
     if (
         kind not in ("matches", "series", "tours")
@@ -196,6 +197,13 @@ def compose(db, root, request, today, archives):
         )
     slides = []
     posts = []
+    verified_names = (
+        load_player_names(root / "player-names.json")
+        if player_names is None
+        else player_names
+    )
+    name_map = match_display_map(db, ids, verified_names) if verified_names else {}
+    used_names = {}
     lines = []
     for i, lead in enumerate(leads, 1):
         slide = panel(lead, period)
@@ -218,6 +226,10 @@ def compose(db, root, request, today, archives):
         if lead["topic"] in ("share_history", "bowling_history", "partnership_history"):
             slide["scope_label"] = "Competition history"
             text = f"{competition} | {lead['period']}\n{text}"
+        if name_map:
+            slide["title"] = replace_display_names(slide["title"], name_map, verified_names, used_names)
+            slide["detail"] = replace_display_names(slide["detail"], name_map, verified_names, used_names)
+            text = replace_display_names(text, name_map, verified_names, used_names)
         slides.append(slide)
         lines.append(text)
         body = f"{name} | {period}\n{text}" if i == 1 else text
@@ -242,6 +254,7 @@ def compose(db, root, request, today, archives):
         "posts": posts,
         "instagram": caption,
         "evidence": {"dates": sorted(dates), "sources": needed, "leads": leads},
+        **({"player_names": dict(sorted(used_names.items()))} if used_names else {}),
         "selection": {
             "format": "thread" if len(leads) > 1 else "single",
             "reason": "Historical recap. Check context and evidence before approval.",

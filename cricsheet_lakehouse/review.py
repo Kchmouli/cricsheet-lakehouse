@@ -185,7 +185,11 @@ def tile(root, folder, day, db, inventory, verify_log=None):
             f'<section class="{p}" data-check="{level}"><div class="badges">'
             f'<span class="{state}">{LABELS[state]}</span><small class="{level}">{badge}</small></div>'
             + (f"<ul>{messages}</ul>" if messages else "")
-            + (f'<h3>{title} caption</h3><p>{escape(captions[p])}</p>' if captions else "")
+            + (
+                f'<div class="row"><h3>{title} caption</h3><button class="copy-cap" type="button">Copy caption</button></div><p>{escape(captions[p])}</p>'
+                if captions
+                else ""
+            )
             + '</section>'
         )
     parts.append('</section></div>')
@@ -250,6 +254,8 @@ def readiness(plan, inventory):
 
 def ideas_panel(report):
     from .daily import pick_html
+    from .editorial_rank import VIEWS
+    from .storycraft import MARKS, fingerprint
 
     picks = report["picks"]
     parts = [
@@ -259,13 +265,34 @@ def ideas_panel(report):
     ]
     if not report["queue_available"]:
         parts.append("<p>Recap queue unavailable. Saved matches are research only.</p>")
-    parts.append('<div id="ideaGrid">')
-    for index, item in enumerate(picks, 1):
+    if report.get("milestones"):
+        parts.append('<details><summary>Upcoming milestones in recorded matches</summary>'
+                     '<p>Check official totals and current squads. Teams reflect the latest appearance.</p>')
+        for m in report["milestones"]:
+            parts.append(f"<p>{escape(m['player'])} · {escape(m['team'])} · {m['gap']} short of "
+                         f"{m['target']:,} {escape(m['metric'])} in {escape(m['competition'] or m['format'])}. "
+                         f"{m['matches']} matches from {escape(m['first'])} to {escape(m['last'])}.</p>")
+        parts.append('</details>')
+    parts.append('<div class="researchTools"><label>Explore <select id="researchView">'
+                 + ''.join(f'<option>{escape(v)}</option>' for v in VIEWS)
+                 + '</select></label><input id="ideaSearch" type="search" placeholder="Player, team or match ID" '
+                   'aria-label="Search research"><small id="researchCount" aria-live="polite"></small></div>')
+    parts.append('<small id="localNote">Saves and feedback stay in this browser. Copy a feedback request to share it. '
+                 'No approval is recorded.</small><div id="ideaGrid">')
+    for index, item in enumerate(picks + report.get("research_library", []), 1):
+        views = ([VIEWS[0]] if index<=len(picks) else []) + item.get("views",[])
+        tags = escape("|".join(views))
+        key = escape(fingerprint(item))
+        options = ''.join(f'<option>{escape(mark)}</option>' for mark in MARKS)
         parts.append(
-            f'<article><div>{pick_html(index, item, compact=True)}</div><div class="actions">'
+            f'<article data-views="{tags}" data-key="{key}" data-topic="{escape(item["topic"])}" '
+            f'data-subject="{escape(item["subject"])}"><div>{pick_html(index, item, compact=True)}</div><div class="actions">'
+            '<button data-action="save" aria-pressed="false">Save</button>'
             '<button data-action="draft">Request draft</button> '
             '<button data-action="alternative">Request another angle</button> '
-            '<button data-action="skip" title="Hidden until restored or reloaded">Skip</button></div></article>'
+            '<button data-action="skip" title="Hidden until restored or reloaded">Skip</button>'
+            f'<label>Feedback <select class="ideaMark"><option value="">Choose reason</option>{options}</select></label>'
+            '<button data-action="feedback">Prepare feedback</button></div></article>'
         )
     parts.append('</div>')
     if not picks:

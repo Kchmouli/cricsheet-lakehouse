@@ -523,7 +523,7 @@ def detect_state_par_phases(db, meta, rules):
                     hero_note = f" {win_hero[0]}'s {win_hero[1]}{star} off {win_hero[2]} powered {meta['winner']}'s win by {margin}."
                 else:
                     hero_note = f" {meta['winner']} still won by {margin}."
-                headline = f"{inn['team']} surged past {label} par, but lost by {margin}"
+                headline = f"{inn['team']} made {seg_runs}/{seg_wickets} in overs {start_over}-{end_over} but lost by {margin}"
                 summary = (
                     f"In overs {start_over}-{end_over} against {inn['opponent']}, {inn['team']} made "
                     f"{seg_runs}/{seg_wickets} from {prev[0]}/{prev[1]}. Across {par['peer_count']} earlier "
@@ -531,7 +531,7 @@ def detect_state_par_phases(db, meta, rules):
                     f"(mean {par['mean_runs']:.1f}), putting them {abs(runs_vs_median):g} runs above par.{hero_note}"
                 )
             else:
-                headline = f"{inn['team']} {verb} {label} par"
+                headline = f"{inn['team']} made {seg_runs}/{seg_wickets} in overs {start_over}-{end_over} against {inn['opponent']}"
                 summary = (
                     f"In overs {start_over}-{end_over} against {inn['opponent']}, {inn['team']} made "
                     f"{seg_runs}/{seg_wickets} from {prev[0]}/{prev[1]}. Across {par['peer_count']} earlier "
@@ -1128,11 +1128,9 @@ def bundle_match(db, meta, rules, *, doc=None, model=None, dist_cache=None):
     if not findings:
         return None
 
-    # Prefer calibrated flagship analytics (WPA turning point, historical RAE, state-par phase, Test blocks)
-    # as lead hooks; keep raw match-relative knocks and reversals as supporting mechanisms when flagship exists.
+    # Choose the strongest measured event, irrespective of the detector family.
     findings.sort(
         key=lambda f: (
-            0 if f["topic"] in FLAGSHIP_TOPICS else 1,
             -f["score"],
             f["topic"],
             f["headline"],
@@ -1154,7 +1152,6 @@ def bundle_match(db, meta, rules, *, doc=None, model=None, dist_cache=None):
         rest.sort(
             key=lambda f: (
                 0 if f.get("innings") == lead.get("innings") else 1,
-                0 if f["topic"] in FLAGSHIP_TOPICS else 1,
                 -f["score"],
                 f["topic"],
                 f["headline"],
@@ -1541,6 +1538,7 @@ def daily_candidates(catalog, pairs, linked, teams, today, archives=(), rules=No
                 "competition_link": bool(tkey and tkey in linked.get(mid, ())),
                 "matchup": pairs.get(mid),
                 "matches": [mid],
+                "calculation": lead.get("calculation", {}),
                 "stage": bundle.get("stage"),
                 "is_record": bundle.get("is_record", False),
                 "deep_thread": bundle["deep_thread"],
@@ -1582,6 +1580,7 @@ def daily_candidates(catalog, pairs, linked, teams, today, archives=(), rules=No
                 "competition_link": False,
                 "matchup": None,
                 "matches": pat["matches"],
+                "calculation": pat["calculation"],
                 "deep_thread": {"eligible": False, "card_count": 0, "cards": []},
                 "pressure_context": None,
                 "peer_match_ids": [],
@@ -1620,6 +1619,7 @@ def daily_candidates(catalog, pairs, linked, teams, today, archives=(), rules=No
                 "competition_link": False,
                 "matchup": None,
                 "matches": desc["matches"],
+                "calculation": desc["calculation"],
                 "deep_thread": {"eligible": False, "card_count": 0, "cards": []},
                 "pressure_context": None,
                 "peer_match_ids": [],

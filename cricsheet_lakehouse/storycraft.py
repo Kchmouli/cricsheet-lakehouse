@@ -87,7 +87,7 @@ def tell(f, variant=0):
                     f"Of the {f['runs']} runs off the bat, {f['runs']-f['boundary_runs']} came without a boundary.",
                     f"{team} made {f['runs']} off the bat in this phase.")
         if topic == "rebuild":
-            return (f"When did {player} accelerate?",
+            return (f"{player} went from {f['early']} off {f['n']} to {f['late']} off the next {f['n']}",
                     f"From {f['early']} in the first {f['n']} balls to {f['late']} in the next "
                     f"{f['n']}, {player} changed pace against {rival}.",
                     f"{team} were {f['start']}/{f['down']} at the first delivery to {player}.",
@@ -186,7 +186,7 @@ def tell(f, variant=0):
             f"{player} hit a {shot} in over {f['over']}.")
     if topic == "rotation":
         return (
-            f"How did {team} keep scoring?",
+            f"{team} scored {f['runs']-f['boundary_runs']} runs off the bat without boundaries in overs {f['start']}-{f['end']}",
             f"In overs {f['start']}-{f['end']} against {rival}, only {f['boundary_runs']} of "
             f"{f['runs']} runs off the bat came in boundaries.",
             f"{team} switched ends on {f['rotations']} of {f['opportunities']} eligible "
@@ -196,7 +196,7 @@ def tell(f, variant=0):
         high = f["runs"] > f["mean"]
         period = f"overs {f['start']}-{f['end']}"
         return (
-            f"{team} {'outpaced' if high else 'fell behind'} the recent average",
+            f"{team} scored {f['runs']} in {period} against {rival}",
             f"{team} scored {f['runs']} in {period} against {rival}. In {len(f['peers'])} earlier "
             f"innings in the same competition, that window averaged {f['mean']:.1f} runs.",
             f"{f['hits'] or 'None'} of those innings produced {'as many runs or more' if high else 'as few runs or fewer'} "
@@ -457,7 +457,8 @@ def main():
     if args.report or args.mark or args.pick is not None or args.note:
         if not args.report or not args.mark or not args.pick or args.pick < 1:
             p.error("Provide --report, --pick (1-based) and --mark")
-        picks = json.loads(args.report.read_text(encoding="utf-8-sig"))["picks"]
+        report = json.loads(args.report.read_text(encoding="utf-8-sig"))
+        picks = report["picks"] + report.get("research_library", [])
         if args.pick > len(picks):
             p.error("No such pick")
         record(args.root, picks[args.pick-1], args.mark, args.note)

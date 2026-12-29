@@ -1,5 +1,6 @@
 """Read-only replay of dated evidence for owner review."""
 
+import hashlib
 import json
 import sqlite3
 import sys
@@ -10,7 +11,7 @@ from pathlib import Path
 from .discover import sources
 from .moments import moment
 from .preview import preview
-from .series import assemble
+from .series import assemble, validate_slides
 from .social import export_caption, format_label, scoped_story
 from .timing import india_today
 from .turning_point import draft
@@ -130,15 +131,25 @@ def verify(folder, platform, root=Path("data")):
         if (folder / "story.json").is_file():
             s = read(folder / "story.json")
             if "recap" in s:
+                from .player_names import validate_entry
                 from .recap_draft import compose
 
-                expected = compose(db, root, s["recap"], today, archives)
+                used_names = s.get("player_names") or {}
+                require(isinstance(used_names, dict), "Invalid player_names evidence")
+                verified_names = {
+                    pid: validate_entry(pid, entry)
+                    for pid, entry in used_names.items()
+                }
+                expected = compose(
+                    db, root, s["recap"], today, archives, player_names=verified_names
+                )
                 require(expected == s, "Recap evidence or copy changed")
                 # A recap caption covers the exact range. The replay above checks every source date.
                 days = expected["evidence"]["dates"]
                 dates = {days[0], days[-1]}
             elif "critical_draft" in s:
                 from .critical_draft import compose as compose_critical
+                from .player_names import validate_entry
 
                 cfg = s["critical_draft"]
                 mid = cfg["match_id"]
@@ -153,12 +164,19 @@ def verify(folder, platform, root=Path("data")):
                     ).fetchone(),
                     "Missing or revised match",
                 )
+                used_names = cfg.get("player_names") or {}
+                require(isinstance(used_names, dict), "Invalid player_names evidence")
+                verified_names = {
+                    pid: validate_entry(pid, entry)
+                    for pid, entry in used_names.items()
+                }
                 expected = compose_critical(
                     db,
                     mid,
                     archives,
                     today=date.fromisoformat(cfg["as_of"]),
                     single=bool(cfg.get("single")),
+                    player_names=verified_names,
                 )
                 require(expected == s, "Critical insight evidence or copy changed")
                 dates = {s["date"]}
@@ -200,12 +218,32 @@ def verify(folder, platform, root=Path("data")):
                         json.loads(json.dumps(expected[k])) == s[k],
                         f"Changed series {k}",
                     )
+            if isinstance(s.get("slides"), list) and any(
+                isinstance(sl, dict) for sl in s["slides"]
+            ):
+                validate_slides(s)
+            png_files = sorted(folder.glob("*.png"))
+            expected_pngs = [folder / f"{i:02}.png" for i in range(1, len(s["posts"]) + 1)]
+            require(
+                png_files == expected_pngs,
+                "Slide image files must match sequential card numbers",
+            )
+            seen_digests = set()
             for i, text in enumerate(s["posts"], 1):
                 caption(folder, f"x-{i:02}.txt", text, 280)
-                portrait((folder / f"{i:02}.png").read_bytes())
+                raw_png = (folder / f"{i:02}.png").read_bytes()
+                portrait(raw_png)
+                digest = hashlib.sha256(raw_png).hexdigest()
+                require(
+                    digest not in seen_digests,
+                    f"Duplicate slide image detected on card {i:02}",
+                )
+                seen_digests.add(digest)
             caption(folder, "instagram.txt", s["instagram"], 2200)
             text = " ".join(s["posts"]) if platform == "x" else s["instagram"]
+            is_critical_story = "critical_draft" in s
         else:
+            is_critical_story = False
             file = next(folder.glob("*.json"))
             entry = read(file)
             scope = entry["coverage"]
@@ -220,10 +258,19 @@ def verify(folder, platform, root=Path("data")):
             caption(folder, file.stem + ".txt", text, 280 if platform == "x" else 2200)
             for size, height in (("square", 1080), ("portrait", 1350)):
                 portrait((folder / f"{file.stem}-{size}.png").read_bytes(), height)
-        require(
-            all(day in text for day in dates),
-            "Include the evidence date in the caption",
-        )
+        if is_critical_story and platform == "x":
+            # Critical X threads stamp exact ISO dates on every card footer and in instagram.txt,
+            # while allowing natural prose years (e.g. "Throwback to 2022:") in X copy.
+            require(
+                all(day in text or day[:4] in text for day in dates)
+                and all(day in s["instagram"] for day in dates),
+                "Include the evidence date in the caption",
+            )
+        else:
+            require(
+                all(day in text for day in dates),
+                "Include the evidence date in the caption",
+            )
         return {
             "scope": "historical",
             "evidence_dates": sorted(dates),

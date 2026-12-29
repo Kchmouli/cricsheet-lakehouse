@@ -1,7 +1,9 @@
 """Prepare one player story for X and Instagram without publishing."""
 
 import argparse
+import hashlib
 import json
+import shutil
 import sqlite3
 import sys
 from collections import Counter
@@ -288,32 +290,77 @@ def slide(data, f, index):
     <footer>Cricsheet.org <span>Open Data Commons Attribution 1.0</span></footer></main>"""
 
 
+def validate_slides(data):
+    """Block export if slide count mismatches posts or any page number is missing/duplicated."""
+    slides = data.get("slides")
+    posts = data.get("posts")
+    if not isinstance(slides, list) or not slides:
+        raise ValueError("Story export requires at least one slide")
+    if not isinstance(posts, list) or len(slides) != len(posts):
+        raise ValueError("Slide count must match post count")
+    expected = list(range(1, len(slides) + 1))
+    if any(isinstance(s, dict) and ("page" in s or "card" in s) for s in slides):
+        pages = []
+        for idx, s in enumerate(slides, 1):
+            if not isinstance(s, dict):
+                raise ValueError(f"Slide {idx} is missing a page number")
+            p = s.get("page", s.get("card"))
+            if not isinstance(p, int) or isinstance(p, bool):
+                raise ValueError(f"Slide {idx} has a missing or invalid page number")
+            pages.append(p)
+        if len(set(pages)) != len(pages):
+            raise ValueError(f"Duplicate slide page numbers: {pages}")
+        if pages != expected:
+            raise ValueError(
+                f"Slide page numbers must be sequential {expected}, got {pages}"
+            )
+
+
 def export(data, out, channel, *, brand_dir=None):
+    validate_slides(data)
     theme = brand.local_theme(brand_dir)
     from playwright.sync_api import sync_playwright
 
     out.mkdir(parents=True, exist_ok=False)
     links = []
-    with sync_playwright() as driver:
-        browser = driver.chromium.launch(channel=channel)
-        page = browser.new_page(viewport={"width": 1080, "height": 1350})
-        for i, (fact, post) in enumerate(
-            zip(data["slides"], data["posts"], strict=True), 1
-        ):
-            if theme:
-                brand.show(page, theme.slide(data, fact, i))
-            else:
-                page.set_content(slide(data, fact, i))
-                if page.evaluate(
-                    "document.body.scrollHeight>1350 || document.body.scrollWidth>1080"
-                ):
-                    raise ValueError(f"Slide {i} overflows")
-            page.screenshot(path=out / f"{i:02}.png")
-            (out / f"x-{i:02}.txt").write_text(post, encoding="utf-8")
-            links.append(
-                f'<article><img alt="{escape(fact["title"])}" src="{i:02}.png"><p>{escape(post)}</p></article>'
-            )
-        browser.close()
+    seen_hashes = {}
+    seen_stamps = set()
+    try:
+        with sync_playwright() as driver:
+            browser = driver.chromium.launch(channel=channel)
+            page = browser.new_page(viewport={"width": 1080, "height": 1350})
+            total = len(data["slides"])
+            for i, (fact, post) in enumerate(
+                zip(data["slides"], data["posts"], strict=True), 1
+            ):
+                stamp = f"{i:02} / {total:02}"
+                if stamp in seen_stamps:
+                    raise ValueError(f"Duplicate slide stamp {stamp}")
+                seen_stamps.add(stamp)
+                if theme:
+                    brand.show(page, theme.slide(data, fact, i))
+                else:
+                    page.set_content(slide(data, fact, i))
+                    if page.evaluate(
+                        "document.body.scrollHeight>1350 || document.body.scrollWidth>1080"
+                    ):
+                        raise ValueError(f"Slide {i} overflows")
+                img_path = out / f"{i:02}.png"
+                page.screenshot(path=img_path)
+                digest = hashlib.sha256(img_path.read_bytes()).hexdigest()
+                if digest in seen_hashes:
+                    raise ValueError(
+                        f"Duplicate slide image detected: slide {i:02} matches slide {seen_hashes[digest]:02}"
+                    )
+                seen_hashes[digest] = i
+                (out / f"x-{i:02}.txt").write_text(post, encoding="utf-8")
+                links.append(
+                    f'<article><img alt="{escape(fact["title"])}" src="{i:02}.png"><p>{escape(post)}</p></article>'
+                )
+            browser.close()
+    except Exception:
+        shutil.rmtree(out, ignore_errors=True)
+        raise
     (out / "instagram.txt").write_text(data["instagram"], encoding="utf-8")
     (out / "story.json").write_text(json.dumps(data, indent=2), encoding="utf-8")
     brand.mark_export(out, theme)
