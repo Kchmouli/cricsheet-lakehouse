@@ -746,23 +746,44 @@ def window_table(sample):
         )
 
 
+def _item_scope_label(item):
+    gender = item.get("gender")
+    fmt = item.get("format")
+    if not gender or not fmt:
+        return ""
+    g = "men's" if gender == "male" else "women's" if gender == "female" else ""
+    level = (item.get("evidence") or [{}])[0].get("level") if isinstance(item.get("evidence"), list) else None
+    if fmt in ("T20", "IT20"):
+        f = "T20I" if (fmt == "IT20" or level == "international") else "T20"
+    elif fmt in ("ODI", "ODM"):
+        f = "ODI" if (fmt == "ODI" or level == "international") else "one-day"
+    else:
+        f = fmt
+    return f"{g} {f}".strip()
+
+
 def batting_context(item):
     """Prefer a situation-specific comparison to repeating a scorecard."""
     if item.get("topic") not in ("individual_score", "losing_score"):
         return ""
     history = item.get("history", {})
+    scope_txt = _item_scope_label(item)
+    scope_prefix = f"{scope_txt} " if scope_txt else ""
     for key, label in (
         ("competition losing scores", f"{item.get('competition')} innings in defeat"),
-        ("successful chase", "innings in successful chases"),
-        ("losing scores", "innings in defeat"),
+        ("competition", f"{item.get('competition')} innings"),
+        ("successful chase", f"{scope_prefix}innings in successful chases"),
+        ("losing scores", f"{scope_prefix}innings in defeat"),
         ("career", "innings by this batter"),
     ):
         r = history.get(key)
         if not r or r["prior"] < 50 or r["rank"] > 3:
             continue
-        if key == "competition losing scores" and not item.get("competition"):
-            continue
-        if key == "career" and r["rank"] != 1:
+        if key in ("competition losing scores", "competition"):
+            comp = item.get("competition") or ""
+            if not comp or " tour of " in comp.lower() or comp.lower().endswith(" tour"):
+                continue
+        if key in ("competition", "career") and r["rank"] != 1:
             continue
         if r["order"] != "highest" or r["denominator"] != r["prior"] + 1:
             continue
@@ -829,9 +850,19 @@ def pick_html(i, item, *, compact=False):
                      + "</pre></details>")
     if item["kind"] == "archive":
         ev = item["evidence"][0]
-        parts.append(f"<small>Research only · match {esc(item['subject'])}, innings {ev['innings']} · "
+        inn_part = f", innings {ev['innings']}" if ev.get("innings") is not None else ""
+        parts.append(f"<small>Research only · match {esc(item['subject'])}{inn_part} · "
                      f"{esc(ev['location'])} · {esc(ev['level'])}, {esc(ev['format'])}, "
                      f"{ev['balls_per_over']} balls per over. {esc(ev['outcome'])}.</small>")
+        if ev.get("centuries"):
+            parts.append("<details open><summary>Centuries in this match</summary>")
+            for c in ev["centuries"]:
+                star = "*" if c.get("not_out") else ""
+                parts.append(
+                    f"<small>{esc(c['team'])} · {esc(c['display_name'])} {c['runs']}{star} "
+                    f"({c['balls']} balls, {c['fours']} fours, {c['sixes']} sixes)</small>"
+                )
+            parts.append("</details>")
         if ev.get("duels"):
             parts.append("<details><summary>Against each bowler</summary>")
             for duel in ev["duels"]:

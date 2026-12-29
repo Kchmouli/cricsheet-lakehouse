@@ -374,3 +374,108 @@ class StoryVariety(unittest.TestCase):
         from cricsheet_lakehouse.daily import preview_text
         self.assertEqual(preview_text("A won", "A won. B fell short."), "B fell short.")
         self.assertEqual(preview_text("A won", "A won by ten."), "A won by ten.")
+
+    def test_multi_century_detection_and_bilateral_tour_guard(self):
+        from cricsheet_lakehouse import daily, insight_rank, record_research
+
+        self.assertFalse(record_research._is_tournament("India Women tour of South Africa"))
+        self.assertTrue(record_research._is_tournament("Big Bash League"))
+        r_tour = dict(rank=1, prior=57, prior_ties=0, denominator=58, order="highest")
+        self.assertEqual(
+            daily.batting_context(
+                {
+                    "topic": "losing_score",
+                    "competition": "India Women tour of South Africa",
+                    "history": {"competition losing scores": r_tour},
+                }
+            ),
+            "",
+        )
+        r_chase = dict(rank=3, prior=4521, prior_ties=0, denominator=4522, order="highest")
+        ctx = daily.batting_context(
+            {
+                "topic": "individual_score",
+                "gender": "female",
+                "format": "T20",
+                "evidence": [{"level": "international"}],
+                "history": {"successful chase": r_chase},
+            }
+        )
+        self.assertIn("women's T20I innings in successful chases", ctx)
+
+        # High-share winning chase leads with percentage contribution
+        data = {
+            "teams": ["Uganda", "United Arab Emirates"],
+            "result": "win",
+            "winner": "United Arab Emirates",
+            "innings": [
+                {"team": "Uganda", "runs": 96, "wickets": 10, "balls": 169},
+                {"team": "United Arab Emirates", "runs": 101, "wickets": 1, "balls": 81},
+            ],
+        }
+        story_text, _ = insight_rank.daily_story(
+            data,
+            {
+                "topic": "batting_share",
+                "team": "United Arab Emirates",
+                "summary": "T Suri scored 75 off 48",
+                "runs": 75,
+                "balls_faced": 48,
+                "team_runs": 101,
+            },
+        )
+        self.assertIn("74.3% of United Arab Emirates’ 101", story_text)
+        self.assertIn("Everyone else, including extras, added 26.", story_text)
+
+        # Multi-century editorial validation and rendering without "innings None"
+        mc = {
+            "kind": "archive",
+            "topic": "multi_century",
+            "category": "Archive research",
+            "rank": 1,
+            "subject": "m1",
+            "gender": "female",
+            "format": "ODI",
+            "competition": "Series",
+            "date": "2026-12-20",
+            "team": "Australia",
+            "headline": "Three centuries in one match as Australia beat Sri Lanka",
+            "summary": "Ellyse Perry (115* off 117), Phoebe Litchfield (110 off 97) and Harshitha Madavi (109 off 109) all hit centuries. Australia 332/5; Sri Lanka 281/9.",
+            "angle": "Only 5 of 626 earlier recorded women's ODI matches had 3 or more centuries.",
+            "why_selected": "Only 5 of 626 earlier recorded women's ODI matches had 3 or more centuries.",
+            "visual": "Compare each centurion's score alongside both innings totals.",
+            "history": {
+                "format": {
+                    "value": 3, "order": "highest", "rank": 2, "prior": 626,
+                    "denominator": 627, "prior_ties": 4, "first": "2005-03-22",
+                    "last": "2026-12-18", "coverage": "available archive",
+                    "membership": "abc", "qualification": record_research.QUALIFICATIONS["multi_century"],
+                }
+            },
+            "evidence": [
+                {
+                    "match_id": "m1", "sha256": "h1", "innings": None,
+                    "location": "Ground", "level": "international", "format": "ODI",
+                    "balls_per_over": 6, "outcome": "Australia won",
+                    "centuries": [
+                        {"team": "Australia", "display_name": "Ellyse Perry", "runs": 115, "balls": 117, "not_out": True, "fours": 10, "sixes": 1},
+                        {"team": "Australia", "display_name": "Phoebe Litchfield", "runs": 110, "balls": 97, "not_out": False, "fours": 15, "sixes": 1},
+                        {"team": "Sri Lanka", "display_name": "Harshitha Madavi", "runs": 109, "balls": 109, "not_out": False, "fours": 12, "sixes": 0},
+                    ],
+                }
+            ],
+            "matches": ["m1"],
+            "fixture_link": False,
+            "competition_link": False,
+            "strength": 3,
+            "points": {},
+            "adjustments": {},
+            "selection_score": 90,
+        }
+        self.assertTrue(ed.validate(mc, {"m1": "h1"}, date(2026, 12, 29)))
+        ed.assess(mc, date(2026, 12, 29), {"weights": ed.WEIGHTS, "shares": ed.SHARES, "floor": 52})
+        self.assertEqual(mc["analysis_level"], "simple")
+        self.assertEqual(mc["points"]["significance"], 15)
+        html = daily.pick_html(1, mc, compact=True)
+        self.assertIn("Centuries in this match", html)
+        self.assertNotIn("innings None", html)

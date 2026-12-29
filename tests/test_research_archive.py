@@ -13,7 +13,7 @@ from zipfile import ZipFile
 from cricsheet_lakehouse import flagship_insights, record_research
 
 DAY = date(2026, 12, 29)
-FOCUS = ("1324652", "1527255", "1493258", "1493253")
+FOCUS = ("1324652", "1527255", "1493258", "1493253", "1563433", "1561123")
 TEAMS = {
     "Australia",
     "England",
@@ -77,9 +77,10 @@ class ArchiveRegression(unittest.TestCase):
             if {t1, t2} <= TEAMS
         }
         pending = {mid: sha for mid, (sha, _) in cls.selected.items()}
+        placeholders = ",".join("?" for _ in FOCUS)
         pending.update(
             cls.db.execute(
-                "SELECT match_id,sha256 FROM matches WHERE match_id IN (?,?,?,?)", FOCUS
+                f"SELECT match_id,sha256 FROM matches WHERE match_id IN ({placeholders})", FOCUS
             )
         )
         cls.raw = {}
@@ -286,3 +287,45 @@ class ArchiveRegression(unittest.TestCase):
             ),
             (7, 3, 7),
         )
+
+    def test_madavi_three_centuries_match(self):
+        inn1, inn2 = self.raw["1563433"]["innings"]
+        t1, s1, b1, _, f1, x1 = independently_score(inn1)
+        t2, s2, b2, _, f2, x2 = independently_score(inn2)
+        self.assertEqual(t1[:2], (332, 5))
+        self.assertEqual(t2[:2], (281, 9))
+        self.assertEqual((s1["EA Perry"], b1["EA Perry"], f1["EA Perry"], x1["EA Perry"]), (115, 117, 10, 1))
+        self.assertEqual((s1["P Litchfield"], b1["P Litchfield"], f1["P Litchfield"], x1["P Litchfield"]), (110, 97, 15, 1))
+        self.assertEqual((s2["H Madavi"], b2["H Madavi"], f2["H Madavi"], x2["H Madavi"]), (109, 109, 12, 0))
+        mc = self.cards["1563433", "multi_century"]
+        self.assertEqual(mc["headline"], "Three centuries in one match as Australia beat Sri Lanka")
+        self.assertEqual(mc["evidence"][0]["centuries_count"], 3)
+        self.assertEqual(mc["evidence"][0]["prior_matches_with_as_many"], 5)
+        r = mc["history"]["format"]
+        counts = self.db.execute(
+            """WITH c AS (
+                 SELECT match_id, COUNT(*) AS n FROM figures
+                 WHERE batted=1 AND runs>=100 GROUP BY match_id
+               )
+               SELECT COUNT(*),
+                      SUM(CASE WHEN COALESCE(c.n,0)>3 THEN 1 ELSE 0 END),
+                      SUM(CASE WHEN COALESCE(c.n,0)=3 THEN 1 ELSE 0 END)
+               FROM matches m JOIN match_dates d USING(match_id) JOIN match_context mc USING(match_id)
+               LEFT JOIN c USING(match_id)
+               WHERE m.gender='female' AND m.level='international' AND mc.canonical_format='ODI'
+                 AND m.balls_per_over=6 AND d.end_date<'2026-12-20'
+                 AND m.match_id NOT IN (SELECT match_id FROM lineup_conflicts)"""
+        ).fetchone()
+        self.assertEqual((r["prior"], r["rank"] - 1, r["prior_ties"]), counts)
+        self.assertEqual(counts, (626, 1, 4))
+
+    def test_suri_dominant_share_lead(self):
+        inn1, inn2 = self.raw["1561123"]["innings"]
+        t1, _, _, _, _, _ = independently_score(inn1)
+        t2, s2, b2, ex2, f2, x2 = independently_score(inn2)
+        self.assertEqual(t1[:2], (96, 10))
+        self.assertEqual(t2[:2], (101, 1))
+        self.assertEqual((s2["T Suri"], b2["T Suri"], ex2, f2["T Suri"], x2["T Suri"]), (75, 48, 7, 10, 4))
+        card = self.cards["1561123", "individual_score"]
+        self.assertIn("74.3% of United Arab Emirates’ chase (75* of 101)", card["headline"])
+        self.assertIn("Everyone else, including 7 extras, added just 26.", card["summary"])

@@ -49,6 +49,7 @@ STATS = {
     "wicketless_control",
     "losing_score",
     "individual_score",
+    "multi_century",
     "big_stand",
     "low_defence",
     "high_chase",
@@ -215,8 +216,11 @@ def assess(c, today, config):
     ]
     rare = any((r["rank"] + r["prior_ties"]) / r["denominator"] <= 0.03 for r in broad)
     century = (
-        topic in {"individual_score", "losing_score"}
-        and c["evidence"][0]["runs"] >= 100
+        topic == "multi_century"
+        or (
+            topic in {"individual_score", "losing_score"}
+            and c["evidence"][0]["runs"] >= 100
+        )
     )
     narrative = bool(
         century

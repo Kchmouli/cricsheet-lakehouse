@@ -356,9 +356,19 @@ def daily_story(data, lead, *, stage=None, scores=None, standard_target=True):
     if topic == "batting_share" and side == winner == second["team"] and points:
         name, sep, _ = lead["summary"].partition(" scored ")
         if sep:
+            share_pct = round(100 * lead["runs"] / lead["team_runs"], 1) if lead.get("team_runs") else 0.0
+            rest = lead["team_runs"] - lead["runs"]
+            if share_pct >= 60.0:
+                poss = f"{side}’" if side.endswith(("s", "S")) else f"{side}’s"
+                return (
+                    f"{name} scored {share_pct:g}% of {poss} {lead['team_runs']} "
+                    f"({lead['runs']} off {lead['balls_faced']}) as {side} beat {first['team']}. "
+                    f"Everyone else, including extras, added {rest}.",
+                    points,
+                )
             return (
                 f"{name} made {lead['runs']} off {lead['balls_faced']} as {side} beat {first['team']}. "
-                f"The rest of the side, including extras, added {lead['team_runs'] - lead['runs']}.", points
+                f"The rest of the side, including extras, added {rest}.", points
             )
     if topic == "wicketless_control":
         name, sep, _ = lead["summary"].partition(" took no wickets")
