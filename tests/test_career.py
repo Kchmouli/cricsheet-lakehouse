@@ -28,3 +28,26 @@ class Career(unittest.TestCase):
             with self.assertRaises(ValueError):
                 compose("post A vs B Test milestones", dict(self.data, landmarks=[
                     self.data["landmarks"][0], dict(self.data["landmarks"][1], **changes)]))
+
+    def test_snapshot(self):
+        import sqlite3
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        from contextlib import closing
+        from cricsheet_lakehouse.catalog import SCHEMA
+        with TemporaryDirectory() as tmp:
+            path = Path(tmp)/"catalog"
+            with closing(sqlite3.connect(path)) as db, db:
+                db.executescript(SCHEMA)
+                for mid, day in (("a","2020-01-01"),("b","2020-01-10")):
+                    db.execute("INSERT INTO matches(match_id,date,format,level) VALUES(?,?,'Test','international')",(mid,day))
+                    db.execute("INSERT INTO figures(match_id,player_id,runs) VALUES(?,'p',14000)",(mid,))
+            snap = dict(players=["A","B"], format="Test", before="2020-01-10", totals=[14000,15000],
+                        player_id="p",source="https://a.org",record_source="https://b.org")
+            request = "thread A vs B Test milestones"
+            result = compose(request, dict(self.data, snapshot=snap), path)
+            self.assertEqual(result["snapshot"]["to_tie"],1000)
+            self.assertIn("1,001",result["posts"][-1])
+            for change in (dict(totals=[14001,15000]),dict(before="2099-01-01"),dict(source="https://b.org")):
+                with self.assertRaises(ValueError):
+                    compose(request,dict(self.data,snapshot=dict(snap,**change)),path)

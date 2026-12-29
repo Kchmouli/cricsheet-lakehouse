@@ -78,6 +78,15 @@ measure distance between milestone innings. Check each reference manually.
 The command validates structure and arithmetic, never live totals or
 source authority. It produces text research without graphics or approval.
 
+An optional snapshot object supplies players in the original order,
+format, player_id for the first player, before (exclusive ISO match start
+date), totals (challenger then benchmark), source and record_source on
+distinct HTTPS hosts. Use a cutoff between completed fixtures. Confirm
+the ID, coverage, match end dates and both references manually. The tool
+checks arithmetic against catalog figures and does not fetch pages.
+It counts international Test, ODI or T20 rows respectively. An incomplete
+catalog can block a valid comparison. Omit snapshot for milestone-only copy.
+
 ## How evidence flows
 
 1. `insight_rank.matchup_links` matches both sides, level, gender, format

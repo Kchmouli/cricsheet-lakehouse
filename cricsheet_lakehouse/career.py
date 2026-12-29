@@ -3,11 +3,46 @@
 import argparse
 import json
 import re
+import sqlite3
+from contextlib import closing
+from datetime import date
+
+from .timing import india_today
 from pathlib import Path
 from urllib.parse import urlsplit
 
 
-def compose(request, data):
+def record_gap(data, catalog):
+    """Cross-check an externally sourced benchmark at an exclusive cutoff."""
+    row = data["snapshot"]
+    cutoff = date.fromisoformat(row["before"])
+    if cutoff > india_today() or cutoff.isoformat() != row["before"]:
+        raise ValueError("Use a historical cutoff")
+    players = data["players"]
+    if row["players"] != players or row["format"] != data["format"]:
+        raise ValueError("Snapshot must match the player order and format")
+    total, record = row["totals"]
+    if (any(type(n) is not int or n < data["landmarks"][-1]["runs"] for n in (total, record))
+            or total > record):
+        raise ValueError("Invalid chase totals")
+    refs = [urlsplit(row[k]) for k in ("source", "record_source")]
+    if any(u.scheme != "https" or not u.hostname for u in refs) or refs[0].hostname == refs[1].hostname:
+        raise ValueError("Supply distinct dated total and benchmark sources")
+    fmt = {"Test": "Test", "ODI": "ODI", "T20I": "T20"}[row["format"]]
+    with closing(sqlite3.connect(catalog.resolve().as_uri() + "?mode=ro", uri=True)) as db:
+        games = db.execute("""
+            SELECT m.match_id,m.date,m.sha256,sum(f.runs) FROM figures f
+            JOIN matches m USING(match_id)
+            WHERE f.player_id=? AND m.format=? AND m.level='international' AND m.date<?
+            GROUP BY m.match_id ORDER BY m.date,m.match_id
+        """, (row["player_id"], fmt, row["before"])).fetchall()
+    if not games or sum(g[3] for g in games) != total:
+        raise ValueError("Catalog and dated source disagree. Hold the record gap.")
+    gap = record - total
+    return dict(**row, to_tie=gap, to_pass=gap+1, games=games)
+
+
+def compose(request, data, catalog=Path("data/analytics.sqlite")):
     match = re.fullmatch(r"(?:generate |write )?(?:an? )?(?:X )?(thread|post) (?:about |on )?"
                          r"(.+?) (?:vs\.?|versus|and) (.+?) (Test|ODI|T20I) (?:run )?milestones[.?]?",
                          " ".join(request.split()), re.I)
@@ -67,25 +102,33 @@ def compose(request, data):
             comparison = (f"The gap narrowed because {behind} needed {abs(x-y)} fewer innings "
                           f"between those milestones. {min(x,y)} innings compared with {max(x,y)}.")
     posts.append(comparison)
+    snapshot = record_gap(data, catalog) if "snapshot" in data else None
+    if snapshot:
+        total, record = snapshot["totals"]
+        when = date.fromisoformat(snapshot["before"]).strftime("%d %B %Y")
+        target = (f"{names[0]} had {total:,} {unit} runs before {when}. "
+                  f"To pass {names[1]}'s {record:,} would take another {snapshot['to_pass']:,}.")
+        posts.append(target)
     if mode.lower() == "post":
-        posts = [comparison]
+        posts = [target if snapshot else comparison]
     else:
         posts = [f"{i}/{len(posts)} {t}" for i, t in enumerate(posts, 1)]
     if any(sum(1 if c.isascii() else 2 for c in text) > 280 for text in posts):
         raise ValueError("Copy exceeds the X text budget")
     return dict(request=request, players=[a,b], format=unit, posts=posts, evidence=evidence,
-                interval_innings=[x,y], status="research only",
-                limits="Historical thresholds only. Verify references manually. No live gap or publication approval.")
+                interval_innings=[x,y], snapshot=snapshot, status="research only",
+                limits="Historical evidence only. Verify references manually. No live gap or publication approval.")
 
 
 def main(argv):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("request")
     p.add_argument("--evidence", required=True, type=Path)
+    p.add_argument("--catalog", type=Path, default=Path("data/analytics.sqlite"))
     p.add_argument("--out", type=Path)
     args = p.parse_args(argv)
     try:
-        result = compose(args.request, json.loads(args.evidence.read_text(encoding="utf-8-sig")))
+        result = compose(args.request, json.loads(args.evidence.read_text(encoding="utf-8-sig")), args.catalog)
         text = json.dumps(result, indent=2)
         if args.out:
             with args.out.open("x", encoding="utf8") as out:

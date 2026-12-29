@@ -7,7 +7,7 @@ in Git history or linked reports. No private usage readings.
 ## 2026-12-29 | Career comparison
 
 Historical X text from sourced milestone innings. Root and Tendulkar
-example stays private. Live gap held. Next, expand evidence checks.
+example stays private. Pre-Centurion gap checked against the catalog. Four career tests passed. Live gap held.
 
 ## 2026-12-29 | Story diversity across days
 
