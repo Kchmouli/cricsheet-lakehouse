@@ -20,6 +20,8 @@ Use [project status](https://github.com/Kchmouli/cricsheet-lakehouse/blob/main/P
 
 - v0.7.0: [On-demand cricket research and local drafts](https://github.com/Kchmouli/cricsheet-lakehouse/releases/tag/v0.7.0).
 
+- v0.7.1: [Historical form, toss, knockout, bowling spells and critical insights](https://github.com/Kchmouli/cricsheet-lakehouse/releases/tag/v0.7.1).
+
 ## Next releases in order
 
 | Version | Scope | Completion evidence |
