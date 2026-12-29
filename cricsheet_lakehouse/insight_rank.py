@@ -552,6 +552,252 @@ def bowling_angles(catalog, pairs, today):
                                     other_balls=s[8], other_runs=s[9], other_wickets=s[10]) for s in sample])
 
 
+def fixture_matchups(catalog, pairs, today):
+    """Discover active head-to-head batter-vs-bowler matchups for scheduled fixtures."""
+    if not pairs:
+        return
+    cutoff = today.replace(
+        year=today.year - 5,
+        day=28 if (today.month, today.day) == (2, 29) else today.day,
+    ).isoformat()
+    active_since = (today - timedelta(days=540)).isoformat()
+    by_pair = {}
+    for mid, pair in pairs.items():
+        gender, fmt, level, balls_per_over, event, _ = pair
+        if fmt not in ("T20", "IT20", "ODI", "ODM") or balls_per_over != 6:
+            continue
+        by_pair.setdefault(pair, []).append(mid)
+    for pair, mids in by_pair.items():
+        gender, fmt, level, _, event, _ = pair
+        placeholders = ",".join("?" for _ in mids)
+        rows = catalog.execute(
+            f"""SELECT m.match_id, m.date, m.competition,
+                       f.player_id, f.player, f.team, f.opponent,
+                       d.bowler_id, d.bowler, d.runs, d.balls, d.dismissals
+                FROM duels d
+                JOIN matches m USING(match_id)
+                JOIN innings i ON i.match_id=d.match_id AND i.number=d.number
+                JOIN figures f ON f.match_id=d.match_id AND f.number=d.number AND f.player_id=d.batter_id
+                WHERE d.match_id IN ({placeholders})
+                  AND m.date >= ? AND m.date < ?
+                  AND i.forfeited = 0
+                  AND NOT EXISTS (SELECT 1 FROM lineup_conflicts x WHERE x.match_id=m.match_id)
+                ORDER BY m.date, m.match_id""",
+            (*mids, cutoff, today.isoformat()),
+        ).fetchall()
+        if not rows:
+            continue
+        duel_agg = {}
+        batter_by_match = {}
+        candidate_pids = set()
+        for mid, day, comp, bat_id, bat_name, bat_team, bowl_team, bowl_id, bowl_name, r, b, w in rows:
+            if not bat_id or not bowl_id or not bat_name or not bowl_name:
+                continue
+            bkey = (bat_id, team_key(event, bat_team), team_key(event, bowl_team), mid)
+            bt = batter_by_match.setdefault(bkey, [0, 0, 0])
+            bt[0] += r
+            bt[1] += b
+            bt[2] += w
+            dkey = (bat_id, bowl_id, team_key(event, bat_team), team_key(event, bowl_team))
+            agg = duel_agg.setdefault(
+                dkey,
+                {
+                    "batter_id": bat_id,
+                    "batter": bat_name,
+                    "batter_team": bat_team,
+                    "bowler_id": bowl_id,
+                    "bowler": bowl_name,
+                    "bowler_team": bowl_team,
+                    "runs": 0,
+                    "balls": 0,
+                    "dismissals": 0,
+                    "matches": set(),
+                    "dates": [],
+                    "competition": comp,
+                },
+            )
+            agg["runs"] += r
+            agg["balls"] += b
+            agg["dismissals"] += w
+            agg["matches"].add(mid)
+            agg["dates"].append(day)
+            agg["competition"] = comp
+            agg["batter"] = bat_name
+            agg["bowler"] = bowl_name
+            agg["batter_team"] = bat_team
+            agg["bowler_team"] = bowl_team
+            candidate_pids.add(bat_id)
+            candidate_pids.add(bowl_id)
+
+        # Keep only matchups where both players are recently active for their scheduled sides.
+        active = set()
+        if candidate_pids:
+            pid_list = sorted(candidate_pids)
+            p_ph = ",".join("?" for _ in pid_list)
+            for pid, side_team in catalog.execute(
+                f"""SELECT DISTINCT f.player_id, f.team
+                    FROM figures f JOIN matches m USING(match_id)
+                    WHERE f.player_id IN ({p_ph})
+                      AND m.date >= ? AND m.date < ?
+                      AND m.gender = ? AND m.level = ?""",
+                (*pid_list, active_since, today.isoformat(), gender, level),
+            ):
+                active.add((pid, team_key(event, side_team)))
+
+        scope_label = (
+            event
+            if level == "club" and event
+            else f"{'women' if gender == 'female' else 'men'}'s {'T20I' if fmt in ('T20', 'IT20') else fmt}"
+        )
+        qualified = []
+        for dkey, agg in duel_agg.items():
+            bat_id, bowl_id, bat_tk, bowl_tk = dkey
+            if (bat_id, bat_tk) not in active or (bowl_id, bowl_tk) not in active:
+                continue
+            balls = agg["balls"]
+            games = len(agg["matches"])
+            if balls < 24 or games < 3:
+                continue
+            runs = agg["runs"]
+            wkts = agg["dismissals"]
+            sr = round(100.0 * runs / balls, 1)
+            avg = round(runs / wkts, 1) if wkts else None
+            bowler_edge = wkts >= 3 and ((runs / wkts) <= 22.0 or (balls / wkts) <= 15.0)
+            batter_edge = runs >= 45 and sr >= 150.0 and wkts <= 2
+            if not (bowler_edge or batter_edge):
+                continue
+            edge = "bowler" if bowler_edge else "batter"
+            tot_r = tot_b = tot_w = 0
+            for m_id in agg["matches"]:
+                bm = batter_by_match.get((bat_id, bat_tk, bowl_tk, m_id))
+                if bm:
+                    tot_r += bm[0]
+                    tot_b += bm[1]
+                    tot_w += bm[2]
+            other_runs = tot_r - runs
+            other_balls = tot_b - balls
+            other_wkts = tot_w - wkts
+            other_sr = round(100.0 * other_runs / other_balls, 1) if other_balls else None
+            dates = sorted(agg["dates"])
+            first_day, last_day = dates[0], dates[-1]
+            span = first_day[:4] if first_day[:4] == last_day[:4] else f"{first_day[:4]}–{last_day[:4]}"
+            bat_name, bowl_name = agg["batter"], agg["bowler"]
+            bat_team, bowl_team = agg["batter_team"], agg["bowler_team"]
+            if edge == "bowler":
+                strength = 3 if (wkts >= 4 and ((runs / wkts) <= 15.0 or (balls / wkts) <= 10.0)) else 2
+                headline = f"{bowl_name} has dismissed {bat_name} {wkts} times in {balls} balls"
+                summary = (
+                    f"Across {games} {scope_label} meetings ({span}), {bowl_name} ({bowl_team}) "
+                    f"has dismissed {bat_name} ({bat_team}) {wkts} times in {balls} balls "
+                    f"for {runs} runs (average {avg:.1f}, SR {sr:.1f})."
+                )
+                if other_balls >= 24 and other_sr is not None:
+                    summary += (
+                        f" Against all other {bowl_team} bowlers in those games, {bat_name} "
+                        f"scored {other_runs} off {other_balls} (SR {other_sr:.1f}, "
+                        f"{other_wkts} {'dismissal' if other_wkts == 1 else 'dismissals'})."
+                    )
+                angle = (
+                    f"Dismissed once every {balls / wkts:.1f} balls across {games} meetings "
+                    f"between scheduled opponents."
+                )
+                rank_key = (strength, wkts, -(runs / wkts), balls)
+            else:
+                strength = 3 if (sr >= 180.0 and runs >= 50 and games >= 4) else 2
+                headline = f"{bat_name} strikes at {sr:.1f} against {bowl_name} ({runs} off {balls})"
+                summary = (
+                    f"Across {games} {scope_label} meetings ({span}), {bat_name} ({bat_team}) "
+                    f"has scored {runs} off {balls} balls against {bowl_name} ({bowl_team}) "
+                    f"at SR {sr:.1f} ({wkts} {'dismissal' if wkts == 1 else 'dismissals'})."
+                )
+                if other_balls >= 24 and other_sr is not None:
+                    summary += (
+                        f" Against all other {bowl_team} bowlers in those games, {bat_name} "
+                        f"struck at {other_sr:.1f} ({other_runs} off {other_balls})."
+                    )
+                angle = (
+                    f"{runs} runs off {balls} balls (SR {sr:.1f}) across {games} meetings "
+                    f"between scheduled opponents."
+                )
+                rank_key = (strength, sr, runs, balls)
+
+            ev = {
+                "batter_id": bat_id,
+                "batter": bat_name,
+                "batter_team": bat_team,
+                "bowler_id": bowl_id,
+                "bowler": bowl_name,
+                "bowler_team": bowl_team,
+                "runs": runs,
+                "balls": balls,
+                "dismissals": wkts,
+                "games": games,
+                "sr": sr,
+                "avg": avg,
+                "edge": edge,
+                "other_runs": other_runs,
+                "other_balls": other_balls,
+                "other_dismissals": other_wkts,
+                "other_sr": other_sr,
+                "match_ids": sorted(agg["matches"]),
+            }
+            points = {
+                "sample": min(25, balls // 2 + games * 2),
+                "edge": 30 if strength == 3 else 20,
+                "recency": max(0, 15 - (today - date.fromisoformat(last_day)).days // 60),
+            }
+            qualified.append(
+                (
+                    edge,
+                    rank_key,
+                    dict(
+                        kind="matchup",
+                        category="Player matchup",
+                        topic="player_matchup",
+                        headline=headline,
+                        subject=f"{bat_id}-vs-{bowl_id}",
+                        team=bowl_team if edge == "bowler" else bat_team,
+                        player_id=bowl_id if edge == "bowler" else bat_id,
+                        gender=gender,
+                        format="T20" if fmt == "IT20" else fmt,
+                        competition=agg["competition"] or event,
+                        date=last_day,
+                        first=first_day,
+                        matchup=pair,
+                        fixture_link=True,
+                        competition_link=False,
+                        rank=1,
+                        strength=strength,
+                        summary=summary,
+                        angle=angle,
+                        points=points,
+                        score=sum(points.values()),
+                        research_only=True,
+                        matches=sorted(agg["matches"]),
+                        evidence=[ev],
+                    ),
+                )
+            )
+        if not qualified:
+            continue
+        # Keep up to 2 best head-to-head duels per fixture pair (prefer 1 bowler + 1 batter edge).
+        picked = []
+        for want_edge in ("bowler", "batter"):
+            subset = [q for q in qualified if q[0] == want_edge]
+            if subset:
+                picked.append(max(subset, key=lambda q: q[1]))
+        if len(picked) < 2:
+            chosen_keys = {p[2]["subject"] for p in picked}
+            rest_q = sorted(
+                (q for q in qualified if q[2]["subject"] not in chosen_keys),
+                key=lambda q: q[1],
+                reverse=True,
+            )
+            picked.extend(rest_q[: 2 - len(picked)])
+        for _, _, item in picked:
+            yield item
+
+
 def competition_links(catalog, fixtures, today):
     """Match recent historical evidence to a scheduled side, never infer live status."""
     sides = {}
@@ -694,6 +940,7 @@ def shortlist(
                        AND NOT EXISTS (SELECT 1 FROM lineup_conflicts x WHERE x.match_id=m.match_id)""",
                     (today.isoformat(),)))
             bowling = list(bowling_angles(catalog, pairs, today)) if not (term or days) else []
+            matchups = list(fixture_matchups(catalog, pairs, today)) if (mix and not (term or days)) else []
             if mix and archives and not (term or days):
                 facts, diagnosis = situations.research(
                     catalog, archives, pairs, today, situations.Rules.load(root))
@@ -870,11 +1117,12 @@ def shortlist(
     pool.extend(scheduled)
     if recent:
         overlap = {c["subject"] for c in candidates if c.get("recent_publication_penalty")}
-        for item in bowling + discovery + critical + archive:
+        for item in bowling + matchups + discovery + critical + archive:
             ids = item.get("matches") or [s["match_id"] for s in item.get("evidence",[]) if "innings" in s]
             if overlap.intersection(ids):
                 item["recent_publication_penalty"] = 12
     pool.extend(bowling)
+    pool.extend(matchups)
     pool.extend(discovery)
     pool.extend(critical)
     exported = {c["subject"] for c in candidates if c["kind"]=="match" and any(
@@ -891,7 +1139,7 @@ def shortlist(
     if excluded:
         pool = [c for c in pool if story_subject(c) not in excluded]
     eligible = len(pool)
-    offered = Counter(c["kind"] for batch in (candidates, scheduled, milestones, bowling, discovery, critical, archive)
+    offered = Counter(c["kind"] for batch in (candidates, scheduled, milestones, bowling, matchups, discovery, critical, archive)
                       for c in batch)
     admitted = Counter(c["kind"] for c in pool)
     holds = Counter()

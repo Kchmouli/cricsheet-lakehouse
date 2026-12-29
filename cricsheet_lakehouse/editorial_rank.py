@@ -50,6 +50,7 @@ STATS = {
     "losing_score",
     "individual_score",
     "multi_century",
+    "drought_comeback",
     "big_stand",
     "low_defence",
     "high_chase",
@@ -109,7 +110,7 @@ def views(c):
     topic = c["topic"]
     if c.get("fixture_link") or c.get("matchup") or c["kind"] == "fixture":
         tags.append(VIEWS[1])
-    if topic in {"duel", "rivalry", "bowler_profiles", "bowling_matchup"} or any(
+    if topic in {"duel", "rivalry", "bowler_profiles", "bowling_matchup", "player_matchup"} or any(
         e.get("duels") for e in c.get("evidence", []) if isinstance(e, dict)
     ):
         tags.append(VIEWS[2])
@@ -278,6 +279,8 @@ def assess(c, today, config):
         century
         or combined
         or high_share
+        or topic == "drought_comeback"
+        or (topic == "player_matchup" and c.get("strength", 0) >= 3)
         or c.get("story_points")
         or topic
         in {
@@ -296,11 +299,17 @@ def assess(c, today, config):
         len(c.get("peer_match_ids", [])),
         c.get("calculation", {}).get("baseline_n", 0),
     )
+    matchup_balls = ev0.get("balls", 0) if topic == "player_matchup" else 0
     if sample_n >= 200 or c.get("calculation", {}).get("baseline_n", 0) >= 100:
         reliability_score = 1.0
-    elif sample_n >= 50 or comparison.get("sample", 0) >= 30 or len(c.get("matches", [])) >= 10:
+    elif (
+        sample_n >= 50
+        or comparison.get("sample", 0) >= 30
+        or len(c.get("matches", [])) >= 10
+        or (topic == "player_matchup" and matchup_balls >= 24 and ev0.get("games", 0) >= 4)
+    ):
         reliability_score = 0.8
-    elif broad or c["kind"] in ("archive", "match", "milestone"):
+    elif broad or c["kind"] in ("archive", "match", "milestone", "matchup"):
         reliability_score = 0.65
     else:
         reliability_score = 0.45
@@ -354,6 +363,8 @@ def assess(c, today, config):
             "form_cycle",
             "big_stand",
             "partnership",
+            "player_matchup",
+            "drought_comeback",
         }
     )
     vis_score = 1.0 if rich_visual else 0.72 if (c.get("visual") or re.search(r"\d", text)) else 0.4

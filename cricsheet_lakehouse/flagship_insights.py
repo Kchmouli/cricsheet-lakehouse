@@ -1093,23 +1093,33 @@ def detect_descriptive_insights(db, today, *, fixtures=()):
             if f_key in seen_form_scopes:
                 continue
             seen_form_scopes.add(f_key)
+            active_pids = [
+                r[0]
+                for r in db.execute(
+                    """SELECT DISTINCT f2.player_id
+                       FROM matches m2
+                       JOIN figures f2 ON f2.match_id=m2.match_id
+                       WHERE m2.date >= ? AND m2.date < ? AND f2.team=?""",
+                    (active_since, cutoff_iso, team_name),
+                )
+            ]
+            if not active_pids:
+                continue
+            ph_pids = ",".join("?" for _ in active_pids)
             cand_players = db.execute(
-                """SELECT f.player_id, max(f.player), count(*) AS n, max(m.date) AS last_dt
-                   FROM figures f
-                   JOIN matches m USING(match_id)
-                   JOIN match_context mc USING(match_id)
-                   WHERE mc.canonical_format=? AND m.gender=?
-                     AND (? IS NULL OR m.competition=?)
-                     AND f.batted=1 AND (f.balls>0 OR f.outs>0 OR f.runs>0)
-                     AND m.date < ?
-                   GROUP BY f.player_id
-                   HAVING n >= 25 AND last_dt >= ?
-                      AND EXISTS (
-                          SELECT 1 FROM figures f2 JOIN matches m2 USING(match_id)
-                          WHERE f2.player_id=f.player_id AND f2.team=? AND m2.date >= ? AND m2.date < ?
-                      )
-                   ORDER BY n DESC LIMIT 6""",
-                (cfmt, gender, comp, comp, cutoff_iso, active_since, team_name, active_since, cutoff_iso),
+                f"""SELECT f.player_id, max(f.player), count(*) AS n, max(m.date) AS last_dt
+                    FROM figures f
+                    JOIN matches m USING(match_id)
+                    JOIN match_context mc USING(match_id)
+                    WHERE f.player_id IN ({ph_pids})
+                      AND mc.canonical_format=? AND m.gender=?
+                      AND (? IS NULL OR m.competition=?)
+                      AND f.batted=1 AND (f.balls>0 OR f.outs>0 OR f.runs>0)
+                      AND m.date < ?
+                    GROUP BY f.player_id
+                    HAVING n >= 25 AND last_dt >= ?
+                    ORDER BY n DESC LIMIT 6""",
+                (*active_pids, cfmt, gender, comp, comp, cutoff_iso, active_since),
             ).fetchall()
             gate = 13.0 if cfmt in ("ODI", "ODM", "Test", "MDM") else 8.5
             best_fc = None

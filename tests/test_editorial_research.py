@@ -506,3 +506,133 @@ class StoryVariety(unittest.TestCase):
         self.assertIn("Catalog lag warning (9 days)", lag_html)
         self.assertIn("[HIGH] Daniel Sams", lag_html)
         self.assertIn("first player in recorded Big Bash League matches", lag_html)
+
+    def test_fixture_matchups_active_gate_baseline_and_views(self):
+        from cricsheet_lakehouse import daily, insight_rank
+
+        db = sqlite3.connect(":memory:")
+        db.executescript(
+            """
+            CREATE TABLE matches(match_id TEXT, date TEXT, competition TEXT, level TEXT, format TEXT, gender TEXT, sha256 TEXT);
+            CREATE TABLE innings(match_id TEXT, number INTEGER, forfeited INTEGER);
+            CREATE TABLE figures(match_id TEXT, number INTEGER, team TEXT, opponent TEXT, player_id TEXT, player TEXT);
+            CREATE TABLE duels(match_id TEXT, number INTEGER, batter_id TEXT, bowler_id TEXT, bowler TEXT, runs INTEGER, balls INTEGER, dismissals INTEGER);
+            CREATE TABLE lineup_conflicts(match_id TEXT, player_id TEXT);
+            """
+        )
+        pair = ("female", "T20", "international", 6, None, ("india", "south africa"))
+        pairs = {}
+        valid = {}
+        # 4 meetings between SA and IND (2025-2026) where Batter B1 faces Bowler W1 (4 outs in 24 balls)
+        # and Bowler W2 (60 runs off 30 balls, 0 outs), plus inactive W_OLD (last played 2023) and thin W_THIN (12 balls).
+        for idx, day in enumerate(("2025-05-01", "2025-08-10", "2026-04-20", "2026-06-15"), 1):
+            mid = f"m{idx}"
+            pairs[mid] = pair
+            valid[mid] = f"h{idx}"
+            db.execute("INSERT INTO matches VALUES (?,?,?,?,?,?,?)", (mid, day, "Series", "international", "T20", "female", f"h{idx}"))
+            db.execute("INSERT INTO innings VALUES (?,1,0)", (mid,))
+            db.execute("INSERT INTO figures VALUES (?,1,'South Africa','India','b1','L Wolvaardt')", (mid,))
+            db.execute("INSERT INTO figures VALUES (?,1,'India','South Africa','w1','SR Patil')", (mid,))
+            db.execute("INSERT INTO figures VALUES (?,1,'India','South Africa','w2','R Singh')", (mid,))
+            db.execute("INSERT INTO figures VALUES (?,1,'India','South Africa','wthin','Thin Bowler')", (mid,))
+            db.execute("INSERT INTO duels VALUES (?,1,'b1','w1','SR Patil',6,6,1)", (mid,))
+            db.execute("INSERT INTO duels VALUES (?,1,'b1','w2','R Singh',15,8,0)", (mid,))
+            db.execute("INSERT INTO duels VALUES (?,1,'b1','wthin','Thin Bowler',2,3,1)", (mid,))
+        # Extra 5th meeting where B1 did NOT face W1 (must NOT pollute W1's 'in those games' baseline!)
+        pairs["m5"] = pair
+        valid["m5"] = "h5"
+        db.execute("INSERT INTO matches VALUES ('m5','2026-07-01','Series','international','T20','female','h5')")
+        db.execute("INSERT INTO innings VALUES ('m5',1,0)")
+        db.execute("INSERT INTO figures VALUES ('m5',1,'South Africa','India','b1','L Wolvaardt')")
+        db.execute("INSERT INTO figures VALUES ('m5',1,'India','South Africa','w2','R Singh')")
+        db.execute("INSERT INTO duels VALUES ('m5',1,'b1','w2','R Singh',40,20,0)")
+        # Inactive bowler W_OLD played 4 games in 2023 only (outside 540-day active window).
+        for idx, day in enumerate(("2023-01-01", "2023-02-01", "2023-03-01", "2023-04-01"), 6):
+            mid = f"m{idx}"
+            pairs[mid] = pair
+            valid[mid] = f"h{idx}"
+            db.execute("INSERT INTO matches VALUES (?,?,?,?,?,?,?)", (mid, day, "Series", "international", "T20", "female", f"h{idx}"))
+            db.execute("INSERT INTO innings VALUES (?,1,0)", (mid,))
+            db.execute("INSERT INTO figures VALUES (?,1,'South Africa','India','b1','L Wolvaardt')", (mid,))
+            db.execute("INSERT INTO figures VALUES (?,1,'India','South Africa','wold','Old Bowler')", (mid,))
+            db.execute("INSERT INTO duels VALUES (?,1,'b1','wold','Old Bowler',4,7,1)", (mid,))
+
+        found = list(insight_rank.fixture_matchups(db, pairs, date(2026, 12, 29)))
+        self.assertEqual(len(found), 2)
+        by_edge = {m["evidence"][0]["edge"]: m for m in found}
+        self.assertIn("bowler", by_edge)
+        self.assertIn("batter", by_edge)
+        bowler_m = by_edge["bowler"]
+        # Exact same-games baseline: only m1..m4 (W2 60/32 + WTHIN 8/12 = 68 off 44, NOT m5's 40/20!).
+        self.assertEqual(bowler_m["evidence"][0]["other_runs"], 68)
+        self.assertEqual(bowler_m["evidence"][0]["other_balls"], 44)
+        self.assertNotIn("Old Bowler", " ".join(m["headline"] for m in found))
+        self.assertNotIn("Thin Bowler", " ".join(m["headline"] for m in found))
+        cfg = {"weights": ed.WEIGHTS, "shares": ed.SHARES, "floor": 52}
+        for m in found:
+            self.assertTrue(ed.validate(m, valid, date(2026, 12, 29)))
+            ed.assess(m, date(2026, 12, 29), cfg)
+            v = ed.views(m)
+            self.assertIn("Upcoming fixtures", v)
+            self.assertIn("Player matchups", v)
+            m["why_selected"] = m["angle"]
+            m["adjustments"] = {}
+            m["selection_score"] = m["score"]
+            html = daily.pick_html(1, m, compact=True)
+            self.assertIn("Active players (last 18 months)", html)
+
+    def test_drought_comeback_validation_and_rendering(self):
+        from cricsheet_lakehouse import daily, record_research
+
+        item = {
+            "kind": "archive",
+            "topic": "drought_comeback",
+            "category": "Archive research",
+            "rank": 1,
+            "subject": "m1513739",
+            "gender": "female",
+            "format": "T20",
+            "competition": "Sri Lanka Women tour of India",
+            "date": "2025-12-30",
+            "team": "Sri Lanka",
+            "player_id": "53068b45",
+            "headline": "Hasini Perera hit a maiden recorded women's T20I fifty (65 off 42) in innings 70",
+            "summary": "Hasini Perera made 65 off 42 as an opener against India after 69 consecutive recorded women's T20I innings below 50 since 2014-04-01.",
+            "angle": "Only 3 of 294 earlier recorded women's T20I fifties ending a 10+ innings wait followed a longer drought.",
+            "why_selected": "Only 3 of 294 earlier recorded women's T20I fifties ending a 10+ innings wait followed a longer drought.",
+            "visual": "Plot innings scores across the drought up to this breakthrough fifty.",
+            "history": {
+                "format": {
+                    "value": 69, "order": "highest", "rank": 4, "prior": 294,
+                    "denominator": 295, "prior_ties": 0, "first": "2012-09-26",
+                    "last": "2025-11-30", "coverage": "available archive",
+                    "membership": "xyz", "qualification": record_research.QUALIFICATIONS["drought_comeback"],
+                }
+            },
+            "evidence": [
+                {
+                    "match_id": "m1513739", "sha256": "h1", "innings": 2,
+                    "location": "Ground", "level": "international", "format": "IT20",
+                    "balls_per_over": 6, "outcome": "India won",
+                    "drought_length": 69, "maiden_fifty": True,
+                    "higher_droughts": [
+                        {"player": "Maddy Green", "drought": 80, "maiden": True, "runs": 62, "team": "New Zealand", "opponent": "Australia", "date": "2025-03-26", "match_id": "1443576"},
+                    ],
+                }
+            ],
+            "matches": ["m1513739"],
+            "fixture_link": False,
+            "competition_link": False,
+            "anniversary": True,
+            "strength": 3,
+            "points": {},
+            "adjustments": {},
+            "selection_score": 89,
+        }
+        self.assertTrue(ed.validate(item, {"m1513739": "h1"}, date(2026, 12, 29)))
+        ed.assess(item, date(2026, 12, 29), {"weights": ed.WEIGHTS, "shares": ed.SHARES, "floor": 52})
+        self.assertEqual(item["analysis_level"], "simple")
+        self.assertGreaterEqual(item["score"], 85)
+        html = daily.pick_html(1, item, compact=True)
+        self.assertIn("Longest comparable droughts", html)
+        self.assertIn("Maddy Green", html)

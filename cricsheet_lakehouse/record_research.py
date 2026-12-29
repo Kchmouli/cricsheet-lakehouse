@@ -2,6 +2,7 @@
 
 import argparse
 import hashlib
+import heapq
 import json
 import sqlite3
 from collections import Counter, defaultdict
@@ -54,11 +55,52 @@ def rank(value, sample, *, low=False, members=False):
         last=max(dates),
         tied_ids=ties[:5],
         higher_ids=higher_ids,
-        closest=sorted(sample, key=lambda x: abs(x[0] - value))[:3],
+        closest=heapq.nsmallest(3, sample, key=lambda x: abs(x[0] - value)),
         coverage="available archive",
         membership=hashlib.sha256("\n".join(keys).encode()).hexdigest(),
         **({"evidence_ids": keys} if members else {}),
     )
+
+
+def _rank_bucket(value, entries, cutoff_date, *, low=False, members=False):
+    """Exact rank() on pre-indexed (end_date, value, start_date, key) entries in original order."""
+    sample = [(v, d, k) for ed, v, d, k in entries if ed < cutoff_date]
+    return rank(value, sample, low=low, members=members)
+
+
+def _rank_cached(value, sample, first, last, membership, *, low=False, members=False):
+    """Exact rank() reusing pre-sliced sample, date span, and membership digest."""
+    if not sample:
+        return None
+    if low:
+        better_rows = [row for row in sample if row[0] < value]
+    else:
+        better_rows = [row for row in sample if row[0] > value]
+    better = len(better_rows)
+    ties = [key for v, _, key in sample if v == value]
+    higher_ids = (
+        sorted(better_rows, key=lambda x: (x[0] if low else -x[0], x[1], x[2]))[:5]
+        if 0 < better <= 5
+        else []
+    )
+    out = dict(
+        value=value,
+        order="lowest" if low else "highest",
+        rank=1 + better,
+        prior=len(sample),
+        denominator=len(sample) + 1,
+        prior_ties=len(ties),
+        first=first,
+        last=last,
+        tied_ids=ties[:5],
+        higher_ids=higher_ids,
+        closest=heapq.nsmallest(3, sample, key=lambda x: abs(x[0] - value)),
+        coverage="available archive",
+        membership=membership,
+    )
+    if members:
+        out["evidence_ids"] = [key for _, _, key in sample]
+    return out
 
 
 def match_rows(db, before):
@@ -108,6 +150,7 @@ def complete(cuts, start, end):
 QUALIFICATIONS = {
     "multi_century": "Individual centuries (100+ runs) recorded in a single match across all non-forfeited regulation innings.",
     "centuries and five-wicket haul": "Recorded matches featuring both individual centuries and at least one five-wicket haul.",
+    "drought_comeback": "Consecutive recorded innings below 50 immediately preceding a 50+ score in the same format pool (droughts of 10+ innings).",
     "opposing_spells": "Lowest combined bowler-charged runs by two opposing bowlers each completing a full spell (24+ legal balls in T20/IT20, 48+ in ODI/ODM).",
     "wicket_haul": "Bowler wickets per innings, including spells with at least one legal ball or wicket.",
     "big_stand": "Runs in a recorded partnership, including extras during the stand.",
@@ -319,8 +362,72 @@ class History:
         self.match_centuries = []
         self.match_century_fivefer = []
         self.opposing_spells = []
+        self.fifty_droughts = []
+        # Pre-indexed batting buckets preserving exact original match/innings order.
+        self._bat_all = []
+        self._bat_comp = defaultdict(list)
+        self._bat_season = defaultdict(list)
+        self._bat_team = defaultdict(list)
+        self._bat_opp = defaultdict(list)
+        self._bat_venue = defaultdict(list)
+        self._bat_slot = defaultdict(list)
+        self._bat_losing = []
+        self._bat_comp_losing = defaultdict(list)
+        self._bat_chase = []
+        self._bat_player = defaultdict(list)
+        self._bat_player_opp = defaultdict(list)
+        self._bat_format_cache = {}
+        self._inn_keys = {}
+
+        if not matches:
+            return
+        mids_json = json.dumps([m["match_id"] for m in matches])
+        inns_by_mid = defaultdict(list)
+        for row in rows(
+            db,
+            "SELECT * FROM innings WHERE match_id IN (SELECT value FROM json_each(?)) "
+            "AND forfeited=0 ORDER BY match_id, number",
+            (mids_json,),
+        ):
+            inns_by_mid[row["match_id"]].append(row)
+        stands_by_key = defaultdict(list)
+        for row in rows(
+            db,
+            "SELECT match_id,number,first_batter,second_batter,runs,stand FROM partnerships "
+            "WHERE match_id IN (SELECT value FROM json_each(?)) ORDER BY match_id, number, stand",
+            (mids_json,),
+        ):
+            stands_by_key[row["match_id"], row["number"]].append(row)
+        figs_by_key = defaultdict(list)
+        for row in rows(
+            db,
+            "SELECT * FROM figures WHERE match_id IN (SELECT value FROM json_each(?)) "
+            "ORDER BY match_id, number, player_id",
+            (mids_json,),
+        ):
+            figs_by_key[row["match_id"], row["number"]].append(row)
+        prog_by_key = defaultdict(dict)
+        t20_mids = [m["match_id"] for m in matches if m["scheduled"] == 20 and standard(m)]
+        if t20_mids:
+            for mid, n, o, s, w, b in rows(
+                db,
+                "SELECT match_id,number,over_number,score,fallen,legal FROM progression "
+                "WHERE match_id IN (SELECT value FROM json_each(?)) "
+                "AND number=1 AND (over_number<=6 OR over_number>=15)",
+                (json.dumps(t20_mids),),
+            ):
+                prog_by_key[mid, n][o] = (s, w, b)
+
         for m in matches:
             mid = m["match_id"]
+            ed = m["end_date"]
+            dt = m["date"]
+            comp = m["competition"]
+            season = m["season"]
+            is_club = m["level"] == "club"
+            scope_comp = comp if is_club else None
+            vkey = m["venue_key"]
+            is_std = standard(m)
             centuries_in_match = 0
             max_wkts_in_match = 0
             full_min = (
@@ -331,37 +438,49 @@ class History:
                 else 0
             )
             best_spell_by_inn = {}
-            for i in rows(
-                db,
-                "SELECT * FROM innings WHERE match_id=? AND forfeited=0 ORDER BY number",
-                (mid,),
-            ):
+            for i in inns_by_mid.get(mid, ()):
                 n = i["number"]
                 key = f"{mid}/{n}"
-                args = mid, n
-                stands = list(
-                    rows(
-                        db,
-                        "SELECT first_batter,second_batter,runs,stand FROM partnerships "
-                        "WHERE match_id=? AND number=? ORDER BY stand",
-                        args,
-                    )
-                )
-                slots = positions([s[:2] for s in stands])
-                for a, b, runs, stand in stands:
-                    self.stands.append((m, i, runs, f"{key}/stand{stand}"))
-                for f in rows(
-                    db,
-                    "SELECT * FROM figures WHERE match_id=? AND number=? ORDER BY player_id",
-                    args,
-                ):
+                tk = side_key(comp, i["team"])
+                ok = side_key(comp, i["opponent"])
+                self._inn_keys[mid, n] = (tk, ok)
+                stands = stands_by_key.get((mid, n), ())
+                slots = positions([(s["first_batter"], s["second_batter"]) for s in stands])
+                for s in stands:
+                    self.stands.append((m, i, s["runs"], f"{key}/stand{s['stand']}"))
+                inn_losing = m["result"] == "win" and m["winner"] == i["opponent"]
+                inn_chase_win = n == 2 and is_std and m["winner"] == i["team"]
+                for f in figs_by_key.get((mid, n), ()):
                     pid = f["player_id"]
                     if f["batted"]:
-                        if f["runs"] >= 100:
+                        v = f["runs"]
+                        if v >= 100:
                             centuries_in_match += 1
-                        record = (m, i, f, slots.get(f["player"]), f"{key}/{pid}")
+                        pos = slots.get(f["player"])
+                        obs_key = f"{key}/{pid}"
+                        record = (m, i, f, pos, obs_key)
                         self.batting.append(record)
                         self.by_player[pid].append(record)
+                        entry = (ed, v, dt, obs_key)
+                        self._bat_all.append(entry)
+                        if comp:
+                            self._bat_comp[comp].append(entry)
+                            if season:
+                                self._bat_season[comp, season].append(entry)
+                        self._bat_team[scope_comp, tk].append(entry)
+                        self._bat_opp[scope_comp, ok].append(entry)
+                        if vkey:
+                            self._bat_venue[scope_comp, vkey].append(entry)
+                        if pos:
+                            self._bat_slot[pos].append(entry)
+                        if inn_losing:
+                            self._bat_losing.append(entry)
+                            if comp:
+                                self._bat_comp_losing[comp].append(entry)
+                        if inn_chase_win:
+                            self._bat_chase.append(entry)
+                        self._bat_player[pid].append(entry)
+                        self._bat_player_opp[pid, i["opponent"]].append(entry)
                     if f["legal_balls"] or f["wickets"]:
                         if f["wickets"] > max_wkts_in_match:
                             max_wkts_in_match = f["wickets"]
@@ -370,21 +489,12 @@ class History:
                             cur_best = best_spell_by_inn.get(n)
                             if cur_best is None or f["conceded"] < cur_best:
                                 best_spell_by_inn[n] = f["conceded"]
-                if n != 1 or not standard(m):
+                if n != 1 or not is_std:
                     continue
                 self.totals.append((m, i))
                 if m["scheduled"] != 20:
                     continue
-                cuts = {
-                    o: (s, w, b)
-                    for o, s, w, b in rows(
-                        db,
-                        """
-                    SELECT over_number,score,fallen,legal FROM progression
-                    WHERE match_id=? AND number=? AND (over_number<=6 OR over_number>=15)""",
-                        args,
-                    )
-                }
+                cuts = prog_by_key.get((mid, n), {})
                 if complete(cuts, 1, 6):
                     self.openings.append((m, i, *cuts[6][:2]))
                 if complete(cuts, 15, 20):
@@ -398,21 +508,41 @@ class History:
                     (m, best_spell_by_inn[1] + best_spell_by_inn[2], mid)
                 )
 
+        # Build historical 50+ drought distribution across the format pool.
+        for pid, seq in self.by_player.items():
+            run_dry = 0
+            had_fifty = False
+            for p_m, p_i, p_f, _, p_key in seq:
+                if p_f["runs"] >= 50:
+                    if run_dry >= 10:
+                        self.fifty_droughts.append(
+                            (p_m, p_i, run_dry, p_key, not had_fifty, p_f["runs"], pid, p_f["player"])
+                        )
+                    run_dry = 0
+                    had_fifty = True
+                else:
+                    run_dry += 1
+
     def match_compare(self, m, value, observations, *, low=False):
         """Compare a match-level count against strictly earlier completed matches."""
         pools = defaultdict(list)
+        m_date = m["date"]
+        m_comp = m["competition"]
+        m_season = m["season"]
+        m_club = m["level"] == "club"
+        m_vkey = m["venue_key"]
         for p, v, key in observations:
-            if p["end_date"] >= m["date"]:
+            if p["end_date"] >= m_date:
                 continue
             row = v, p["date"], key
             pools["format"].append(row)
-            if m["competition"] and m["competition"] == p["competition"]:
+            if m_comp and m_comp == p["competition"]:
                 pools["competition"].append(row)
-                if m["season"] and m["season"] == p["season"]:
+                if m_season and m_season == p["season"]:
                     pools["season"].append(row)
-            if m["level"] == "club" and m["competition"] != p["competition"]:
+            if m_club and m_comp != p["competition"]:
                 continue
-            if m["venue_key"] and m["venue_key"] == p["venue_key"]:
+            if m_vkey and m_vkey == p["venue_key"]:
                 pools["venue"].append(row)
         return {
             k: rank(value, v, low=low, members=self.members) for k, v in pools.items()
@@ -420,67 +550,99 @@ class History:
 
     def compare(self, m, i, value, observations, *, low=False, bowling=False):
         pools = defaultdict(list)
+        m_date = m["date"]
+        m_comp = m["competition"]
+        m_season = m["season"]
+        m_club = m["level"] == "club"
+        m_vkey = m["venue_key"]
+        inn_keys = self._inn_keys
+        pair_key = inn_keys.get((m["match_id"], i["number"])) if inn_keys else None
+        tk, ok = pair_key if pair_key is not None else (side_key(m_comp, i["team"]), side_key(m_comp, i["opponent"]))
         for p, other, v, key in observations:
-            if p["end_date"] >= m["date"]:
+            if p["end_date"] >= m_date:
                 continue
             row = v, p["date"], key
             pools["format"].append(row)
-            if m["competition"] and m["competition"] == p["competition"]:
+            p_comp = p["competition"]
+            if m_comp and m_comp == p_comp:
                 pools["competition"].append(row)
-                if m["season"] and m["season"] == p["season"]:
+                if m_season and m_season == p["season"]:
                     pools["season"].append(row)
-            if m["level"] == "club" and m["competition"] != p["competition"]:
+            if m_club and m_comp != p_comp:
                 continue
-            for key, label in (("team", "team"), ("opponent", "opposition")):
-                if side_key(m["competition"], i[key]) == side_key(
-                    p["competition"], other[key]
-                ):
-                    pools[
-                        ("opposition" if key == "team" else "team")
-                        if bowling
-                        else label
-                    ].append(row)
-            if m["venue_key"] and m["venue_key"] == p["venue_key"]:
+            p_pair = inn_keys.get((p["match_id"], other["number"])) if inn_keys else None
+            ptk, pok = p_pair if p_pair is not None else (side_key(p_comp, other["team"]), side_key(p_comp, other["opponent"]))
+            if tk == ptk:
+                pools["opposition" if bowling else "team"].append(row)
+            if ok == pok:
+                pools["team" if bowling else "opposition"].append(row)
+            if m_vkey and m_vkey == p["venue_key"]:
                 pools["venue"].append(row)
         return {
             k: rank(value, v, low=low, members=self.members) for k, v in pools.items()
         }
 
+    def _bat_format_slice(self, cutoff_date):
+        cached = self._bat_format_cache.get(cutoff_date)
+        if cached is not None:
+            return cached
+        sample = [(v, d, k) for ed, v, d, k in self._bat_all if ed < cutoff_date]
+        if sample:
+            dates = [d for _, d, _ in sample]
+            first, last = min(dates), max(dates)
+            membership = hashlib.sha256("\n".join(k for _, _, k in sample).encode()).hexdigest()
+        else:
+            first = last = membership = ""
+        cached = (sample, first, last, membership)
+        self._bat_format_cache[cutoff_date] = cached
+        return cached
+
     def batting_ranks(self, m, i, f, slot):
         value, pid = f["runs"], f["player_id"]
-        pools = defaultdict(list)
+        m_date = m["date"]
+        m_comp = m["competition"]
+        m_season = m["season"]
+        is_club = m["level"] == "club"
+        scope_comp = m_comp if is_club else None
+        m_vkey = m["venue_key"]
+        inn_keys = self._inn_keys
+        pair_key = inn_keys.get((m["match_id"], i["number"])) if inn_keys else None
+        tk, ok = pair_key if pair_key is not None else (side_key(m_comp, i["team"]), side_key(m_comp, i["opponent"]))
         losing = m["result"] == "win" and m["winner"] == i["opponent"]
         successful_chase = i["number"] == 2 and standard(m) and m["winner"] == i["team"]
+        members = self.members
 
-        def scores():
-            for p, other, batter, position, key in self.batting:
-                if p["end_date"] >= m["date"]:
-                    continue
-                v = batter["runs"]
-                row = v, p["date"], key
-                if batter["player_id"] == pid:
-                    pools["career"].append(row)
-                    if other["opponent"] == i["opponent"]:
-                        pools["player vs opposition"].append(row)
-                if slot and position == slot:
-                    pools["position"].append(row)
-                if losing and p["result"] == "win" and p["winner"] == other["opponent"]:
-                    pools["losing scores"].append(row)
-                    if m["competition"] and m["competition"] == p["competition"]:
-                        pools["competition losing scores"].append(row)
-                if (
-                    successful_chase
-                    and other["number"] == 2
-                    and p["winner"] == other["team"]
-                    and standard(p)
-                ):
-                    pools["successful chase"].append(row)
-                yield p, other, v, key
+        result = {}
+        sample, first, last, membership = self._bat_format_slice(m_date)
+        if sample:
+            result["format"] = _rank_cached(value, sample, first, last, membership, members=members)
 
-        result = self.compare(m, i, value, scores())
-        result.update(
-            {k: rank(value, v, members=self.members) for k, v in pools.items()}
-        )
+        buckets = []
+        if m_comp:
+            buckets.append(("competition", self._bat_comp.get(m_comp)))
+            if m_season:
+                buckets.append(("season", self._bat_season.get((m_comp, m_season))))
+        buckets.append(("team", self._bat_team.get((scope_comp, tk))))
+        buckets.append(("opposition", self._bat_opp.get((scope_comp, ok))))
+        if m_vkey:
+            buckets.append(("venue", self._bat_venue.get((scope_comp, m_vkey))))
+        buckets.append(("career", self._bat_player.get(pid)))
+        buckets.append(("player vs opposition", self._bat_player_opp.get((pid, i["opponent"]))))
+        if slot:
+            buckets.append(("position", self._bat_slot.get(slot)))
+        if losing:
+            buckets.append(("losing scores", self._bat_losing))
+            if m_comp:
+                buckets.append(("competition losing scores", self._bat_comp_losing.get(m_comp)))
+        if successful_chase:
+            buckets.append(("successful chase", self._bat_chase))
+
+        for label, entries in buckets:
+            if not entries:
+                continue
+            r = _rank_bucket(value, entries, m_date, members=members)
+            if r is not None:
+                result[label] = r
         return result
 
 
@@ -969,6 +1131,110 @@ def investigate(
                     detail=detail,
                     strength=3 if (lost and runs >= 100) or important or chase_top3 else 2,
                     is_record=comp_record,
+                )
+            if dry >= 25:
+                maiden = not any(v >= 50 for v in past)
+                drought_start = prior[dry - 1][0]["date"]
+                prev_fifty_date = (
+                    prior[dry][0]["date"] if (not maiden and len(prior) > dry) else None
+                )
+                drought_obs = [
+                    (p_m, p_i, d_len, d_key)
+                    for p_m, p_i, d_len, d_key, *_ in history.fifty_droughts
+                ]
+                drought_ranks = history.compare(m, i, dry, drought_obs)
+                fmt_d = drought_ranks.get("format")
+                fmt_plain = _format_plain(m)
+                longer = sorted(
+                    (
+                        (d_len, p_m, p_i, is_m, d_runs, d_pid, d_player)
+                        for p_m, p_i, d_len, _, is_m, d_runs, d_pid, d_player in history.fifty_droughts
+                        if p_m["end_date"] < m["date"] and d_len > dry
+                    ),
+                    key=lambda x: (-x[0], x[1]["date"]),
+                )[:3]
+                higher_droughts = [
+                    {
+                        "player": resolve_name(d_player, d_pid, names),
+                        "player_id": d_pid,
+                        "drought": d_len,
+                        "maiden": is_m,
+                        "runs": d_runs,
+                        "team": p_i["team"],
+                        "opponent": p_i["opponent"],
+                        "date": p_m["date"],
+                        "match_id": p_m["match_id"],
+                    }
+                    for d_len, p_m, p_i, is_m, d_runs, d_pid, d_player in longer
+                ]
+                pos_note = (
+                    " as an opener"
+                    if position == "opener"
+                    else f" from number {position}"
+                    if position
+                    else ""
+                )
+                if maiden:
+                    d_title = (
+                        f"{label} hit a maiden recorded {fmt_plain} fifty "
+                        f"({mark} off {f['balls']}) in innings {dry + 1}"
+                    )
+                    d_summary = (
+                        f"{label} made {mark} off {f['balls']}{pos_note} against {other} after "
+                        f"{dry} consecutive recorded {fmt_plain} innings below 50 since {drought_start}."
+                    )
+                else:
+                    since_dt = prev_fifty_date or drought_start
+                    d_title = (
+                        f"{label} ended a {dry}-innings wait for a {fmt_plain} fifty "
+                        f"with {mark} off {f['balls']}"
+                    )
+                    d_summary = (
+                        f"{label} made {mark} off {f['balls']}{pos_note} against {other}, ending a run "
+                        f"of {dry} recorded {fmt_plain} innings without a fifty since {since_dt}."
+                    )
+                longer_count = (fmt_d["rank"] - 1) if fmt_d else len(longer)
+                if fmt_d and fmt_d["prior"] >= 10:
+                    if longer_count == 0:
+                        d_why = (
+                            f"Longest drought among {fmt_d['denominator']:,} recorded {fmt_plain} "
+                            f"fifties ending a 10+ innings wait through this match."
+                        )
+                    else:
+                        d_why = (
+                            f"Only {longer_count} of {fmt_d['prior']:,} earlier recorded {fmt_plain} "
+                            f"fifties ending a 10+ innings wait followed a longer drought."
+                        )
+                else:
+                    d_why = (
+                        f"{dry} consecutive recorded {fmt_plain} innings below 50 "
+                        f"before this {mark} off {f['balls']}."
+                    )
+                d_detail = {
+                    **detail,
+                    "drought_length": dry,
+                    "maiden_fifty": maiden,
+                    "drought_start": drought_start,
+                    "previous_fifty_date": prev_fifty_date,
+                    "higher_droughts": higher_droughts,
+                }
+                d_is_record = bool(fmt_d and fmt_d["prior"] >= 50 and fmt_d["rank"] == 1)
+                d_strength = (
+                    3
+                    if (d_is_record or (fmt_d and fmt_d["prior"] >= 25 and fmt_d["rank"] <= 5) or dry >= 50)
+                    else 2
+                )
+                add(
+                    "drought_comeback",
+                    d_title,
+                    d_summary,
+                    d_why,
+                    "Plot innings scores across the drought up to this breakthrough fifty.",
+                    drought_ranks,
+                    pid=pid,
+                    detail=d_detail,
+                    strength=d_strength,
+                    is_record=d_is_record,
                 )
         for bf in figures:
             if bf["wickets"] >= 5:

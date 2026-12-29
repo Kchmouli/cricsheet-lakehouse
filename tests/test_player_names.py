@@ -11,12 +11,14 @@ class PlayerNamesTests(unittest.TestCase):
         self.assertTrue(pn.name_matches_cricsheet("GJ Maxwell", "Glenn Maxwell"))
         self.assertTrue(pn.name_matches_cricsheet("M Kapp", "Marizanne Kapp"))
         self.assertTrue(pn.name_matches_cricsheet("ADS Fletcher", "Andre Fletcher"))
+        self.assertTrue(pn.name_matches_cricsheet("GWHM Perera", "Hasini Perera"))
         self.assertTrue(pn.name_matches_cricsheet("S Luus", "Suné Luus"))
         self.assertTrue(pn.name_matches_cricsheet("Shafali Verma", "Shafali Verma"))
         self.assertTrue(pn.name_matches_cricsheet("GJ Maxwell", "Glenn Maxwell (cricketer)"))
         # Mismatched surname or initial must be rejected
         self.assertFalse(pn.name_matches_cricsheet("GJ Maxwell", "Virat Kohli"))
         self.assertFalse(pn.name_matches_cricsheet("GJ Maxwell", "Adam Maxwell"))
+        self.assertFalse(pn.name_matches_cricsheet("GWHM Perera", "Chamari Perera"))
         self.assertFalse(pn.name_matches_cricsheet("M Kapp", "Laura Wolvaardt"))
 
     def test_validate_entry_requires_https_source_and_consistent_name(self):

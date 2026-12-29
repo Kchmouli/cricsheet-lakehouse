@@ -76,9 +76,14 @@ def name_matches_cricsheet(cricsheet_name, full_name):
     first_letters = re.sub(r"[^A-Za-z]", "", first_raw)
     is_initials = bool(first_letters) and first_letters.isupper() and len(first_letters) <= 4
     if is_initials:
-        # First given name (or any pre-surname given name) should begin with the first initial.
-        initial = first_letters[0].lower()
+        # For 1-2 initials (e.g. 'GJ Maxwell', 'M Kapp'), require the first initial to match.
+        # For 3-4 initials (e.g. Sri Lankan 'GWHM Perera' -> 'Hasini Perera'), any recorded
+        # initial may correspond to the player's commonly used given name.
         pre_surname = f_tokens[:-1] if f_tokens[-1] == c_last else f_tokens
+        if len(first_letters) >= 3:
+            allowed = set(first_letters.lower())
+            return any(tok and tok[0] in allowed for tok in pre_surname)
+        initial = first_letters[0].lower()
         return any(tok.startswith(initial) for tok in pre_surname)
     # Spelled-out given name: first token should match or share a prefix (e.g. Tom/Thomas, Ben/Benjamin).
     c_first = c_tokens[0]

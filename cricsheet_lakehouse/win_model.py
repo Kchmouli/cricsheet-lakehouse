@@ -58,30 +58,123 @@ def fit_logistic(features, labels, weights=None, *, ridge=0.5, max_iter=25):
     w = [0.0] * p
     if weights is None:
         weights = [1.0] * len(features)
+    exp = math.exp
+    pairs = list(zip(features, labels, weights, strict=True))
     for _ in range(max_iter):
-        grad = [0.0] * p
-        hess = [[0.0] * p for _ in range(p)]
-        for x, y, sample_w in zip(features, labels, weights, strict=True):
-            z = sum(wi * xi for wi, xi in zip(w, x, strict=True))
-            prob = _sigmoid(z)
-            err = sample_w * (prob - y)
-            wt = sample_w * max(prob * (1.0 - prob), 1e-6)
+        if p == 4:
+            w0, w1, w2, w3 = w
+            g0 = g1 = g2 = g3 = 0.0
+            h00 = h01 = h02 = h03 = 0.0
+            h11 = h12 = h13 = h22 = h23 = h33 = 0.0
+            for x, y, sw in pairs:
+                x0, x1, x2, x3 = x
+                z = w0 * x0 + w1 * x1 + w2 * x2 + w3 * x3
+                if z >= 0.0:
+                    ez = exp(-40.0 if z > 40.0 else -z)
+                    prob = 1.0 / (1.0 + ez)
+                else:
+                    ez = exp(-40.0 if z < -40.0 else z)
+                    prob = ez / (1.0 + ez)
+                err = sw * (prob - y)
+                pq = prob * (1.0 - prob)
+                wt = sw * (pq if pq > 1e-6 else 1e-6)
+                g0 += err * x0
+                g1 += err * x1
+                g2 += err * x2
+                g3 += err * x3
+                wx0 = wt * x0
+                h00 += wx0 * x0
+                h01 += wx0 * x1
+                h02 += wx0 * x2
+                h03 += wx0 * x3
+                wx1 = wt * x1
+                h11 += wx1 * x1
+                h12 += wx1 * x2
+                h13 += wx1 * x3
+                wx2 = wt * x2
+                h22 += wx2 * x2
+                h23 += wx2 * x3
+                h33 += wt * x3 * x3
+            grad = [g0, g1 + ridge * w1, g2 + ridge * w2, g3 + ridge * w3]
+            hess = [
+                [h00 + 1e-6, h01, h02, h03],
+                [h01, h11 + ridge, h12, h13],
+                [h02, h12, h22 + ridge, h23],
+                [h03, h13, h23, h33 + ridge],
+            ]
+        elif p == 5:
+            w0, w1, w2, w3, w4 = w
+            g0 = g1 = g2 = g3 = g4 = 0.0
+            h00 = h01 = h02 = h03 = h04 = 0.0
+            h11 = h12 = h13 = h14 = h22 = h23 = h24 = h33 = h34 = h44 = 0.0
+            for x, y, sw in pairs:
+                x0, x1, x2, x3, x4 = x
+                z = w0 * x0 + w1 * x1 + w2 * x2 + w3 * x3 + w4 * x4
+                if z >= 0.0:
+                    ez = exp(-40.0 if z > 40.0 else -z)
+                    prob = 1.0 / (1.0 + ez)
+                else:
+                    ez = exp(-40.0 if z < -40.0 else z)
+                    prob = ez / (1.0 + ez)
+                err = sw * (prob - y)
+                pq = prob * (1.0 - prob)
+                wt = sw * (pq if pq > 1e-6 else 1e-6)
+                g0 += err * x0
+                g1 += err * x1
+                g2 += err * x2
+                g3 += err * x3
+                g4 += err * x4
+                wx0 = wt * x0
+                h00 += wx0 * x0
+                h01 += wx0 * x1
+                h02 += wx0 * x2
+                h03 += wx0 * x3
+                h04 += wx0 * x4
+                wx1 = wt * x1
+                h11 += wx1 * x1
+                h12 += wx1 * x2
+                h13 += wx1 * x3
+                h14 += wx1 * x4
+                wx2 = wt * x2
+                h22 += wx2 * x2
+                h23 += wx2 * x3
+                h24 += wx2 * x4
+                wx3 = wt * x3
+                h33 += wx3 * x3
+                h34 += wx3 * x4
+                h44 += wt * x4 * x4
+            grad = [g0, g1 + ridge * w1, g2 + ridge * w2, g3 + ridge * w3, g4 + ridge * w4]
+            hess = [
+                [h00 + 1e-6, h01, h02, h03, h04],
+                [h01, h11 + ridge, h12, h13, h14],
+                [h02, h12, h22 + ridge, h23, h24],
+                [h03, h13, h23, h33 + ridge, h34],
+                [h04, h14, h24, h34, h44 + ridge],
+            ]
+        else:
+            grad = [0.0] * p
+            hess = [[0.0] * p for _ in range(p)]
+            for x, y, sample_w in pairs:
+                z = sum(wi * xi for wi, xi in zip(w, x, strict=True))
+                prob = _sigmoid(z)
+                err = sample_w * (prob - y)
+                wt = sample_w * max(prob * (1.0 - prob), 1e-6)
+                for i in range(p):
+                    xi = x[i]
+                    grad[i] += err * xi
+                    hi = hess[i]
+                    wxi = wt * xi
+                    for j in range(i, p):
+                        hi[j] += wxi * x[j]
             for i in range(p):
-                xi = x[i]
-                grad[i] += err * xi
-                hi = hess[i]
-                wxi = wt * xi
-                for j in range(i, p):
-                    hi[j] += wxi * x[j]
-        for i in range(p):
-            for j in range(i):
-                hess[i][j] = hess[j][i]
-            # Do not shrink intercept (index 0).
-            if i > 0:
-                grad[i] += ridge * w[i]
-                hess[i][i] += ridge
-            else:
-                hess[i][i] += 1e-6
+                for j in range(i):
+                    hess[i][j] = hess[j][i]
+                # Do not shrink intercept (index 0).
+                if i > 0:
+                    grad[i] += ridge * w[i]
+                    hess[i][i] += ridge
+                else:
+                    hess[i][i] += 1e-6
         step = _solve_linear(hess, grad)
         w = [wi - si for wi, si in zip(w, step, strict=True)]
         if max(abs(si) for si in step) < 1e-6:
@@ -304,19 +397,30 @@ class WinModel:
         chase_bias = chase_rate - 0.5
         return [1.0, z_margin, rrr_gap, wkts_left, chase_bias]
 
-    def win_prob(self, innings_no, over_no, score, wickets_down, venue, target=None):
+    def win_prob(
+        self, innings_no, over_no, score, wickets_down, venue, target=None,
+        *, vpar_override=None, chase_override=None,
+    ):
         """Return P(batting-first team wins) in [0.0, 1.0] for any over boundary."""
         if innings_no == 1:
-            feats = self._inn1_features(over_no, score, wickets_down, venue)
-            return _sigmoid(sum(b * x for b, x in zip(self.beta1, feats, strict=True)))
+            f0, f1, f2, f3 = self._inn1_features(
+                over_no, score, wickets_down, venue,
+                vpar_override=vpar_override, chase_override=chase_override,
+            )
+            b0, b1, b2, b3 = self.beta1
+            return _sigmoid(b0 * f0 + b1 * f1 + b2 * f2 + b3 * f3)
         if target is None:
             raise ValueError("Target required for innings 2 win probability")
         if score >= target:
             return 0.0  # Chasing side already won -> Bat1 win prob = 0
         if wickets_down >= 10 or over_no >= self.quota:
             return 1.0  # Chasing side fell short -> Bat1 win prob = 1
-        feats = self._inn2_features(over_no, score, wickets_down, venue, target)
-        p_chase = _sigmoid(sum(b * x for b, x in zip(self.beta2, feats, strict=True)))
+        f0, f1, f2, f3, f4 = self._inn2_features(
+            over_no, score, wickets_down, venue, target,
+            vpar_override=vpar_override, chase_override=chase_override,
+        )
+        b0, b1, b2, b3, b4 = self.beta2
+        p_chase = _sigmoid(b0 * f0 + b1 * f1 + b2 * f2 + b3 * f3 + b4 * f4)
         return 1.0 - p_chase
 
     def trace_match(self, db, match_id):
@@ -583,20 +687,32 @@ def fit(db, canonical_fmt, gender, before_date, *, train_years=5, venue_prior=10
 
     # Record training-set distribution of max single-over |WPA| per match for historical rarity.
     swings = []
+    wp_fn = model.win_prob
     for m in matches:
         venue = m["venue"]
+        vpar = model.venue_par(venue)
+        vch = model.venue_chase_rate(venue)
         max_sw = 0.0
-        prev_wp = model.win_prob(1, 0, 0, 0, venue)
+        prev_wp = wp_fn(1, 0, 0, 0, venue, vpar_override=vpar, chase_override=vch)
         for ov in sorted(m["prog1"]):
             sc, fl, _ = m["prog1"][ov]
-            wp = model.win_prob(1, ov, sc, fl, venue)
-            max_sw = max(max_sw, abs(wp - prev_wp))
+            wp = wp_fn(1, ov, sc, fl, venue, vpar_override=vpar, chase_override=vch)
+            diff = wp - prev_wp
+            if diff < 0.0:
+                diff = -diff
+            if diff > max_sw:
+                max_sw = diff
             prev_wp = wp
-        prev_wp = model.win_prob(2, 0, 0, 0, venue, target=m["target"])
+        tgt = m["target"]
+        prev_wp = wp_fn(2, 0, 0, 0, venue, target=tgt, vpar_override=vpar, chase_override=vch)
         for ov in sorted(m["prog2"]):
             sc, fl, _ = m["prog2"][ov]
-            wp = model.win_prob(2, ov, sc, fl, venue, target=m["target"])
-            max_sw = max(max_sw, abs(wp - prev_wp))
+            wp = wp_fn(2, ov, sc, fl, venue, target=tgt, vpar_override=vpar, chase_override=vch)
+            diff = wp - prev_wp
+            if diff < 0.0:
+                diff = -diff
+            if diff > max_sw:
+                max_sw = diff
             prev_wp = wp
         swings.append(max_sw)
     model.max_swing_dist = sorted(swings)

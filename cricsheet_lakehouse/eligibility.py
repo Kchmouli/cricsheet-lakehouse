@@ -2,6 +2,7 @@
 
 from collections import Counter
 from fractions import Fraction
+from functools import lru_cache
 from typing import NamedTuple
 
 
@@ -85,6 +86,7 @@ def franchise_names(competition, team):
     return (team,)
 
 
+@lru_cache(maxsize=4096)
 def team_key(competition, team):
     names = franchise_names(competition, team)
     return names[0].casefold() if names else ""
@@ -99,6 +101,7 @@ VENUE_ALIASES = {
 }
 
 
+@lru_cache(maxsize=4096)
 def canonical_venue(venue):
     """Map reviewed city renames while preserving distinct grounds with shared prefixes."""
     if not venue:

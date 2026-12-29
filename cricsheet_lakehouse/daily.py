@@ -990,6 +990,15 @@ def pick_html(i, item, *, compact=False):
                     f"({sp['legal_balls']} legal balls, {sp['dots']} dots, {sp['boundaries']} boundaries)</small>"
                 )
             parts.append("</details>")
+        if ev.get("higher_droughts"):
+            parts.append("<details><summary>Longest comparable droughts</summary>")
+            for hd in ev["higher_droughts"]:
+                kind_lbl = "maiden fifty" if hd.get("maiden") else "between fifties"
+                parts.append(
+                    f"<small>{esc(hd['player'])} · {hd['drought']} innings ({kind_lbl}) before {hd['runs']} "
+                    f"for {esc(hd['team'])} vs {esc(hd['opponent'])} · {esc(hd['date'])} (match {esc(hd['match_id'])})</small>"
+                )
+            parts.append("</details>")
         if ev.get("duels"):
             parts.append("<details><summary>Against each bowler</summary>")
             for duel in ev["duels"]:
@@ -1023,6 +1032,16 @@ def pick_html(i, item, *, compact=False):
         parts.append(
             f"<small>Research only. Match {esc(item['subject'])}, innings {item['spells'][0]['innings']}, "
             f"{esc(item['window'])}. Fixed over window in a standard T20. Check prior posts.</small>"
+        )
+    elif item["kind"] == "matchup":
+        ev = item["evidence"][0]
+        avg_txt = f" · avg {ev['avg']:.1f}" if ev.get("avg") is not None else ""
+        parts.append(
+            f"<small>Head-to-head ({esc(item['first'])} to {esc(item['date'])}, {ev['games']} matches): "
+            f"{ev['runs']} runs off {ev['balls']} balls · {ev['dismissals']} "
+            f"{'dismissal' if ev['dismissals'] == 1 else 'dismissals'} · SR {ev['sr']:.1f}{avg_txt}. "
+            f"Active players (last 18 months); minimum 24 balls and 3 games. "
+            f"Match IDs {esc(', '.join(item['matches']))}.</small>"
         )
     elif item["kind"] == "bowling":
         parts.append(
