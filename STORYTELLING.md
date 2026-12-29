@@ -62,7 +62,7 @@ change the examples. Keep the evidence JSON with the report.
 
 ## On-demand career milestones
 
-The segments array reports the difference in batting innings between each pair of consecutive milestones in request order. With three or more milestones, the thread highlights a stretch accounting for more than half the gain only if the same player trails at every checkpoint and the gap shrinks each time.
+The segments array reports the difference in batting or bowling innings between each pair of consecutive milestones in request order. With three or more milestones, the thread highlights a stretch accounting for more than half the gain only if the same player trails at every checkpoint and the gap shrinks each time.
 
 Run `python -m cricsheet_lakehouse.on_demand career "X thread on A vs B Test milestones" --evidence data/landmarks.json`.
 Replace thread with post for one comparison. Use full player names in the
@@ -80,7 +80,13 @@ measure distance between milestone innings. Check each reference manually.
 The command validates structure and arithmetic, never live totals or
 source authority. It produces text research without graphics or approval.
 
-An optional snapshot object supplies players in the original order,
+For bowling, request `X thread on A vs B Test wicket milestones`. Replace
+`runs` with `wickets` and `innings` with `bowling_innings` in every landmark.
+Use cumulative innings bowled at each crossing. If a source only gives
+matches, hold the comparison. Output arrays follow the requested player
+order and `innings_type` identifies the discipline.
+
+For runs only, an optional snapshot object supplies players in the original order,
 format, player_id for the first player, before (exclusive ISO match start
 date), totals (challenger then benchmark), source and record_source on
 distinct HTTPS hosts. Use a cutoff between completed fixtures. Confirm

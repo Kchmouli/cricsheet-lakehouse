@@ -35,6 +35,32 @@ class Career(unittest.TestCase):
         result = compose("post B versus A Test run milestones", self.data)
         self.assertEqual(result["interval_innings"], [71, 61])
         self.assertEqual(len(result["posts"]), 1)
+        self.assertIn("10,000 to 13,000 Test runs", result["posts"][0])
+
+    def test_bowling(self):
+        self.data["landmarks"] = [
+            dict(wickets=w, bowling_innings=counts, source="https://example.org/w")
+            for w, counts in [(50, [20, 15]), (100, [36, 34]), (150, [54, 53])]]
+        result = compose("X thread on B vs A Test wicket milestones", self.data)
+        self.assertEqual(result["interval_innings"], [38, 34])
+        self.assertEqual(result["segments"][0]["innings"], [19, 16])
+        self.assertIn("50 Test wickets in 15 bowling innings", result["posts"][1])
+        self.assertIn("A made up 4 innings", result["posts"][-1])
+        post = compose("post A vs B Test bowling milestones", self.data)
+        self.assertIn("150 Test wickets", post["posts"][0])
+        with self.assertRaises(ValueError):
+            compose("post A vs B Test run milestones", self.data)
+
+    def test_bowling_evidence(self):
+        request = "post A vs B ODI wicket milestones"
+        row = dict(wickets=50, bowling_innings=[30, 35], source="https://example.org/w")
+        for wrong in (dict(matches=[60, 65]), dict(innings=[60, 65]),
+                      dict(bowling_innings=[29, 70]), dict(bowling_innings=[60, 65], runs=100)):
+            data = dict(self.data, format="ODI", landmarks=[row, dict(wickets=100, **wrong)])
+            with self.assertRaises(ValueError):
+                compose(request, data)
+        with self.assertRaisesRegex(ValueError, "runs only"):
+            compose(request, dict(self.data, snapshot={}))
 
     def test_invalid(self):
         for what in ("A vs A Test", "A vs B ODI", "A vs C Test"):

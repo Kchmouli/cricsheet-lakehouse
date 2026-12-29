@@ -7,7 +7,7 @@ in Git history or linked reports. No private usage readings.
 ## 2026-12-29 | Career comparison
 
 Historical X text from sourced milestone innings. Root and Tendulkar
-example stays private. Pre-Centurion gap checked against the catalog. Six career tests passed, including reversed order and a lead change. The private v4 example identifies the largest gain. Live gap held.
+example stays private. Pre-Centurion gap checked against the catalog. Eight career tests passed with synthetic bowling checks, including reversed order and a lead change. The private v4 example identifies the largest gain. Live gap held.
 
 ## 2026-12-29 | Story diversity across days
 

@@ -44,11 +44,17 @@ def record_gap(data, catalog):
 
 def compose(request, data, catalog=Path("data/analytics.sqlite")):
     match = re.fullmatch(r"(?:generate |write )?(?:an? )?(?:X )?(thread|post) (?:about |on )?"
-                         r"(.+?) (?:vs\.?|versus|and) (.+?) (Test|ODI|T20I) (?:run )?milestones[.?]?",
+                         r"(.+?) (?:vs\.?|versus|and) (.+?) (Test|ODI|T20I) (?:(run|wicket|bowling) )?milestones[.?]?",
                          " ".join(request.split()), re.I)
     if not match:
         raise ValueError("Try 'X thread on Player A vs Player B Test run milestones'")
-    mode, one, two, fmt = match.groups()
+    mode, one, two, fmt, kind = match.groups()
+    bowling = (kind or "run").lower() in ("wicket", "bowling")
+    metric = "wickets" if bowling else "runs"
+    discipline = "bowling" if bowling else "batting"
+    count_key = "bowling_innings" if bowling else "innings"
+    if bowling and "snapshot" in data:
+        raise ValueError("Dated record gaps currently support runs only")
     names = data["players"]
     if (not isinstance(names, list) or len(names) != 2 or not all(isinstance(x, str) and x.strip() for x in names)
             or one.casefold() == two.casefold() or data["format"].lower() != fmt.lower()
@@ -62,10 +68,14 @@ def compose(request, data, catalog=Path("data/analytics.sqlite")):
     previous = [0, 0, 0]
     evidence = []
     for row in rows:
-        values = row["innings"]
+        if (metric not in row or count_key not in row
+                or any(k in row for k in {"runs", "wickets", "matches", "innings", "bowling_innings"}
+                       - {metric, count_key})):
+            raise ValueError(f"Use {metric} and {count_key} for every milestone")
+        values = row[count_key]
         if not isinstance(values, list) or len(values) != 2:
-            raise ValueError("Two batting innings counts required")
-        current = [row["runs"], *values]
+            raise ValueError(f"Two {discipline} innings counts required")
+        current = [row[metric], *values]
         if (any(type(x) is not int or x <= 0 for x in current)
                 or current[0] <= previous[0] or any(x < y for x, y in zip(current, previous))):
             raise ValueError("Check milestone order and cumulative innings")
@@ -74,21 +84,21 @@ def compose(request, data, catalog=Path("data/analytics.sqlite")):
             raise ValueError("Supply a reference URL for each milestone")
         previous = current
         x, y = (values[i] for i in order)
-        evidence.append(dict(runs=current[0], innings=[x, y], difference=x-y, source=row["source"]))
+        evidence.append({metric: current[0], "innings": [x, y], "difference": x-y, "source": row["source"]})
     first, last = evidence[0], evidence[-1]
-    start, finish = first["runs"], last["runs"]
+    start, finish = first[metric], last[metric]
     x, y = (last["innings"][i] - first["innings"][i] for i in range(2))
     unit = data["format"]
-    span = f"{start:,} to {finish:,} {unit} runs"
+    span = f"{start:,} to {finish:,} {unit} {metric}"
     if x == y:
-        comparison = f"{a} and {b} each took another {x} batting innings to go from {span}."
+        comparison = f"{a} and {b} each took another {x} {discipline} innings to go from {span}."
     else:
         fast, slow = (a, b) if x < y else (b, a)
         comparison = (f"From {span}, {fast} needed {abs(y-x)} fewer innings than {slow}. "
                       f"That stretch took {min(x,y)} innings for {fast} and {max(x,y)} for {slow}.")
     def checkpoint(row):
         n, m = row["innings"]
-        return (f"{a} reached {row['runs']:,} {unit} runs in {n} innings. {b} got there in {m}."
+        return (f"{a} reached {row[metric]:,} {unit} {metric} in {n} {discipline} innings. {b} got there in {m}."
                 + (f" A gap of {abs(n-m)} innings." if n != m else " Level on innings."))
     posts = [f"Who moved faster from {span}? {a} or {b}?"]
     posts.extend(checkpoint(row) for row in evidence)
@@ -99,12 +109,12 @@ def compose(request, data, catalog=Path("data/analytics.sqlite")):
                      f"{ahead} reached the mark in innings No. {min(last['innings'])}, "
                      f"{behind} in No. {max(last['innings'])}.")
         if abs(first["difference"]) > abs(last["difference"]):
-            comparison = (f"The gap narrowed because {behind} needed {abs(x-y)} fewer innings "
-                          f"between those milestones. {min(x,y)} innings compared with {max(x,y)}.")
+            comparison = (f"{behind} needed {abs(x-y)} fewer innings "
+                          f"than {ahead} from {span}. {min(x,y)} innings compared with {max(x,y)}.")
     segments = []
     for left, right in zip(evidence, evidence[1:]):
         counts = [end - begin for begin, end in zip(left["innings"], right["innings"])]
-        segments.append(dict(start=left["runs"], end=right["runs"], innings=counts,
+        segments.append(dict(start=left[metric], end=right[metric], innings=counts,
                              difference=counts[0] - counts[1]))
     if len(segments) > 1:
         for i, segment in enumerate(segments[:-1], 2):
@@ -134,7 +144,7 @@ def compose(request, data, catalog=Path("data/analytics.sqlite")):
         posts = [f"{i}/{len(posts)} {t}" for i, t in enumerate(posts, 1)]
     if any(sum(1 if c.isascii() else 2 for c in text) > 280 for text in posts):
         raise ValueError("Copy exceeds the X text budget")
-    return dict(request=request, players=[a,b], format=unit, posts=posts, evidence=evidence,
+    return dict(request=request, players=[a,b], format=unit, metric=metric, innings_type=discipline, posts=posts, evidence=evidence,
                 interval_innings=[x,y], segments=segments, snapshot=snapshot, status="research only",
                 limits="Historical evidence only. Verify references manually. No live gap or publication approval.")
 
