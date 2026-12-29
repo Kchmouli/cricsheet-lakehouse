@@ -1,3 +1,44 @@
+# 0.7.1 | Historical form, toss, knockout, bowling spells and critical insights
+
+- **Explorer analytics (`/v1/form-cycles`, `/v1/toss`, `/v1/knockout`, `/v1/bowling-spells`):**
+  Inspect rolling batting/bowling form windows against strictly prior self and peer
+  baselines, venue-matched toss and bat/field splits, edition-scoped knockout versus
+  group performance (with opponent filtering), and on-demand delivery-verified bowling
+  spells with return-spell detection, entry pressure and 95% Wilson intervals.
+- **Schema 9 catalog & descriptive analytics:** Store canonical venue keys, toss
+  metadata, verified tournament stages, sub-phase splits (`team_phases`), and final
+  match completion dates (`end_date`) so historical form cutoffs exclude unfinished
+  multi-day matches. Added `descriptive_analytics.py` (batting order reconstruction
+  with retired-hurt returns, toss advantage, knockout comparisons and form cycles),
+  `bowling_spells.py` (charged runs, mid-over replacements, DLS/shortened isolation),
+  and opponent/country/domestic support in `locations.py`.
+- **Critical & flagship daily insights:** Added pure-stdlib time-safe Expected Runs
+  and Win Probability (`win_model.py`), Turning Point (`WPA`), historically ranked
+  Impact Above Expectation (`RAE`), multi-match Repeat Patterns (`flagship_insights.py`),
+  and chronological deep-research threads (`critical_insights.py`) integrated into
+  daily ranking, `review.html` and `Open Review.cmd`.
+- **Automated historical regression:** Added `python -m cricsheet_lakehouse.regression`
+  (and `--check`) to verify pinned archives, schema 9 baselines and isolated
+  version-zero Gold/Silver links without mutating original snapshots.
+
+## Upgrading from 0.7.0
+
+Keep your original landing archives and incremental state. Stop Explorer,
+upgrade the package or checkout, then run `python -m cricsheet_lakehouse.catalog`
+once to upgrade your local SQLite catalog in place to schema 9 (backfilling
+match context, sub-phases and completion dates from pinned archives). Refresh
+the optional insight store (`python -m cricsheet_lakehouse.insight_store`) if
+used.
+
+```sh
+python -m cricsheet_lakehouse.catalog
+python -m cricsheet_lakehouse.api --open
+python -m cricsheet_lakehouse.regression --check
+```
+
+Match data, local review logs and private themes stay excluded from the
+distribution. Publishing and platform approval remain manual.
+
 # 0.7.0 | On-demand cricket research and local drafts
 
 - Query a player, match, team pairing or competition from the latest
