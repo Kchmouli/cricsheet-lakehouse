@@ -15,6 +15,22 @@ class Career(unittest.TestCase):
         self.assertEqual(len(result["posts"]), 4)
         self.assertIn("A needed 10 fewer", result["posts"][-1])
 
+    def test_segments(self):
+        self.data["landmarks"].insert(1, dict(runs=12000, innings=[261, 247],
+                                             source="https://example.org/c"))
+        for pair, expected in [("A vs B", [[43, 52], [18, 19]]),
+                               ("B vs A", [[52, 43], [19, 18]])]:
+            result = compose(f"thread {pair} Test milestones", self.data)
+            self.assertEqual([s["innings"] for s in result["segments"]], expected)
+            self.assertIn("A made up 10 innings on B", result["posts"][-1])
+            self.assertIn("9 of those came between 10,000 and 12,000", result["posts"][-1])
+
+    def test_lead_change(self):
+        self.data["landmarks"].insert(1, dict(runs=12000, innings=[245, 247],
+                                             source="https://example.org/c"))
+        result = compose("thread A vs B Test milestones", self.data)
+        self.assertNotIn("made up", result["posts"][-1])
+
     def test_reverse(self):
         result = compose("post B versus A Test run milestones", self.data)
         self.assertEqual(result["interval_innings"], [71, 61])

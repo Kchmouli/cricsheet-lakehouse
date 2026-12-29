@@ -101,6 +101,25 @@ def compose(request, data, catalog=Path("data/analytics.sqlite")):
         if abs(first["difference"]) > abs(last["difference"]):
             comparison = (f"The gap narrowed because {behind} needed {abs(x-y)} fewer innings "
                           f"between those milestones. {min(x,y)} innings compared with {max(x,y)}.")
+    segments = []
+    for left, right in zip(evidence, evidence[1:]):
+        counts = [end - begin for begin, end in zip(left["innings"], right["innings"])]
+        segments.append(dict(start=left["runs"], end=right["runs"], innings=counts,
+                             difference=counts[0] - counts[1]))
+    if len(segments) > 1:
+        for i, segment in enumerate(segments[:-1], 2):
+            p, q = segment["innings"]
+            posts[i] = (f"From {segment['start']:,} to {segment['end']:,}, "
+                        f"{a} took {p} innings and {b} took {q}.")
+        gaps = [abs(row["difference"]) for row in evidence]
+        if (all(row["difference"] * first["difference"] > 0 for row in evidence)
+                and all(u > v for u, v in zip(gaps, gaps[1:]))):
+            gains = [u - v for u, v in zip(gaps, gaps[1:])]
+            best = max(gains)
+            if best * 2 > sum(gains):
+                peak = segments[gains.index(best)]
+                comparison = (f"{behind} made up {sum(gains)} innings on {ahead} from {span}. "
+                              f"{best} of those came between {peak['start']:,} and {peak['end']:,}.")
     posts.append(comparison)
     snapshot = record_gap(data, catalog) if "snapshot" in data else None
     if snapshot:
@@ -116,7 +135,7 @@ def compose(request, data, catalog=Path("data/analytics.sqlite")):
     if any(sum(1 if c.isascii() else 2 for c in text) > 280 for text in posts):
         raise ValueError("Copy exceeds the X text budget")
     return dict(request=request, players=[a,b], format=unit, posts=posts, evidence=evidence,
-                interval_innings=[x,y], snapshot=snapshot, status="research only",
+                interval_innings=[x,y], segments=segments, snapshot=snapshot, status="research only",
                 limits="Historical evidence only. Verify references manually. No live gap or publication approval.")
 
 
