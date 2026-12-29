@@ -566,6 +566,8 @@ def story_subject(c):
         return "match", c["subject"]
     if c["kind"] == "critical" and c["topic"] == "repeat_pattern":
         return "pattern", c["subject"]
+    if c["kind"] == "critical" and c["topic"] in ("toss_bias", "knockout_split", "form_cycle"):
+        return "descriptive", c["subject"]
     kind = "match" if c["kind"] in ("milestone", "discovery", "critical") else c["kind"]
     return kind, c["subject"]
 
@@ -596,7 +598,7 @@ def reviewed_subjects(root, today):
 
 
 def shortlist(
-    root, limit=5, term="", platform=None, days=None, *, mix=False, fixtures=(), recent=None, scheduled=(), achievements=(), archives=()
+    root, limit=5, term="", platform=None, days=None, *, mix=False, fixtures=(), recent=None, scheduled=(), achievements=(), archives=(), review_day=None
 ):
     if not 1 <= limit <= 10:
         raise ValueError("Choose 1 to 10 leads")
@@ -831,7 +833,7 @@ def shortlist(
         candidate["fixture_link"] = (candidate["gender"], candidate["format"], team) in teams
         candidate["competition_link"] = team in linked.get(candidate["subject"], ())
     pool.extend(milestones)
-    seen, topic_costs = review_history(root, today) if mix else (set(), Counter())
+    seen, topic_costs = review_history(root, review_day or today) if mix else (set(), Counter())
     excluded = {story_subject(c) for c in pool if story_subject(c) in seen} if seen else set()
     if excluded:
         pool = [c for c in pool if story_subject(c) not in excluded]
@@ -885,7 +887,9 @@ def shortlist(
             if counts["matchup", pair]:
                 result["repeated matchup"] = -12 * counts["matchup", pair]
         elif c["fixture_link"]:
-            result["scheduled team"] = 18 if c["topic"] == "repeat_pattern" else 12
+            result["scheduled team"] = (
+                18 if c["topic"] in ("repeat_pattern", "toss_bias", "knockout_split", "form_cycle") else 12
+            )
         if mix and c["kind"] == "match":
             if c["story_points"]:
                 result["story context"] = c["story_points"]
@@ -996,7 +1000,7 @@ def shortlist(
         c.pop("_lead", None)
         if (
             c["kind"] in ("match", "critical", "discovery", "bowling", "milestone")
-            and c.get("topic") != "repeat_pattern"
+            and c.get("topic") not in ("repeat_pattern", "toss_bias", "knockout_split", "form_cycle")
             and c.get("date")
             and (today - date.fromisoformat(c["date"])).days > 30
         ):

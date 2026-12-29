@@ -60,6 +60,9 @@ def insight_keys(folder):
     data = json.loads(file.read_text(encoding="utf-8"))
     if "recap" in data:
         claims = data["evidence"]["leads"]
+    elif "critical_draft" in data and file.name == "story.json":
+        cfg = data["critical_draft"]
+        claims = [{"match_id": cfg["match_id"], "topic": cfg["topic"], "sha256": cfg["sha256"]}]
     elif "match_id" in data and file.name == "story.json":
         claims = [{k: data.get(k) for k in ("match_id", "mode", "player")}]
     elif file.name == "story.json":

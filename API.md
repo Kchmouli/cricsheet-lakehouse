@@ -349,7 +349,7 @@ not estimate the causal effect of preserving wickets or predict a live result.
 
 ## Batter pressure
 
-Refresh the catalog to schema 5 as described under Chase pressure. In
+Refresh the catalog (`python -m cricsheet_lakehouse.catalog`, schema 5+ / current schema 9) as described under Chase pressure. In
 **Insights > Batter pressure**, choose a required rate and minimum balls
 faced. Select a name to see all observed bands, including smaller samples.
 
@@ -376,7 +376,7 @@ does not control for wickets, opposition or stage of the chase.
 
 ## Local IPL discovery
 
-From a checkout with a schema 5 catalog, run either command locally.
+From a checkout with a refreshed local catalog (schema 5+ / current schema 9), run either command locally.
 
 ```sh
 python -m cricsheet_lakehouse.discover
@@ -539,7 +539,7 @@ The sensitivity range is not a confidence interval.
 ### Finishing under pressure
 
 Run `python -m cricsheet_lakehouse.discover --topic finishing --archive path/to/source.zip`.
-Use a refreshed schema 5 catalog and repeat the archive option for revisions.
+Use a refreshed local catalog (schema 5+ / current schema 9) and repeat the archive option for revisions.
 Review history and JSON match evidence are available as for other topics.
 
 Use [standard chases](#batter-pressure) and only deliveries in overs 19

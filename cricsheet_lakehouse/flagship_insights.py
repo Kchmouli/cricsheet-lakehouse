@@ -15,7 +15,7 @@ from datetime import date, timedelta
 from pathlib import Path
 from zipfile import BadZipFile
 
-from . import win_model as wm
+from . import descriptive_analytics as da, win_model as wm
 from .discover import sources
 from .eligibility import (
     TOP_MEN_INTL,
@@ -902,6 +902,270 @@ def detect_repeat_patterns(db, today, *, fixtures=(), min_games=6, lookback_days
             seen_tp.add(key)
             best_by_team.append(pat)
     return best_by_team
+
+
+def detect_descriptive_insights(db, today, *, fixtures=()):
+    """Surface fixture-relevant v0.7.1 descriptive insights (toss bias, knockouts, form cycles)."""
+    if not fixtures:
+        return []
+    if not db.execute(
+        "SELECT 1 FROM sqlite_master WHERE type='table' AND name='match_context'"
+    ).fetchone():
+        return []
+
+    results = []
+    seen_toss = set()
+    seen_ko = set()
+    seen_form_scopes = set()
+    cutoff_iso = today.isoformat()
+    active_since = (today - timedelta(days=180)).isoformat()
+
+    for row in fixtures:
+        if row.get("kind") == "evergreen":
+            continue
+        level = row.get("level")
+        fmt = row.get("format")
+        gender = row.get("gender")
+        comp = row.get("competition") if level == "club" else None
+        if not level or not fmt or not gender:
+            continue
+        cfmt = canonical_format(fmt, level)
+        scope_name = comp if comp else display_format(fmt, level, gender)
+
+        # 1. Venue toss bias (limited-overs competitions/formats)
+        toss_key = (cfmt, gender, comp)
+        if cfmt in ("T20", "IT20", "ODI") and toss_key not in seen_toss:
+            seen_toss.add(toss_key)
+            try:
+                t_res = da.toss_advantage(
+                    db, cfmt, gender, competition=comp, before=today,
+                    min_matches=40, min_venue_matches=20,
+                )
+            except ValueError:
+                t_res = None
+            if t_res and t_res["by_venue"]:
+                best_v = max(t_res["by_venue"], key=lambda v: abs(v["chase_rate_vs_scope"]))
+                delta = best_v["chase_rate_vs_scope"]
+                if abs(delta) >= 0.08:
+                    chase_bias = delta > 0
+                    ov = t_res["overall"]
+                    rate = best_v["chase_win_rate"] if chase_bias else best_v["bat_first_win_rate"]
+                    base_rate = ov["chase_win_rate"] if chase_bias else ov["bat_first_win_rate"]
+                    wins = round(rate * best_v["matches"])
+                    latest_row = db.execute(
+                        """SELECT max(m.date), min(m.date) FROM matches m
+                           JOIN match_context mc USING(match_id)
+                           WHERE mc.canonical_format=? AND m.gender=? AND mc.venue_key=?
+                             AND (? IS NULL OR m.competition=?) AND m.date < ?""",
+                        (cfmt, gender, best_v["venue"], comp, comp, cutoff_iso),
+                    ).fetchone()
+                    last_dt, first_dt = (latest_row[0], latest_row[1]) if latest_row and latest_row[0] else (cutoff_iso, cutoff_iso)
+                    side_label = "Chasing" if chase_bias else "Batting first"
+                    headline = f"{side_label} wins {rate * 100:.0f}% at {best_v['venue']} in {scope_name}"
+                    summary = (
+                        f"Across {best_v['matches']} decisive {scope_name} matches at {best_v['venue']}, "
+                        f"{side_label.lower()} sides won {rate * 100:.1f}% ({wins}/{best_v['matches']}). "
+                        f"That sits {abs(delta) * 100:.1f} points above the {scope_name} baseline of "
+                        f"{base_rate * 100:.1f}% across {ov['matches']:,} matches."
+                    )
+                    why = (
+                        f"Toss winners chose to field {best_v['chose_field_share'] * 100:.0f}% of the time "
+                        f"at {best_v['venue']} (uncontested and revised games excluded)."
+                    )
+                    dev = min(35, abs(delta) * 180)
+                    lev = 15
+                    rar = min(20, round(abs(delta) * 110))
+                    stab = min(20, round(min(1.0, best_v["matches"] / 50) * 15 + 5))
+                    points, total_score = _score(dev, lev, rar, stab)
+                    results.append(
+                        {
+                            "topic": "toss_bias",
+                            "category": "Toss analysis",
+                            "subject": f"toss:{cfmt}:{gender}:{comp or 'intl'}:{best_v['venue']}",
+                            "team": row.get("team") or "",
+                            "competition": scope_name,
+                            "gender": gender,
+                            "format": "T20" if cfmt == "IT20" else cfmt,
+                            "level": level,
+                            "date": last_dt,
+                            "first_date": first_dt,
+                            "matches": [],
+                            "headline": headline,
+                            "summary": summary,
+                            "why": why,
+                            "basis": f"Venue-matched toss outcomes ({best_v['matches']} decisive matches vs {ov['matches']:,} baseline)",
+                            "points": points,
+                            "score": total_score,
+                            "calculation": {"venue": best_v, "overall": ov},
+                        }
+                    )
+
+        # 2. Knockout vs group win-rate contrast for scheduled teams
+        for side_key in ("team", "opponent"):
+            team_name = row.get(side_key)
+            if not team_name:
+                continue
+            ko_key = (cfmt, gender, comp, team_name)
+            if ko_key in seen_ko:
+                continue
+            seen_ko.add(ko_key)
+            try:
+                k_res = da.knockout_performance(
+                    db, canonical_fmt=cfmt, gender=gender, competition=comp,
+                    team=team_name, before=today, min_ko_matches=5, min_group_matches=15,
+                )
+            except ValueError:
+                k_res = None
+            if k_res and k_res["eligible"] and k_res["knockout_minus_group_win_rate"] is not None:
+                delta = k_res["knockout_minus_group_win_rate"]
+                if abs(delta) >= 0.10:
+                    ko, grp = k_res["knockout"], k_res["group"]
+                    latest_row = db.execute(
+                        """SELECT max(m.date), min(m.date) FROM matches m
+                           JOIN match_context mc USING(match_id)
+                           WHERE mc.canonical_format=? AND m.gender=?
+                             AND (m.team1=? OR m.team2=?)
+                             AND (? IS NULL OR m.competition=?) AND m.date < ?""",
+                        (cfmt, gender, team_name, team_name, comp, comp, cutoff_iso),
+                    ).fetchone()
+                    last_dt, first_dt = (latest_row[0], latest_row[1]) if latest_row and latest_row[0] else (cutoff_iso, cutoff_iso)
+                    verb = "lift" if delta > 0 else "drop"
+                    headline = f"{team_name} {verb} their win rate in {scope_name} knockouts"
+                    summary = (
+                        f"In {scope_name} editions with recorded knockouts, {team_name} won "
+                        f"{ko['wins']} of {ko['decisive_matches']} knockout games ({ko['win_rate'] * 100:.1f}%). "
+                        f"Their group-stage win rate in those editions was "
+                        f"{grp['win_rate'] * 100:.1f}% ({grp['wins']}/{grp['decisive_matches']})."
+                    )
+                    why = (
+                        f"{delta * 100:+.1f} percentage-point knockout gap across "
+                        f"{ko['decisive_matches']} knockout and {grp['decisive_matches']} group games."
+                    )
+                    dev = min(35, abs(delta) * 140)
+                    lev = 18
+                    rar = min(20, round(abs(delta) * 90))
+                    stab = min(20, round(min(1.0, ko["decisive_matches"] / 15) * 14 + 6))
+                    points, total_score = _score(dev, lev, rar, stab)
+                    results.append(
+                        {
+                            "topic": "knockout_split",
+                            "category": "Knockout analysis",
+                            "subject": f"knockout:{cfmt}:{gender}:{comp or 'intl'}:{team_name}",
+                            "team": team_name,
+                            "competition": scope_name,
+                            "gender": gender,
+                            "format": "T20" if cfmt == "IT20" else cfmt,
+                            "level": level,
+                            "date": last_dt,
+                            "first_date": first_dt,
+                            "matches": [],
+                            "headline": headline,
+                            "summary": summary,
+                            "why": why,
+                            "basis": f"Edition-matched knockout vs group splits ({ko['decisive_matches']} KO / {grp['decisive_matches']} group)",
+                            "points": points,
+                            "score": total_score,
+                            "calculation": k_res,
+                        }
+                    )
+
+        # 3. Active rolling 10-innings form cycles for players on scheduled teams
+        for side_key in ("team", "opponent"):
+            team_name = row.get(side_key)
+            if not team_name:
+                continue
+            f_key = (cfmt, gender, comp, team_name)
+            if f_key in seen_form_scopes:
+                continue
+            seen_form_scopes.add(f_key)
+            cand_players = db.execute(
+                """SELECT f.player_id, max(f.player), count(*) AS n, max(m.date) AS last_dt
+                   FROM figures f
+                   JOIN matches m USING(match_id)
+                   JOIN match_context mc USING(match_id)
+                   WHERE mc.canonical_format=? AND m.gender=?
+                     AND (? IS NULL OR m.competition=?)
+                     AND f.batted=1 AND (f.balls>0 OR f.outs>0 OR f.runs>0)
+                     AND m.date < ?
+                   GROUP BY f.player_id
+                   HAVING n >= 25 AND last_dt >= ?
+                      AND EXISTS (
+                          SELECT 1 FROM figures f2 JOIN matches m2 USING(match_id)
+                          WHERE f2.player_id=f.player_id AND f2.team=? AND m2.date >= ? AND m2.date < ?
+                      )
+                   ORDER BY n DESC LIMIT 6""",
+                (cfmt, gender, comp, comp, cutoff_iso, active_since, team_name, active_since, cutoff_iso),
+            ).fetchall()
+            gate = 13.0 if cfmt in ("ODI", "ODM", "Test", "MDM") else 8.5
+            best_fc = None
+            for pid, pname, _n, _last in cand_players:
+                try:
+                    fc = da.form_cycles(
+                        db, pid, cfmt, gender=gender, competition=comp,
+                        as_of=today, window=10, min_career_innings=25, role="batting",
+                    )
+                except ValueError:
+                    continue
+                lw = fc["latest_window"]
+                delta = lw.get("delta_vs_prior_rpi")
+                if delta is None or abs(delta) < gate:
+                    continue
+                if best_fc is None or abs(delta) > abs(best_fc[2]):
+                    best_fc = (pid, pname, delta, fc)
+            if best_fc:
+                pid, pname, delta, fc = best_fc
+                lw = fc["latest_window"]
+                prior_n = fc["career_innings"] - lw["innings"]
+                peer_rpi = fc["peer_baseline"]["runs_per_innings"]
+                trend = "surging" if delta > 0 else "cooling"
+                headline = f"{pname} {trend} across last 10 {scope_name} innings"
+                sr_part = f" (SR {lw['strike_rate']:.1f})" if lw.get("strike_rate") is not None else ""
+                summary = (
+                    f"Across their last 10 {scope_name} innings ({lw['start_date']} to {lw['end_date']}), "
+                    f"{pname} averaged {lw['runs_per_innings']:.1f} runs per innings{sr_part}. "
+                    f"Their prior baseline was {lw['prior_runs_per_innings']:.1f} runs per innings "
+                    f"across {prior_n} earlier innings."
+                )
+                why = (
+                    f"{delta:+.1f} runs per innings vs prior self-baseline "
+                    f"({fc['career_innings']} career innings; peer baseline {peer_rpi})."
+                )
+                dev = min(35, abs(delta) * 2.1)
+                lev = 14
+                rar = min(20, round(abs(delta) * 1.2))
+                stab = min(20, round(min(1.0, fc["career_innings"] / 50) * 14 + 6))
+                points, total_score = _score(dev, lev, rar, stab)
+                results.append(
+                    {
+                        "topic": "form_cycle",
+                        "category": "Form analysis",
+                        "subject": f"form:{cfmt}:{gender}:{comp or 'intl'}:{pid}",
+                        "team": team_name,
+                        "competition": scope_name,
+                        "gender": gender,
+                        "format": "T20" if cfmt == "IT20" else cfmt,
+                        "level": level,
+                        "date": lw["end_date"],
+                        "first_date": lw["start_date"],
+                        "matches": [],
+                        "headline": headline,
+                        "summary": summary,
+                        "why": why,
+                        "basis": f"Rolling 10-innings form vs {prior_n} prior innings (Schema 9 completion cutoff)",
+                        "points": points,
+                        "score": total_score,
+                        "calculation": {
+                            "player": pname,
+                            "player_id": pid,
+                            "latest_window": lw,
+                            "career_innings": fc["career_innings"],
+                            "peer_baseline": fc["peer_baseline"],
+                        },
+                    }
+                )
+
+    results.sort(key=lambda r: (-r["score"], r["subject"]))
+    return results
 
 
 def main():

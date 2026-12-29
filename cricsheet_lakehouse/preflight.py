@@ -137,6 +137,31 @@ def verify(folder, platform, root=Path("data")):
                 # A recap caption covers the exact range. The replay above checks every source date.
                 days = expected["evidence"]["dates"]
                 dates = {days[0], days[-1]}
+            elif "critical_draft" in s:
+                from .critical_draft import compose as compose_critical
+
+                cfg = s["critical_draft"]
+                mid = cfg["match_id"]
+                require(
+                    date.fromisoformat(s["date"]) < today,
+                    "Only historical matches are supported",
+                )
+                require(
+                    db.execute(
+                        "SELECT 1 FROM matches WHERE match_id=? AND sha256=?",
+                        (mid, cfg["sha256"]),
+                    ).fetchone(),
+                    "Missing or revised match",
+                )
+                expected = compose_critical(
+                    db,
+                    mid,
+                    archives,
+                    today=date.fromisoformat(cfg["as_of"]),
+                    single=bool(cfg.get("single")),
+                )
+                require(expected == s, "Critical insight evidence or copy changed")
+                dates = {s["date"]}
             elif "match_id" in s:
                 mid = s["match_id"]
                 require(

@@ -46,6 +46,9 @@ FLAGSHIP_TOPICS = frozenset({
     "state_par_phase",
     "test_block_swing",
     "repeat_pattern",
+    "toss_bias",
+    "knockout_split",
+    "form_cycle",
 })
 
 CHECKPOINTS = {
@@ -1583,6 +1586,44 @@ def daily_candidates(catalog, pairs, linked, teams, today, archives=(), rules=No
                 "pressure_context": None,
                 "peer_match_ids": [],
                 "topics": ["repeat_pattern"],
+            }
+        )
+    # Add v0.7.1 fixture-relevant descriptive analytics (venue toss bias, knockouts, rolling form).
+    for desc in flagship_insights.detect_descriptive_insights(catalog, today, fixtures=fixtures)[:10]:
+        if check_copy_hygiene([desc["headline"], desc["summary"], desc["why"]]):
+            continue
+        scaled = {k: round(v * 0.75) for k, v in desc["points"].items()}
+        event = desc["competition"] if desc["level"] == "club" else ""
+        tkey = team_key(event, desc["team"]) if desc.get("team") else None
+        results.append(
+            {
+                "kind": "critical",
+                "category": desc["category"],
+                "subject": desc["subject"],
+                "rank": 1,
+                "research_only": True,
+                "date": desc["date"],
+                "first_date": desc["first_date"],
+                "competition": desc["competition"],
+                "gender": desc["gender"],
+                "format": desc["format"],
+                "team": desc["team"],
+                "topic": desc["topic"],
+                "headline": desc["headline"],
+                "summary": desc["summary"],
+                "angle": desc["why"],
+                "basis": desc["basis"],
+                "points": scaled,
+                "score": sum(scaled.values()),
+                "critical_score": desc["score"],
+                "fixture_link": bool(tkey and (desc["gender"], desc["format"], tkey) in teams),
+                "competition_link": False,
+                "matchup": None,
+                "matches": desc["matches"],
+                "deep_thread": {"eligible": False, "card_count": 0, "cards": []},
+                "pressure_context": None,
+                "peer_match_ids": [],
+                "topics": [desc["topic"]],
             }
         )
     return results

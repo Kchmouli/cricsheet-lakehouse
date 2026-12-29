@@ -262,6 +262,15 @@ def main():
     if sys.argv[1:2] == ["career"]:
         from .career import main as career_main
         return career_main(sys.argv[2:])
+    if sys.argv[1:2] == ["critical"]:
+        from .critical_draft import main as critical_main
+        return critical_main(sys.argv[2:])
+    if sys.argv[1:2] == ["spells"]:
+        from .bowling_spells import main as spells_main
+        return spells_main(sys.argv[2:])
+    if sys.argv[1:2] and sys.argv[1] in ("toss", "knockout", "form"):
+        from .descriptive_analytics import main as descriptive_main
+        return descriptive_main(sys.argv[1:])
 
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--root", type=Path, default=Path("data"))

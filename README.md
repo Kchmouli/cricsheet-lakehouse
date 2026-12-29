@@ -9,13 +9,15 @@ The pipeline builds [16 Silver tables](SILVER.md) from a validated
 local snapshot. Landing uses only the Python 3.11+ standard library.
 
 [On-demand insights](OPERATIONS.md#on-demand-insights) queries the latest
-local catalog for player, match and competition research without saving drafts.
+local catalog (schema 9) for player, match, competition and specialist research
+(`critical`, `spells`, `toss`, `knockout`, `form`, `locations`, `career`)
+without saving drafts unless explicitly exported.
 
 **[Cricket coverage and contextual drafts](COVERAGE.md)** lists available formats,
 source gaps and local player, team and tournament filters.
 
 **[T20 story discovery](COVERAGE.md#advanced-t20-discovery)** ranks local story
-ideas across eight topics. The default is IPL. Use `--competition` to select a named six-ball T20 event. With a schema 5 catalog and the original
+ideas across eight topics. The default is IPL. Use `--competition` to select a named six-ball T20 event. With a refreshed local catalog (schema 9) and the original
 Cricsheet ZIPs, run the command below. Repeat `--archive` for revised
 matches. Add `--json` to inspect samples and match evidence.
 
@@ -23,16 +25,25 @@ matches. Add `--json` to inspect samples and match evidence.
 python -m cricsheet_lakehouse.editorial --archive path/to/source.zip
 ```
 
-**[Cricket Explorer](API.md#open-cricket-explorer)** covers international and domestic matches.
-Build the catalog, then double-click **Open Explorer.cmd** on Windows or
-run `python -m cricsheet_lakehouse.api --open`.
+**[Critical insights and review desk](STORYTELLING.md#critical-insights-and-storytelling-export)**
+pairs expected-runs (`xRuns`) impact, held-out calibrated win-probability turning
+points, repeat phase patterns and toss/knockout/form splits with local A2.2
+storytelling exports (`python -m cricsheet_lakehouse.on_demand critical <match_id> --out <dir>`).
+Double-click **Open Review.cmd** on Windows to refresh the local review page
+with ranked `Ideas` and `To review` drafts.
+
+**[Cricket Explorer](API.md#open-cricket-explorer)** covers international and domestic matches,
+including [bowling spells](API.md#bowling-spells), toss advantage, knockout splits,
+rolling form cycles and 95% Wilson intervals.
+Build or refresh the catalog (`python -m cricsheet_lakehouse.catalog`), then double-click
+**Open Explorer.cmd** on Windows or run `python -m cricsheet_lakehouse.api --open`.
 
 [Open the IPL Explorer guide](LIVE.md) for incremental Gold, venue and
 opposition splits, batting order, phase matchups and offline dashboards.
 
-[International and domestic API](API.md) | [Operations guide](OPERATIONS.md) | [Daily jobs](OPERATIONS.md#windows-schedule) | [Docker](OPERATIONS.md#docker)
+[International and domestic API](API.md) | [Operations guide](OPERATIONS.md) | [Storytelling](STORYTELLING.md) | [Analytics audit](ANALYTICS_AUDIT.md) | [Launch checklist](LAUNCH.md)
 
-[Reproduce the December 2026 baseline](REPLAY.md) | [Batting acceleration](API.md#batting-acceleration)
+[Daily jobs](OPERATIONS.md#windows-schedule) | [Docker](OPERATIONS.md#docker) | [Reproduce the December 2026 baseline](REPLAY.md) | [Batting acceleration](API.md#batting-acceleration) | [Historical regression](CONTRIBUTING.md)
 
 [Release notes and upgrade instructions](CHANGELOG.md)
 

@@ -544,7 +544,7 @@ runs has already reached that mark and next appears at 2,950.
 | Stumpings | 25 | 1 |
 
 The next catalog refresh (`python -m cricsheet_lakehouse.catalog`) upgrades
-schema 5 or 6 to 7. Keep the original source ZIPs available for a one-time replay
+older catalog schemas (5–8) in place to schema 9. Keep the original source ZIPs available for a one-time replay
 of pinned matches. Existing catalogs without boundary data still support the
 other alerts. Only batter fours and sixes count. Extras, all-run boundaries
 marked non_boundary and super overs are excluded. A six off a no-ball counts.
@@ -954,3 +954,30 @@ An empty list can mean insufficient observations or an unstable difference.
 These comparisons describe associations. They do not adjust for field
 settings, match phase or opponent quality. Use the same --select and --out
 workflow only when a draft is wanted.
+
+### Specialist research and storytelling export
+
+`cricsheet_lakehouse.on_demand` also routes specialist analytics and A2.2
+storytelling exports through dedicated subcommands:
+
+```sh
+python -m cricsheet_lakehouse.on_demand critical 1269693 --out data/social/a2-story-maxwell-1269693
+python -m cricsheet_lakehouse.on_demand spells 1384439
+python -m cricsheet_lakehouse.on_demand toss --level club --format T20 --gender male --competition "Indian Premier League"
+python -m cricsheet_lakehouse.on_demand knockout --level international --format ODI --gender male --team India
+python -m cricsheet_lakehouse.on_demand form --player-id <id> --level international --format Test --gender male
+python -m cricsheet_lakehouse.on_demand locations <player_id> Test 2024-01-01 2025-01-01
+python -m cricsheet_lakehouse.on_demand career "X thread on A vs B Test milestones" --evidence data/landmarks.json
+```
+
+- `critical` inspects or exports flagship/critical match stories (records,
+  win-probability turning points, runs above expectation, phase surges and
+  unbeaten 10-wicket chase finals) as A2.2 cards or threads with natural prose
+  captions and full `preflight`/`approval` replay verification. Omit `--out`
+  for read-only JSON research.
+- `spells`, `toss`, `knockout`, `form`, `locations` and `career` return
+  read-only JSON research and never record approval or publish.
+- On Windows, **Open Review.cmd** runs `cricsheet_lakehouse.review --check --ideas data/fixture-week.json`.
+  Pass `--day YYYY-MM-DD` to override the Ideas date; when today's shortlist is
+  already saved under `data/idea-history/` and tomorrow has scheduled fixtures,
+  review automatically advances Ideas to tomorrow.

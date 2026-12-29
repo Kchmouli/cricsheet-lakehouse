@@ -317,6 +317,7 @@ def main():
     parser.add_argument("root", nargs="?", type=Path, default=Path("data/social"))
     parser.add_argument("--check", action="store_true", help="Replay evidence per platform and check publication history")
     parser.add_argument("--ideas", type=Path, metavar="SCHEDULE", help="Rank daily ideas from a schedule JSON file")
+    parser.add_argument("--day", type=date.fromisoformat, help="Posting day in IST (today or tomorrow)")
     parser.add_argument("--data-root", type=Path, default=Path("data"))
     args = parser.parse_args()
     try:
@@ -327,7 +328,16 @@ def main():
             rows = json.loads(args.ideas.read_text(encoding="utf-8-sig"))
             if not isinstance(rows, list):
                 raise ValueError("Expected a schedule list")
-            ideas = daily(args.data_root, rows, india_today())
+            day = args.day
+            if day is None:
+                today = india_today()
+                tomorrow = today + timedelta(days=1)
+                remembered = (args.data_root / "idea-history" / f"{today.isoformat()}.json").is_file()
+                has_tomorrow = any(
+                    isinstance(r, dict) and r.get("date") == tomorrow.isoformat() for r in rows
+                )
+                day = tomorrow if (remembered and has_tomorrow) else today
+            ideas = daily(args.data_root, rows, day)
         print(build(args.root, verify=args.check, ideas=ideas))
     except (OSError, ValueError, KeyError, TypeError, sqlite3.Error) as exc:
         parser.error(str(exc))

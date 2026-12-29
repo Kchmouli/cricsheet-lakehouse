@@ -60,18 +60,49 @@ historical peers. Generated reports stay under ignored `data/`. Later data
 revisions, custom rules, editorial holds or changed selection rules may
 change the examples. Keep the evidence JSON with the report.
 
+## Critical insights and storytelling export
+
+On top of delivery-level `story_lab` leads, `flagship_insights.py` and
+`critical_insights.py` evaluate every candidate against **surprise, baseline
+and consequence**:
+
+- **Turning point (`WPA`)** and **Impact above expectation (`RAE`)** use the
+  pure-stdlib, time-safe expected-runs and win-probability models in
+  `win_model.py` (with top-tier international baselines and leave-one-out
+  venue shrinkage, calibrated on 2025–2026 held-out matches).
+- **Repeat patterns** scan `team_phases` across recent seasons, and
+  fixture-linked descriptive splits (`toss_bias`, `knockout_split`,
+  `form_cycle` from `descriptive_analytics.py`) compete alongside match leads
+  in daily `Ideas`.
+- **A2.2 storytelling export**: `critical_draft.py` (via
+  `python -m cricsheet_lakehouse.on_demand critical <match_id> --out <dir>`)
+  renders multi-slide threads or single cards with `01..0N.png`, concise
+  prose captions (`x-01..x-0N.txt`, `instagram.txt`) and replayable
+  `evidence.json` verified by `preflight.py` and `approval.py`.
+
+Each flagship Idea card in `daily.py` and `review.html` includes its exact
+`Export: python -m cricsheet_lakehouse.on_demand critical <match_id> ...` hint
+so revision and new-post requests route through the storytelling exporter
+rather than bare scorecard summaries.
+
 ## On-demand career milestones
 
-### International venue splits
+<a id="international-venue-splits"></a>
+
+### Venue and host splits (international and domestic)
 
 Run `python -m cricsheet_lakehouse.on_demand locations PLAYER_ID Test 2024-01-01 2025-01-01`
-for an inventory of catalog matches with player figures. Select Test, ODI or
-T20I. Match start dates include the first date and exclude the second.
+for an inventory of catalog matches with player figures. Select `Test`, `ODI` or
+`T20I` for international fixtures, or pass `--level club --competition "<exact name>"`
+(with `--gender male|female` and format `T20`, `ODI`, `ODM` or `MDM`) for scoped
+domestic competitions. Use `--opponent "<team>"` to filter to one opposition side.
+Match start dates include the first date and exclude the second.
 Verify each fixture against a schedule or scorecard, including relocations.
-Repeat with `--evidence data/hosts.json` using a list like this.
+Repeat with `--evidence data/hosts.json` using a list like this (optional
+verified `country` enables `by_country` aggregation; omitted countries stay `"unknown"`).
 
 ```json
-[{"match_id":"123","sha256":"copy from inventory","home_team":"England","source":"https://example.org/fixture"}]
+[{"match_id":"123","sha256":"copy from inventory","home_team":"England","country":"England","source":"https://example.org/fixture"}]
 ```
 
 Use the exact participating home team or the literal `neutral`. An omitted

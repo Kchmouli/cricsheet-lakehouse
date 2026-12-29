@@ -304,6 +304,52 @@ class FlagshipInsightsTests(unittest.TestCase):
         self.assertEqual(len(tp), 1)
         self.assertIn("8 needed off 6, then Closer held T2 to 5/2 in over 20", tp[0]["headline"])
 
+    def test_v071_descriptive_insights_toss_knockout_and_form(self):
+        # Seed 45 League T20 matches: 22 at ChasePark (chase wins 18/22 = 81.8%) and 23 at EvenPark (chase wins 11/23 = 47.8%),
+        # including 6 knockout games for Alpha (5/6 wins = 83.3%) vs 16 group games (8/16 wins = 50.0%) and 25 innings for StarForm.
+        for i in range(45):
+            mid = f"d-{i}"
+            day = f"2025-{(i // 20) + 1:02d}-{(i % 20) + 1:02d}"
+            venue = "ChasePark" if i < 22 else "EvenPark"
+            is_ko = i >= 39  # 6 knockout games
+            stage = "Final" if i == 44 else ("Semi Final" if is_ko else None)
+            if i < 22:
+                winner = "T2" if i < 18 else "Alpha"
+            else:
+                winner = "Alpha" if (i >= 39 and i < 44) or (22 <= i < 30) else "T2"
+            team1 = "Alpha" if i < 39 else ("Alpha" if i % 2 == 0 else "T2")
+            team2 = "T2" if team1 == "Alpha" else "Alpha"
+            self.db.execute(
+                "INSERT INTO matches VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                (mid, day, 2025, "2025", "League", "club", "T20", "male", 6,
+                 venue, team1, team2, winner, "win", hashlib.sha256(mid.encode()).hexdigest()),
+            )
+            self.db.execute(
+                "INSERT INTO match_context VALUES (?,?,?,?,?,?,?,?)",
+                (mid, venue, "City", team2, "field", 0, stage, "T20"),
+            )
+            self.db.execute("INSERT INTO match_dates VALUES (?,?)", (mid, day))
+            self.db.execute("INSERT INTO innings VALUES (?,?,?,?,?,?,?,?)", (mid, 1, team1, team2, 155, 5, 120, 0))
+            self.db.execute("INSERT INTO innings VALUES (?,?,?,?,?,?,?,?)", (mid, 2, team2, team1, 156 if winner == team2 else 145, 5, 120, 0))
+            self.db.execute("INSERT INTO chase_targets VALUES (?,?,?,?,?)", (mid, 20, 20, 156, None))
+            if i < 25:
+                runs = 20 if i < 15 else 55  # 10-innings surge: 55 vs 20 prior -> +35 rpi!
+                self.db.execute(
+                    "INSERT INTO figures VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                    (mid, 1, "Alpha", "T2", "sf1", "StarForm", 1, runs, 30, 1, 0, 0, 0, 0, 0, 0),
+                )
+        fixtures = [
+            dict(date="2025-04-10", competition="League", level="club", format="T20", gender="male",
+                 balls_per_over=6, team="Alpha", opponent="T2")
+        ]
+        found = fi.detect_descriptive_insights(self.db, date(2025, 4, 10), fixtures=fixtures)
+        topics = {f["topic"] for f in found}
+        self.assertIn("toss_bias", topics)
+        self.assertIn("knockout_split", topics)
+        self.assertIn("form_cycle", topics)
+        for f in found:
+            self.assertEqual(ci.check_copy_hygiene([f["headline"], f["summary"], f["why"]]), [])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -534,12 +534,12 @@ def scorecard_spells(db, mid, landing):
     return result
 
 
-def main():
+def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--root", type=Path, default=Path("data"))
     p.add_argument("--match", nargs="+", required=True, help="Match IDs to inspect")
     p.add_argument("--allow-shortened", action="store_true")
-    args = p.parse_args()
+    args = p.parse_args(argv)
     archives = sorted((args.root / "landing").glob("*/source.zip"), key=lambda path: (-path.stat().st_size, str(path)))
     with closing(sqlite3.connect((args.root / "analytics.sqlite").resolve().as_uri() + "?mode=ro", uri=True)) as db:
         hashes = {}

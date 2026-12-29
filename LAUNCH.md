@@ -2,8 +2,9 @@
 
 ## Optional local A2 graphics
 
-Append `--brand-dir "<path to extracted A2.2 pack>"` to a local social,
-context, preview, calendar (with `--cards`), series or turning_point export.
+Append `--brand-dir "<path to extracted A2.2 pack>"` to a local `social`,
+`context`, `preview`, `calendar` (with `--cards`), `series`, `turning_point` or
+`on_demand critical` (`critical_draft`) export.
 Use a new output directory. For turning_point, omit the custom `--brand`
 label when selecting the pack. For a persistent default, put the absolute pack path on
 one line in the ignored file `data/brand-dir.txt` and run from the project root.
@@ -117,8 +118,9 @@ to the review root. This abbreviated example leaves six dates unassigned.
 }
 ```
 
-Run Open Review.cmd after changes. Click any listed draft to inspect
-its captions and images. The launch table always covers the entire plan.
+Run **Open Review.cmd** after changes (it runs `cricsheet_lakehouse.review --check --ideas data/fixture-week.json`
+and automatically advances the Ideas date to tomorrow once today's shortlist is saved in `data/idea-history/`).
+Click any listed draft to inspect its captions and images. The launch table always covers the entire plan.
 Only current per-platform approvals count. Repeated story IDs or reserve
 match IDs count once in plan order. Missing, date-mismatched, published
 or over-budget drafts do not count. The text check is conservative and

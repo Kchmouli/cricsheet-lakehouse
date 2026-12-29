@@ -126,7 +126,7 @@ profiles require compatible rules, evidence and sufficient samples.
 
 ## Find the available competitions
 
-Use a schema 5 catalog. Choose a new filename for each report. HTML gives
+Use a refreshed local catalog (schema 5+ / current schema 9). Choose a new filename for each report. HTML gives
 a searchable local inventory. JSON includes source season labels.
 Supply all source ZIPs covering the catalog to check metadata and hashes.
 
@@ -313,7 +313,7 @@ audit above yielded batting, bowling and partnership highlights.
 
 ## ODI profiles
 
-Use a schema 5 catalog. Combine one mode with the usual competition, team,
+Use a refreshed local catalog (schema 5+ / current schema 9). Combine one mode with the usual competition, team,
 opponent, player and date filters. Add `--json` for match-level evidence,
 `--fresh` to skip reviewed stories or `--out` with a new directory for local
 drafts. These profiles run separately from the T20 editorial queue.

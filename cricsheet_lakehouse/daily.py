@@ -560,6 +560,7 @@ def daily(root, rows, day, limit=5, platform=None, away=(), archives=None):
     report = shortlist(
         root, limit=limit, platform=platform, mix=True, fixtures=requests, recent=recent,
         scheduled=scheduled, achievements=achievements, archives=replay_archives,
+        review_day=day,
     )
     if version != report["catalog_version"] or report["as_of"] != today.isoformat():
         raise ValueError("Date or catalog changed during selection. Retry.")
@@ -772,15 +773,16 @@ def pick_html(i, item, *, compact=False):
             f"Verify coverage and prior posts. Match IDs {esc(', '.join(item['matches']))}</small>"
         )
     elif item["kind"] == "critical":
-        if item["topic"] == "repeat_pattern":
+        if item["topic"] in ("repeat_pattern", "toss_bias", "knockout_split", "form_cycle"):
             span = (
                 f"{item['first_date']} to {item['date']}"
                 if item.get("first_date")
                 else item["date"]
             )
+            count_note = f" · {len(item['matches'])} matches" if item.get("matches") else ""
             parts.append(
                 f"<small>Research only · Critical score {item['critical_score']}/100 · "
-                f"{esc(item['basis'])} · {len(item.get('matches', []))} matches ({esc(span)}). "
+                f"{esc(item['basis'])}{count_note} ({esc(span)}). "
                 "Verify coverage and prior posts.</small>"
             )
         else:
@@ -791,7 +793,8 @@ def pick_html(i, item, *, compact=False):
             )
             parts.append(
                 f"<small>Research only · Critical score {item['critical_score']}/100 · "
-                f"{esc(item['basis'])} · Match {esc(item['subject'])}{peer_note}. "
+                f"{esc(item['basis'])} · Match {esc(item['subject'])}{peer_note} · "
+                f"Export: on_demand critical {esc(item['subject'])}. "
                 "Verify coverage and prior posts.</small>"
             )
     elif item["kind"] == "milestone":

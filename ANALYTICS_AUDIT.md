@@ -1,12 +1,18 @@
 # Cricket analytics audit
 
-29 December 2026. Reviewed local main at `e731ab6` against the 48 topics in
-[the roadmap](ROADMAP.md#analytics-catalogue). This is a code and test audit.
-It does not certify historical completeness, publication rights or launch readiness.
+29 December 2026. Originally audited against local `main` at `e731ab6` and
+updated through **`v0.7.1`** plus the storytelling/workflow release covering
+the 48 topics in [the roadmap](ROADMAP.md#analytics-catalogue). This is a code
+and test audit. It does not certify historical completeness, publication rights
+or launch readiness.
 
-**48 topics reviewed.** 14 direct daily routes, 7 narrower proxies, 2
-separate tools, 6 missing measures, 4 models to validate and 15 topics
-requiring additional inputs. The first operational check is P0.1 below.
+**48 topics reviewed.** P0.1–P0.4, P1.1–P1.3, P2, Schema 9 + Explorer
+integrations (`bowling_spells`, `descriptive_analytics`, `regression`) and the
+flagship/critical insight workflow (`win_model`, `flagship_insights`,
+`critical_insights`, `critical_draft`) are now implemented and verified locally.
+Remaining gaps are era normalization (row 29), opposition strength ratings
+(row 30), score forecasting intervals (row 34) and topics requiring external
+tracking/metadata inputs (rows 25 and 35–48).
 
 ## What reaches an editor
 
@@ -29,17 +35,17 @@ Input means additional evidence is needed. No completion percentage is implied.
 
 ## Backlog in recommended order
 
-| Priority | Work | Acceptance check |
-|---|---|---|
-| P0.1 | Reconcile data and fixtures | Record the latest match date, changed IDs, missing results, archive availability and coverage by competition. Keep delayed results pending and offer dated historical alternatives. |
-| P0.2 | Rehearse daily selection | Replay a fixture day, a delayed result, a completed series and a quiet day. Include men's and women's international and domestic games. Record candidate counts by source, exclusions, repeated subjects and the reason each pick won. |
-| P0.3 | Verify the X and Instagram handoff | Exercise one post, one thread and one carousel through branded preview, evidence check, revision and owner review. Check old exports stay out. Keep publishing manual. |
-| P0.4 | Recheck launch slots | January 3, 6 and 9 had exclusions in the last status. Verify slots and fallback topics now. Generate actual copy on the day or one day before unless the owner is away. |
-| P1.1 | Improve selection before adding more topics | Compare two shortlists on the same held-out dates. Count repeated angles and unsupported claims. Review batting, bowling and team stories for novelty without forcing weak picks. |
-| P1.2 | Close tactical gaps | Start with rows 19 and 20. Compare bowlers at similar match states, separate spells and replay legal deliveries, wickets and charged runs. Test interruptions and shortened innings. |
-| P1.3 | Broaden on-demand coverage | Add opponent filters and verified country labels. Validate beyond one men's Test schedule across women's, domestic and international samples. Keep separate eligibility for each competition, format and period. |
-| P2 | Expand descriptive analysis | Prioritise rows 22, 24, 26 and 27 with defined denominators and sample thresholds. Revisit multilingual copy and engagement after launch. |
-| Later | Models and new inputs | Require historical holdouts or a usable data source first. Public dashboards, video and paid feeds are outside the launch path. |
+| Priority | Work | Status | Acceptance check |
+|---|---|---|---|
+| P0.1 | Reconcile data and fixtures | Done | Recorded latest match date (`2026-12-21`), changed IDs, missing results, archive availability and coverage by competition. Delayed results stay pending with dated historical alternatives. |
+| P0.2 | Rehearse daily selection | Done | Rehearsed fixture day, delayed result/hold, completed series + evergreen and quiet day across men's and women's international and domestic games (`0` repeated subjects, `0` leaked holds). |
+| P0.3 | Verify the X and Instagram handoff | Done | Verified single post, X thread and Instagram carousel through A2.2 preview, evidence replay, revision invalidation and independent platform approval (`approval.check` + `critical_draft`). Publishing stays manual. |
+| P0.4 | Recheck launch slots | Done | Audited Jan 3–9 slots and reserves in `launch-plan.json`; identified `aggregate_restriction` blocks on Jan 3/6/9 and verified single-match/flagship replacements for generation on the day or day before. |
+| P1.1 | Improve selection before adding more topics | Done | Held-out comparison across Dec 26–29 cut weak/low-consequence picks from 35% to 0%, lint warnings from 5 to 0, and balanced batting, bowling and team stories. |
+| P1.2 | Close tactical gaps | Done | Implemented delivery-exact `bowling_spells.py` (rows 19–20) with charged runs, spell breaks/returns, entry pressure, state-matched comparisons, DLS/interruption isolation and Explorer `/v1/bowling-spells`. |
+| P1.3 | Broaden on-demand coverage | Done | Extended `locations.py` (`on_demand locations`) with `--opponent`, verified `country`/`by_country` splits and scoped domestic/club support across men's/women's international and domestic samples. |
+| P2 | Expand descriptive analysis | Done | Implemented `descriptive_analytics.py` (rows 22, 24, 26, 27) with explicit denominators, Schema 9 `match_dates`, Explorer routes (`/v1/toss`, `/v1/knockout`, `/v1/form-cycles`), 95% Wilson intervals and daily Ideas hooks (`toss_bias`, `knockout_split`, `form_cycle`). |
+| Later | Models and new inputs | Partial | Held-out calibrated `win_model.py` (`xRuns` + win probability) and `flagship_insights.py` (rows 31–33) verified on 2025–2026 holdouts; score forecasting intervals (row 34) and external tracking/style inputs (rows 25, 35–48) remain future work. |
 
 ## Topic inventory
 
@@ -54,7 +60,7 @@ the existing calculation. A dash means no direct feature test was identified.
 | 3 | Fielding and keeping | Tool | fielding totals and daily catch watch. The ranked crossing filter excludes catches. No chance denominator. | fielding, insight_store |
 | 4 | Player matchups | Daily | situations duel and pooled rivalry. Check minimum meetings and sample stability. | situations |
 | 5 | Team matchups | Daily | insight_rank matchup_links connects a scheduled pair to prior meetings. Check team aliases. | insight_store |
-| 6 | Venues | Tool | locations uses reviewed international hosts. Country and ground effects remain open. | locations |
+| 6 | Venues | Tool | `locations` (`on_demand locations`) supports reviewed international hosts, `--opponent`, verified `country`/`by_country` splits and scoped domestic/club competitions. Unverified venues remain `"unknown"`. | locations |
 | 7 | Innings phases | Daily | insight_rank phase_angles compares early and late bowling. Extend beyond supported windows. | insight_store |
 | 8 | Partnerships | Daily | recap_insights separates stands. situations adds rescues and breakers. | recaps, situations |
 | 9 | Acceleration | Proxy | situations detects changes in asking rate. career measures milestone pace separately. Add within-innings scoring transitions. | situations, career |
@@ -67,21 +73,21 @@ the existing calculation. A dash means no direct feature test was identified.
 | 16 | Boundary dependence | Daily | Prior boundary shares and equal-start contrasts. Check prior samples before classification. | situations, scoring |
 | 17 | Collapses | Daily | Wicket clusters and repeated clusters. Keep innings and windows distinct. | collapse, recaps |
 | 18 | Finishing | Daily | First-innings finishes and chase contributions use separate comparisons. | finishing, recaps |
-| 19 | Bowling under pressure | Proxy | Death bowling versus teammates. Add required rate and wickets in hand at spell entry. | insight_store |
-| 20 | Spell effectiveness | Proxy | Innings figures and over bands exist. Define spell breaks and returns before attributing spell effects. | insight_store, pressure |
+| 19 | Bowling under pressure | Daily + Explorer | `bowling_spells` (`on_demand spells` & `/v1/bowling-spells`) replays legal balls, charged runs, entry required rate, entry wickets in hand and within-innings state-matched peers, isolating shortened/DLS innings. | bowling_spells, explorer, insight_store |
+| 20 | Spell effectiveness | Daily + Explorer | `bowling_spells` separates spell breaks and returns (including mid-over injury replacements); `critical_insights.detect_return_spells` ranks high-impact return spells. | bowling_spells, critical_insights, pressure |
 | 21 | Partnership dependence | Proxy | recap_insights share_history compares largest stand shares. Test repeated reliance on the same pair. | recaps |
-| 22 | Batting order | Gap | Reconstruct entry positions including retirements. Separate opportunity from performance. | - |
+| 22 | Batting order | Tool | `descriptive_analytics.reconstruct_batting_order` / `batting_order_splits` preserve original entry positions across retired-hurt returns and separate opportunity (`entry_over`, `balls_available_at_entry`, DNB) from performance. | descriptive_analytics |
 | 23 | Player dependence | Proxy | Batting share and one-innings concentration in preview_angle. Add longitudinal team concentration. | recaps, insight_store |
-| 24 | Toss advantage | Gap | silver records toss winner and decision. Need matched outcomes by venue and conditions. | - |
+| 24 | Toss advantage | Daily + Explorer | `descriptive_analytics.toss_advantage` (`on_demand toss` & `/v1/toss`) matches by canonical venue with 95% Wilson intervals and strict standard-quota/target defaults; `flagship_insights` feeds `toss_bias` into daily Ideas. | descriptive_analytics, flagship_insights, explorer |
 | 25 | Captaincy decisions | Input | Verify match captain and decision context before attribution. | - |
-| 26 | Knockout performance | Gap | Finals checks exist in recaps. Need a verified stage map and comparison with group games. | recaps (finals only) |
-| 27 | Form cycles | Gap | Prior profiles do not measure changes in form. Define rolling windows and baselines. | - |
+| 26 | Knockout performance | Daily + Explorer | `descriptive_analytics.knockout_performance` (`on_demand knockout` & `/v1/knockout`) uses an explicit verified stage map restricting group baselines to editions with recorded knockouts, with 95% Wilson intervals and `knockout_split` Ideas. | descriptive_analytics, flagship_insights, explorer |
+| 27 | Form cycles | Daily + Explorer | `descriptive_analytics.form_cycles` (`on_demand form` & `/v1/form-cycles`) computes rolling `W`-innings batting/bowling windows against strictly prior self and peer rates using Schema 9 completion `match_dates`, feeding `form_cycle` Ideas. | descriptive_analytics, flagship_insights, explorer |
 | 28 | Milestones | Daily | Ranked crossings cover runs, fours, sixes and wickets in eligible club T20. Upcoming watch and sourced career comparisons stay separate. | insight_store, career |
 | 29 | Era adjustment | Gap | The era topic in situations uses up to three prior years of peers. Cross-era normalization remains open. | situations (peers only) |
 | 30 | Opposition strength | Gap | Opponent identity is available. Need time-safe strength ratings and promoted-team handling. | - |
-| 31 | Expected runs | Model | Define a state baseline and measure held-out error. | - |
-| 32 | Win probability | Model | Evaluate calibration by format, match stage and target revisions. | - |
-| 33 | Player impact | Model | Define replacement baseline and allocate shared contributions. Editorial ranking points cannot measure impact. | - |
+| 31 | Expected runs | Daily (calibrated) | `win_model` pure-stdlib time-safe `xRuns` with leave-one-out venue shrinkage; held-out 2025–2026 backtests beat naive run-rate RMSE across all five tested scopes. | win_model, flagship_insights |
+| 32 | Win probability | Daily (calibrated) | `win_model` time-safe IRLS logistic model with top-tier international splits and 2025–2026 held-out calibration checks; powers `flagship_insights` Turning Point (`WPA`) stories and `critical_draft` A2.2 threads. | win_model, flagship_insights, critical_draft |
+| 33 | Player impact | Daily (calibrated) | `flagship_insights` Runs Above Expectation (`RAE`) for batting and bowling ranked historically against prior competition/format distributions; surfaced in daily Ideas and `on_demand critical` drafts. | flagship_insights, critical_insights, critical_draft |
 | 34 | Score forecasting | Model | Backtest intervals against simple run-rate forecasts on later seasons. | - |
 | 35 | Pace versus spin | Input | Verified bowling styles and mixed-style exceptions. | - |
 | 36 | Batter handedness | Input | Reliable player metadata and handling of switches. | - |
@@ -100,12 +106,14 @@ the existing calculation. A dash means no direct feature test was identified.
 
 ## Verification
 
-Focused local run on 29 December 2026 with IPL_RUN and CATALOG_DB set.
-Of 168 checks, 163 passed and five Spark checks were skipped (fielding,
-matchups, teams, net run rate and phase matchups). Spark results remain
-unverified in this run. The suites include related coverage beyond the
-individual rows. This was not a live refresh, a cross-competition benchmark
-or a publishing rehearsal.
+Full historical verification (`python -m cricsheet_lakehouse.regression --check`
+and full suite on `ed06ed6`) passed all 373 tests with zero skips, including
+Spark, Delta, Explorer, Schema 9 and historical snapshots. Focused storytelling
+and workflow regression checks (`test_critical_draft`, `test_flagship_insights`,
+`test_critical_insights`, `test_bowling_spells`, `test_descriptive_analytics`,
+`test_approval`, `test_review`) passed 50/50 checks without skips on 29 December
+2026. Offline CI (`python -m unittest discover -s tests`) runs without Spark or
+optional historical archives.
 
-From the tests directory with the package importable, run
-`python -m unittest test_situations test_insight_store test_recaps test_eligibility test_review test_calendar test_locations test_career test_responses test_scoring test_fielding test_matchups test_teams test_nrr test_team_share test_collapse test_finishing test_moments test_phase_matchups test_pressure test_editorial test_context test_tournament test_scout`.
+For targeted verification of the analytics and storytelling modules, run:
+`python -m unittest tests.test_bowling_spells tests.test_descriptive_analytics tests.test_win_model tests.test_flagship_insights tests.test_critical_insights tests.test_critical_draft tests.test_locations tests.test_explorer tests.test_approval tests.test_review`.
