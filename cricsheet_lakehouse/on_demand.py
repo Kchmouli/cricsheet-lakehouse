@@ -271,6 +271,9 @@ def main():
     if sys.argv[1:2] == ["strategic"]:
         from .strategic_projects import main as strategic_main
         return strategic_main(sys.argv[2:])
+    if sys.argv[1:2] == ["wpl"]:
+        from .wpl_research import main as wpl_main
+        return wpl_main(sys.argv[2:])
     if sys.argv[1:2] == ["coverage-profiles"]:
         from .coverage_profile import main as coverage_profile_main
         sys.argv = [sys.argv[0], *sys.argv[2:]]
