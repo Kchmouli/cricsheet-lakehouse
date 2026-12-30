@@ -25,7 +25,7 @@ TIER_LEAGUE = "always_on_league"
 TIER_ICC = "always_on_icc_tournament"
 TIER_BILATERAL = "on_demand_bilateral"
 
-DEFAULT_POLICY_FILE = Path(__file__).resolve().parent.parent / "competition_policy.json"
+DEFAULT_POLICY_FILE = Path(__file__).with_name("competition_policy.json")
 
 
 def _norm(value: str | None) -> str:

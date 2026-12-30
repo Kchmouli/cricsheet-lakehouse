@@ -25,4 +25,4 @@ spark = ["pyspark==4.0.1", "delta-spark==4.0.0"]
 packages = ["cricsheet_lakehouse"]
 
 [tool.setuptools.package-data]
-cricsheet_lakehouse = ["dashboard.html", "explorer.html", "review.html"]
+cricsheet_lakehouse = ["dashboard.html", "explorer.html", "review.html", "competition_policy.json"]
