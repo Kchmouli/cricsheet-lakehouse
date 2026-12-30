@@ -1,5 +1,10 @@
 # Project status
 
+**31 December 2026 | WPL 2027 Pre-Tournament A2.2 Card Engine & Visual Primitives ([cards](cricsheet_lakehouse/wpl_cards.py), [brand](cricsheet_lakehouse/brand.py)).**
+Added reusable CricByNumbers A2.2 editorial visual primitives (`title_strip`, `split_bar`, 4-point `sparkline` with 2026 red accent, `versus_split`, and `diverging_phases`) and live-replayed pre-tournament card decks wired into [preflight.py](cricsheet_lakehouse/preflight.py):
+- **10 Pre-Tournament WPL 2027 Decks (`31` portrait PNG cards)**: Batch 1 (`intro`, `evolution`, `venues`, `opener_rcb_mi`) + Batch 2 (`champions`, `profile_rcb`, `profile_mi`, `profile_dc`, `profile_gg`, `profile_upw`) rendered under `data/social/a2-wpl2027-v2-*` and indexed in `data/social/review.html` (all `Pending`, nothing approved/scheduled/published).
+- **Verification**: `20/20` `approval check` runs passed (`10` decks × X & Instagram, `blockers: []`, `warnings: []`), `test_brand` (`5/5`), `test_approval` (`12/12`), and live `test_wpl_research` (`3/3`, `0` skips) passed; visual inspection verified all upgraded layouts and canonical `MI 5–4 RCB` H2H. Next: manual owner review in `data/social/review.html` and pre-launch refresh before Jan 14.
+
 **30 December 2026 | WPL 2027 End-to-End Research & Tournament Coverage Sprint ([runner](cricsheet_lakehouse/wpl_research.py), [operations](cricsheet_lakehouse/wpl_operations.py)).**
 Completed Phases 1–7 for WPL 2027 (Jan 14 – Feb 7, 2027; 22 matches across Kotambi Stadium, Vadodara and Wankhede Stadium, Mumbai) while preserving IPL, BBL, `analytics.sqlite` Schema 9, frozen blind benchmarks, holdouts, and human-approval gates:
 - **Phase 1 Data Readiness & Audit**: Independently reconciled all `88` WPL 2023–2026 matches (`22` per edition; `176` innings, `27,366` runs, `1,077` wickets, `19,988` legal balls, `134` players, `1` Super Over `1469306`, `0` DLS/shortened, `0` lineup conflicts) across `analytics.sqlite`, `wpl.sqlite`, `examples/wpl_evidence.py`, and `edition_checks.py` (`4/4` editions + Orange/Purple Caps). Verified official WPL 2027 fixtures, venues, and post-auction squads in `data/wpl-2027/registry.json`.

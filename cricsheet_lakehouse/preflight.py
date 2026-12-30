@@ -208,6 +208,19 @@ def verify(folder, platform, root=Path("data")):
                     )
                     require(expected == s, "Critical insight evidence or copy changed")
                     dates = {s["date"]}
+            elif "wpl_draft" in s:
+                from .wpl_cards import compose as compose_wpl
+
+                cfg = s["wpl_draft"]
+                require(
+                    date.fromisoformat(s["date"]) < today,
+                    "Only historical WPL evidence dates are supported",
+                )
+                expected = compose_wpl(
+                    cfg["deck_id"], root=root, as_of=cfg["as_of"]
+                )
+                require(expected == s, "WPL card evidence or copy changed")
+                dates = {cfg["first_date"], cfg["last_date"]}
             elif "match_id" in s:
                 mid = s["match_id"]
                 require(
@@ -269,7 +282,7 @@ def verify(folder, platform, root=Path("data")):
                 seen_digests.add(digest)
             caption(folder, "instagram.txt", s["instagram"], 2200)
             text = " ".join(s["posts"]) if platform == "x" else s["instagram"]
-            is_critical_story = "critical_draft" in s
+            is_critical_story = "critical_draft" in s or "wpl_draft" in s
         else:
             is_critical_story = False
             file = next(folder.glob("*.json"))

@@ -99,6 +99,16 @@ class WplResearchUnitTests(unittest.TestCase):
         self.assertTrue(Path(res["tournament_desk"]["desk_html"]).is_file())
         self.assertTrue(Path(res["index_html"]).is_file())
 
+        # 7. Pre-tournament A2.2 card decks compose cleanly within X/Instagram limits
+        from cricsheet_lakehouse import wpl_cards
+
+        for deck_id in wpl_cards.DECK_SLUGS:
+            deck = wpl_cards.compose(deck_id, root=root, as_of="2026-12-30")
+            self.assertEqual(len(deck["slides"]), len(deck["posts"]))
+            self.assertTrue(all(len(p) <= 280 for p in deck["posts"]))
+            self.assertLessEqual(len(deck["instagram"]), 2200)
+            self.assertEqual(deck["wpl_draft"]["deck_id"], deck_id)
+
 
 if __name__ == "__main__":
     unittest.main()
