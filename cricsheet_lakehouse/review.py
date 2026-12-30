@@ -255,67 +255,214 @@ def readiness(plan, inventory):
 def ideas_panel(report):
     from .daily import pick_html
     from .editorial_rank import SERIES, VIEWS, series as item_series
+    from .eligibility import team_key
     from .storycraft import MARKS, fingerprint
 
     picks = report["picks"]
+    try:
+        lag = (
+            date.fromisoformat(str(report["posting_day"]))
+            - date.fromisoformat(str(report["latest_catalog_date"]))
+        ).days
+    except ValueError:
+        lag = None
+    fixtures = report.get("fixture_context", [])
+    items = picks + report.get("research_library", [])
     parts = [
-        f'<section id="ideas" hidden><div class="meta">Research for {escape(str(report["posting_day"]))} IST</div>',
-        f'<p>Catalog through {escape(str(report["latest_catalog_date"]))}. '
-        'Verify coverage and fixtures before use.</p>',
+        '<section id="ideas" hidden>',
+        f'<div class="deskHeader"><span>Research · {escape(str(report["posting_day"]))} IST</span>'
+        f"<span>Catalog through {escape(str(report['latest_catalog_date']))}</span>",
     ]
+    if lag is None or lag > 1:
+        warning = f"{lag} days behind" if lag is not None else "Coverage unknown"
+        parts.append(f"<strong>{warning} · Verify milestones before use</strong>")
+    parts.append(
+        f"<span>{len(fixtures)} scheduled {'match' if len(fixtures) == 1 else 'matches'}</span></div>"
+    )
+    if not report["queue_available"]:
+        parts.append(
+            "<small>Recap queue unavailable. Saved matches are research only.</small>"
+        )
+    parts.append(
+        '<div class="deskNav"><h2 id="deskTitle">Today’s strongest stories</h2>'
+        '<button data-view="Upcoming fixtures">Upcoming matches</button>'
+        '<button data-view="All research">Research explorer</button>'
+        '<button data-view="Saved">Saved stories</button>'
+        '<button data-view="Feedback">Editorial feedback</button></div>'
+    )
     if picks:
         s_counts = Counter(p.get("series") or item_series(p) for p in picks)
         mix_str = " &middot; ".join(f"{escape(s)} {s_counts[s]}" for s in SERIES)
         parts.append(
             f"<small>Series mix (picks): {mix_str} (target 40% / 40% / 20%)</small>"
         )
-    if not report["queue_available"]:
-        parts.append("<p>Recap queue unavailable. Saved matches are research only.</p>")
-    if report.get("milestones"):
-        lag = (
-            date.fromisoformat(str(report["posting_day"]))
-            - date.fromisoformat(str(report["latest_catalog_date"]))
-        ).days
-        parts.append('<details><summary>Upcoming milestones in recorded matches</summary>'
-                     '<p>Check official totals and current squads. Teams reflect the latest appearance.</p>')
-        if lag > 1:
+    if fixtures:
+        parts.append(
+            '<div id="fixtureOptions" hidden><label>Match <select id="fixtureSelect"><option value="">All fixtures</option>'
+        )
+        for i, f in enumerate(fixtures):
+            when = escape(str(f.get("date") or report["posting_day"]))
             parts.append(
-                f"<p><strong>Catalog lag warning ({lag} days):</strong> Catalog ends "
-                f"{escape(str(report['latest_catalog_date']))} while research is for "
-                f"{escape(str(report['posting_day']))}. Verify recent matches before claiming an upcoming milestone.</p>"
+                f'<option value="{i}">{when} · {escape(f["team"])} vs {escape(f["opponent"])} · {escape(f["gender"])} {escape(f["format"])}</option>'
             )
+        parts.append(
+            "</select></label> <small>Schedule supplied locally. Check dates, squads and availability.</small></div>"
+        )
+    sorts = (
+        "Shortlist order",
+        "Editorial value",
+        "Historical significance",
+        "Rarity",
+        "Fixture relevance",
+        "Most recent",
+        "Most surprising",
+        "Strongest matchup",
+        "Unexplored stories",
+    )
+    parts.append(
+        '<div class="researchTools"><label>Explore <select id="researchView">'
+        + "".join(
+            f"<option>{escape(v)}</option>"
+            for v in (*VIEWS, "All research", "Feedback")
+        )
+        + '</select></label><label>Sort <select id="ideaSort">'
+        + "".join(f'<option value="{i}">{v}</option>' for i, v in enumerate(sorts))
+        + '</select></label><input id="ideaSearch" type="search" placeholder="Player, team or match ID" '
+        'aria-label="Search research"><small id="researchCount" aria-live="polite"></small></div>'
+    )
+    if report.get("milestones"):
+        stale = lag is None or lag > 1
+        label = (
+            "Milestone watch · verification needed"
+            if stale
+            else "Upcoming milestones in recorded matches"
+        )
+        parts.append(
+            f'<details class="watch"><summary>{label} ({len(report["milestones"])})</summary>'
+        )
+        if stale:
+            parts.append(
+                "<p>Hold these leads until the catalog is refreshed. The gaps below are historical.</p>"
+            )
+        parts.append(
+            "<small>Verify official totals and squad selection. Teams reflect the last recorded appearance.</small>"
+        )
         for m in report["milestones"]:
-            prio = f"[{m.get('priority', 'medium').upper()}] "
-            extra = f" {m['double_context']}" if m.get("double_context") else ""
-            parts.append(f"<p>{prio}{escape(m['player'])} · {escape(m['team'])} · {m['gap']} short of "
-                         f"{m['target']:,} {escape(m['metric'])} in {escape(m['competition'] or m['format'])}. "
-                         f"{m['matches']} matches from {escape(m['first'])} to {escape(m['last'])}.{escape(extra)}</p>")
-        parts.append('</details>')
-    parts.append('<div class="researchTools"><label>Explore <select id="researchView">'
-                 + ''.join(f'<option>{escape(v)}</option>' for v in VIEWS)
-                 + '</select></label><input id="ideaSearch" type="search" placeholder="Player, team or match ID" '
-                   'aria-label="Search research"><small id="researchCount" aria-live="polite"></small></div>')
-    parts.append('<small id="localNote">Saves and feedback stay in this browser. Copy a feedback request to share it. '
-                 'No approval is recorded.</small><div id="ideaGrid">')
-    for index, item in enumerate(picks + report.get("research_library", []), 1):
-        views = ([VIEWS[0]] if index<=len(picks) else []) + item.get("views",[])
+            extra = "" if stale else m.get("double_context", "")
+            parts.append(
+                f"<p>{escape(m.get('priority', 'medium').upper())} · {escape(m['player'])} · {escape(m['team'])} · "
+                f"{m['gap']} short of {m['target']:,} {escape(m['metric'])} in {escape(m['competition'] or m['format'])}. "
+                f"{m['matches']} matches from {escape(m['first'])} to {escape(m['last'])}. {escape(extra)}</p>"
+            )
+        parts.append("</details>")
+    if diag := report.get("advanced_diagnostics"):
+        parts.append(
+            '<details id="advancedBreakdown"><summary>Advanced discovery audit</summary>'
+            f"<p>{diag.get('screened', 0)} matches screened, {diag.get('source_replays', 0)} source replays, "
+            f"{diag.get('models', 0)} with a fitted model, {diag.get('no_signal', 0)} without a qualifying finding, "
+            f"{diag.get('copy_holds', 0)} held for wording.</p>"
+        )
+        from .daily import comparison_table
+
+        metrics = (
+            "candidates",
+            "evidence hold",
+            "below floor",
+            "qualified",
+            "copy hold",
+            "other angle",
+            "capacity",
+            "picks",
+            "explorer",
+        )
+        parts.append(
+            comparison_table(
+                ("Route", *metrics),
+                [
+                    (k.replace("_", " "), *(v.get(m, 0) for m in metrics))
+                    for k, v in sorted(diag.get("routes", {}).items())
+                ],
+            )
+        )
+        parts.append(
+            "<small>Other angle means a different story led for that subject. Capacity includes mix adjustments and limits on the number of ideas displayed. The explorer keeps an example of each qualifying analysis where copy checks pass.</small></details>"
+        )
+    parts.append(
+        '<div id="compareTray" hidden><b>Choose a second idea to compare</b> <button id="clearCompare">Clear</button></div>'
+        '<dialog id="compareBox"><button id="closeCompare">Close comparison</button><div id="compareGrid"></div></dialog>'
+        '<small id="localNote" hidden>Marks and saved stories stay in this browser. Copy a feedback request to share it. No approval is recorded.</small><div id="ideaGrid">'
+    )
+    for index, item in enumerate(items, 1):
+        views = ([VIEWS[0]] if index <= len(picks) else []) + item.get("views", [])
         tags = escape("|".join(views))
         key = escape(fingerprint(item))
-        options = ''.join(f'<option>{escape(mark)}</option>' for mark in MARKS)
+        ranks = [r for r in item.get("history", {}).values() if r["prior"] >= 20]
+        best = max(
+            (r["denominator"] / (r["rank"] + r["prior_ties"]) for r in ranks), default=0
+        )
+        broad = max((r["denominator"] for r in ranks if r["rank"] <= 3), default=0)
+        ev = (item.get("evidence") or [{}])[0]
+        duel = 0
+        if item["topic"] == "player_matchup":
+            duel = (
+                item.get("strength", 0) * 1000
+                + ev.get("dismissals", 0) * 10
+                + ev.get("balls", 0)
+            )
+        scores = [
+            -index,
+            item.get("score", 0),
+            broad,
+            best,
+            2 if item.get("matchup") else int(bool(item.get("fixture_link"))),
+            int(item["date"].replace("-", "")),
+            item["points"].get("surprise", 0),
+            duel,
+        ]
+        pair = item.get("matchup")
+        linked = []
+        for i, f in enumerate(fixtures):
+            if item.get("gender") != f["gender"] or item.get("format") != f["format"]:
+                continue
+            sides = {team_key(f.get("competition"), f[k]) for k in ("team", "opponent")}
+            exact = (
+                pair
+                and set(pair[-1]) == sides
+                and (
+                    not f.get("level")
+                    or (
+                        pair[2] == f["level"]
+                        and (
+                            pair[2] == "international"
+                            or pair[4] == f.get("competition")
+                        )
+                    )
+                )
+            )
+            if exact or (
+                not pair
+                and team_key(item.get("competition"), item.get("team") or "") in sides
+            ):
+                linked.append(str(i))
+        options = "".join(f"<option>{escape(mark)}</option>" for mark in MARKS)
         parts.append(
             f'<article data-views="{tags}" data-key="{key}" data-topic="{escape(item["topic"])}" '
+            f'data-scores="{escape(json.dumps(scores))}" data-fixtures="{",".join(linked)}" '
             f'data-subject="{escape(item["subject"])}"><div>{pick_html(index, item, compact=True)}</div><div class="actions">'
-            '<button data-action="save" aria-pressed="false">Save</button>'
             '<button data-action="draft">Request draft</button> '
-            '<button data-action="alternative">Request another angle</button> '
+            '<button data-action="deeper">Explore deeper</button>'
+            '<button data-action="compare" aria-pressed="false">Compare</button>'
+            '<button data-action="save" aria-pressed="false">Save</button>'
             '<button data-action="skip" title="Hidden until restored or reloaded">Skip</button>'
+            '</div><details class="feedbackTools"><summary>Editorial feedback and alternatives</summary>'
+            '<div class="actions"><button data-action="alternative">Request another angle</button> '
             f'<label>Feedback <select class="ideaMark"><option value="">Choose reason</option>{options}</select></label>'
-            '<button data-action="feedback">Prepare feedback</button></div></article>'
+            '<button data-action="feedback">Prepare feedback</button></div></details></article>'
         )
-    parts.append('</div>')
+    parts.append("</div>")
     if not picks:
         parts.append("<p>No eligible recommendations.</p>")
-    else:
+    if items:
         parts.append('<button id="restoreIdeas" hidden>Restore skipped ideas</button>')
     return "".join(parts) + "</section>"
 

@@ -292,6 +292,24 @@ class EditorialRules(unittest.TestCase):
             )
         )
 
+    def test_route_diagnostics_follow_the_correct_candidate(self):
+        first = self.candidate("m", topic="checkpoint_reversal")
+        other = self.candidate("n", topic="return_spell_impact")
+        diag = {}
+        pool = ed.prepare(
+            [first, other],
+            TODAY,
+            {"m": "abc", "n": "abc"},
+            self.config,
+            Counter(),
+            Counter(),
+            diag,
+        )
+        self.assertEqual(
+            [c["route"] for c in pool], ["checkpoint_reversal", "return_spell_impact"]
+        )
+        self.assertEqual(diag["routes"][first["topic"]]["qualified"], 1)
+
     def test_rejection_deduplication_and_interface(self):
         a, b = self.candidate(), self.candidate("x")
         extra = self.candidate(topic="team_streak")
@@ -480,7 +498,7 @@ class StoryVariety(unittest.TestCase):
         self.assertIn("Centuries in this match", html)
         self.assertNotIn("innings None", html)
         # Plain-English rank description (replaces terse 'Rank 2 of 627, 4 ties')
-        self.assertIn("Only 1 earlier recorded ranked higher; 4 earlier equal (out of 627)", html)
+        self.assertIn("Rank 2 of 627. 1 earlier result was higher. 4 earlier ties", html)
         # Milestone priority tiers & lag warning
         self.assertEqual(daily.milestone_priority("runs", 1000), "high")
         self.assertEqual(daily.milestone_priority("wickets", 50), "high")
@@ -503,9 +521,10 @@ class StoryVariety(unittest.TestCase):
                 ],
             }
         )
-        self.assertIn("Catalog lag warning (9 days)", lag_html)
-        self.assertIn("[HIGH] Daniel Sams", lag_html)
-        self.assertIn("first player in recorded Big Bash League matches", lag_html)
+        self.assertIn("9 days behind", lag_html)
+        self.assertIn("HIGH · Daniel Sams", lag_html)
+        self.assertIn("Hold these leads", lag_html)
+        self.assertNotIn("first player in recorded Big Bash League matches", lag_html)
 
     def test_fixture_matchups_active_gate_baseline_and_views(self):
         from cricsheet_lakehouse import daily, insight_rank

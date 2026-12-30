@@ -825,6 +825,8 @@ def competition_links(catalog, fixtures, today):
 
 
 def story_subject(c):
+    if c["kind"] == "linked" and len(c["matches"]) == 1:
+        return "match", c["matches"][0]
     if c["kind"] == "bowling" and len(c["matches"]) == 1:
         return "match", c["subject"]
     if c["kind"] == "critical" and c["topic"] == "repeat_pattern":
@@ -861,22 +863,25 @@ def reviewed_subjects(root, today):
 
 
 def shortlist(
-    root, limit=5, term="", platform=None, days=None, *, mix=False, fixtures=(), recent=None, scheduled=(), achievements=(), archives=(), review_day=None
+    root, limit=5, term="", platform=None, days=None, *, mix=False, fixtures=(), recent=None, scheduled=(), achievements=(), archives=(), review_day=None,
+    replay_day=None, model_cache=None
 ):
     if not 1 <= limit <= 10:
         raise ValueError("Choose 1 to 10 leads")
     if days is not None and days < 1:
         raise ValueError("Use a positive lookback")
-    today = india_today()
+    today = replay_day or india_today()
     queue_path = root / "recap-queue.json"
-    if (root / "recap-series.json").exists() and not queue_path.is_file():
+    if not replay_day and (root / "recap-series.json").exists() and not queue_path.is_file():
         raise ValueError("Refresh the configured recap queue first")
     queue = (
         json.loads(queue_path.read_text(encoding="utf8"))
-        if queue_path.is_file()
+        if not replay_day and queue_path.is_file()
         else {}
     )
-    reviewed = (root / "owner-decisions.sqlite").is_file()
+    reviewed = not replay_day and (root / "owner-decisions.sqlite").is_file()
+    if replay_day:
+        recent = set()
     if recent is None:
         recent = recent_facts(root, today, platform)
     teams = {
@@ -886,7 +891,8 @@ def shortlist(
         for team in (r.get("team"), r.get("opponent"))
         if team
     }
-    reviews = storycraft.feedback(root) if mix else {}
+    reviews = storycraft.feedback(root) if mix and not replay_day else {}
+    diagnostics = {}
     preferences = storycraft.preferences(reviews)
     discovery, diagnosis = [], {}
     critical = []
@@ -914,6 +920,15 @@ def shortlist(
             )
         ) as catalog:
             catalog.execute("BEGIN")
+            if replay_day:
+                # Isolate even detectors with no explicit date predicate. Only temporary
+                # tables on this read-only connection are written.
+                catalog.execute("""CREATE TEMP TABLE matches AS SELECT m.* FROM main.matches m
+                    JOIN main.match_dates d USING(match_id) WHERE d.end_date>=m.date AND d.end_date<?""",
+                    (today.isoformat(),))
+                catalog.execute("CREATE UNIQUE INDEX temp.replay_id ON matches(match_id)")
+                catalog.execute("CREATE INDEX temp.replay_date ON matches(date)")
+                catalog.execute("CREATE INDEX temp.replay_event ON matches(competition,season)")
             latest = catalog.execute("SELECT max(date) FROM matches").fetchone()[0]
             if catalog.execute("SELECT version FROM checkpoint").fetchone() != (
                 sync[1],
@@ -947,7 +962,8 @@ def shortlist(
                 discovery, diagnosis["rejected"] = storycraft.evaluate(facts, pairs)
             if mix and not (term or days):
                 critical = critical_insights.daily_candidates(
-                    catalog, pairs, linked, teams, today, archives, fixtures=fixtures
+                    catalog, pairs, linked, teams, today, archives, fixtures=fixtures,
+                    diagnostics=diagnostics if editorial else None, model_cache=model_cache
                 )
                 if editorial and archives:
                     archive, diagnosis["archive_issues"] = research(
@@ -1088,7 +1104,7 @@ def shortlist(
                         }
                         if history
                         else None,
-                        "_lead": lead if reviewed or recent or (
+                        "_lead": lead if editorial or reviewed or recent or (
                             mix and not history and lead["topic"] in ("partnership", "repeated_clusters", "chase_player")
                         ) else None,
                         "past_exports": [],
@@ -1134,7 +1150,7 @@ def shortlist(
         candidate["fixture_link"] = (candidate["gender"], candidate["format"], team) in teams
         candidate["competition_link"] = team in linked.get(candidate["subject"], ())
     pool.extend(milestones)
-    seen, topic_costs = review_history(root, review_day or today) if mix else (set(), Counter())
+    seen, topic_costs = review_history(root, review_day or today) if mix and not replay_day else (set(), Counter())
     excluded = {story_subject(c) for c in pool if story_subject(c) in seen} if seen else set()
     if excluded:
         pool = [c for c in pool if story_subject(c) not in excluded]
@@ -1148,7 +1164,10 @@ def shortlist(
         if preferences.get(item["topic"]):
             item["editorial_adjustment"] = preferences[item["topic"]]
         if item["topic"] in reviewed_topics:
-            mark = reviews.get(storycraft.fingerprint(item), {}).get("mark")
+            if editorial:
+                item.setdefault("previous_key", storycraft.fingerprint(item))
+                continue
+            mark = storycraft.review_mark(item, reviews)
             if mark in ("explore", "interesting", "unclear"):
                 item["editorial_adjustment"] = {"explore": 6, "interesting": 3, "unclear": -6}[mark]
     selected = []
@@ -1228,11 +1247,11 @@ def shortlist(
     stopped_early = False
     below_floor = False
     if editorial:
-        pool = editorial_rank.prepare(pool,today,valid,config,topic_costs,holds)
+        pool = editorial_rank.prepare(pool,today,valid,config,topic_costs,holds,diagnostics,reviews)
         eligible = len(pool)
         admitted = Counter(c["kind"] for c in pool)
         selected, library = editorial_rank.choose(
-            pool,today,config,reviews,holds,story_subject,selection_reason,limit)
+            pool,today,config,reviews,holds,story_subject,selection_reason,limit,diagnostics)
         stopped_early = len(selected)<limit
         below_floor = stopped_early and bool(holds["Below editorial floor"] or pool)
         pool = []
@@ -1319,6 +1338,7 @@ def shortlist(
         },
         "milestone_candidates": len(milestones),
         "research_library": library,
+        "advanced_diagnostics": diagnostics,
         "ranking_policy": config if editorial else None,
         "picks": selected,
     }

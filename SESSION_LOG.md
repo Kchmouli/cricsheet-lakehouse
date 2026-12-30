@@ -4,6 +4,10 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-30 | Connected research and 30-date trial
+
+Rebuilt the local review, linked match and season evidence, separated model and selection diagnostics, and [reviewed 150 recommendations](RESEARCH_AUDIT.md#findings-across-the-30-dates). Found 64 leads. No date had five. Verified 358 passing tests, 59 optional skips, source totals and desktop/mobile checks. Refresh passed with no changes through 21 December. Hold current milestones. Next compare lead choices and repeat exposure across consecutive days.
+
 ## 2026-12-30 | Phase 3 matchup/drought A2.2 exporters, 3-series taxonomy & freshness check
 
 Added `compose_matchup`/`export_matchup` (`on_demand matchup`) and `drought_comeback` A2.2 export in `critical_draft.py` with full replay checks in `preflight.py` and `approval.py`; exported and visually inspected `a2-story-patil-wolvaardt-matchup` (2 slides) and `a2-story-perera-drought-1513739` (3 slides). Wired the 3-series taxonomy (`Did You Know?` / `Behind the Numbers` / `Beyond the Scorecard`, 40%/40%/20% target) into `editorial_rank.py`, `daily.py`, and `review.py` with badges, filter views, and a live picks mix summary. Confirmed Dec 29 09:33 IST `added-2` landing ended at `2026-12-21` (`23,661` matches, healthy) while `cricsheet.org` timed out over IPv4/IPv6 at 00:22 IST Dec 30. Verified `57/57` targeted private-archive + editorial + draft tests (`0` skips), full offline suite, `16/16` `approval.check` replays across all 8 A2.2 drafts, and headless Edge check on `data/social/review.html`. Next: manual owner review/posting and retry live Cricsheet refresh when reachable.
@@ -19,7 +23,3 @@ Built combined achievements (`multi_century` + 5-wicket haul on `1563433`, new `
 ## 2026-12-29 | P0 combined story discovery & lead framing
 
 Merged `editorial-story-variety-20261229` (`5c50683`) into `main`, added match-level `multi_century` combined story discovery (`History.match_compare`, `1563433` three centuries in one women's ODI vs 5/626 earlier matches), elevated `>= 60%` share leads (`1561123` T Suri 74.3%), gated competition record headlines against bilateral tour noise (`1493258` David Warner rank 1/5,796 BBL losing scores), added format-qualified chase ranks (`1527255` Wolvaardt 3rd/4,522 women's T20I chases), and resolved verified full names in `big_stand`. Verified 76/76 editorial + private-archive tests (`CRICKET_RESEARCH_ROOT=data`, 0 skips), 402 offline tests (337 passed, 65 optional skips), matched two-day benchmark (`48.89 s`, 5/5 gender split, 4/3/2/1 level mix, 0 duplicates), and Edge review check (`0` JS errors, `Ideas (5)`, `To review (5)`). Next: P1 research caching, unusual statistical combinations, and the 3-series taxonomy.
-
-## 2026-12-29 | Story variety and previews
-
-Grouped batting and partnership narratives, removed duplicate opening copy, surfaced archive ranks and corrected count formatting. Focused offline tests passed. Private archive checks skipped. Next run a matched daily replay.

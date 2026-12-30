@@ -70,7 +70,39 @@ header{flex-wrap:wrap}
 #ideas article{display:flex;flex-direction:column;justify-content:space-between;background:#fffdf8;border:1px solid var(--line);border-radius:14px;padding:clamp(16px,2vw,30px)}
 #ideas article>div>b{color:var(--red);font-size:12px;text-transform:uppercase;letter-spacing:.1em}
 #ideas h2{font-size:19px;font-family:inherit;letter-spacing:0;margin:6px 0 14px}
-#ideas article p:first-of-type{font:600 clamp(22px,2vw,30px)/1.22 Georgia,serif;letter-spacing:-.02em}
+#ideas article>div:first-child>h2,#compareGrid h2{font:600 clamp(22px,2vw,30px)/1.18 Georgia,serif;letter-spacing:-.02em}
+#ideas article>div:first-child>p:first-of-type{font-size:16px}
+#ideas .deskHeader,.deskNav{display:flex;align-items:center;gap:9px 16px;flex-wrap:wrap}
+#ideas .deskHeader{font-size:13px;color:var(--dim);padding-bottom:10px;border-bottom:1px solid var(--line)}
+#ideas .deskHeader strong{color:#a52f18}
+#ideas .deskNav{margin:14px 0 6px}
+#ideas #deskTitle{font:700 clamp(24px,2.5vw,34px)/1.14 Georgia,serif;margin:0 auto 0 0}
+#ideas .deskNav button{font-size:14px;padding:6px 10px}
+#ideas .researchTools{margin:14px 0 8px}
+#ideas #ideaSearch{flex:1 1 180px;width:auto;margin:0}
+#ideas select{max-width:100%;min-width:0}
+#fixtureOptions label{display:flex;align-items:center;gap:8px;max-width:100%}
+#ideas .researchTools label{max-width:100%;font-size:13px}
+#ideas .researchTools select{font-size:15px}
+#ideas .watch,#advancedBreakdown{margin:6px 20px 8px 0;display:inline-block;max-width:100%;vertical-align:top}
+#ideas .watch[open],#advancedBreakdown[open]{display:block;padding:12px;background:white;border-radius:10px}
+#ideaGrid{margin-top:10px}
+#ideas .numbers{overflow-x:auto;margin:12px 0}
+#ideas table{border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+#ideas th{background:#f0ede5}
+#ideas td,#ideas th{border-bottom:1px solid var(--line);padding:5px 10px;text-align:right}
+#ideas tr>:first-child{text-align:left}
+#ideas article>div:first-child{flex:1}
+#ideas article>div:first-child>details{margin-top:9px}
+#ideas .feedbackTools{border-top:1px solid var(--line);padding-top:10px;margin-top:12px;color:var(--dim)}
+#ideas .actions{margin-top:12px}
+#ideas .actions button{padding:7px 10px}
+#ideas [data-action=compare][aria-pressed=true]{color:white;background:var(--red)}
+#compareTray{margin:10px 0;padding:10px;background:#fff7df;border-left:3px solid var(--red)}
+#compareBox{width:min(1080px,94vw);max-height:90vh;overflow:auto}
+#compareGrid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;margin-top:16px;overflow-wrap:anywhere}
+#compareGrid>div{min-width:0}
+@media(max-width:650px){#compareGrid{grid-template-columns:1fr}#ideas .deskNav{gap:6px}#ideas .researchTools label{width:100%;display:flex;align-items:center;justify-content:space-between;gap:5px}}
 #ideas small{display:block;margin-top:7px}
 #ideas small+p{background:#f5f1e8;border-left:3px solid var(--red);padding:10px 14px;margin:16px 0}
 #ideas summary{font-weight:600;font-size:14px}
@@ -159,21 +191,33 @@ $('ideaTab').onclick=()=>switchView(true);
 const ideaCards=ideas?[...ideas.querySelectorAll('article')]:[];
 function rememberIdea(card){
  try{localStorage.setItem('cbn.research.'+card.dataset.key,JSON.stringify({
-  saved:card.dataset.saved==='yes',mark:card.querySelector('.ideaMark').value
+  saved:card.dataset.saved==='yes',mark:card.querySelector('.ideaMark').value,explored:card.dataset.seen==='yes'
  }))}catch{$('localNote').textContent='Storage unavailable. Changes last only for this session.'}
 }
 function filterResearch(){
  const view=$('researchView').value,q=$('ideaSearch').value.trim().toLowerCase();
+ const sort=Number($('ideaSort').value);
+ const match=view==='Upcoming fixtures'&&$('fixtureSelect')?$('fixtureSelect').value:'';
+ if($('fixtureOptions'))$('fixtureOptions').hidden=view!=='Upcoming fixtures';
+ $('deskTitle').textContent=view==="Editor's picks"?'Today’s strongest stories':view==='Feedback'?'Editorial feedback':view;
+ $('localNote').hidden=!(view==='Feedback'||view==='Saved');
+ const ordered=[...ideaCards].sort((a,b)=>{
+  const value=c=>sort===8?Number(c.dataset.seen!=='yes'):c.scores[sort];
+  return value(b)-value(a)||b.scores[0]-a.scores[0]
+ });
+ for(const card of ordered)$('ideaGrid').appendChild(card);
  let shown=0,skips=0;
  for(const card of ideaCards){
   const saved=card.dataset.saved==='yes',btn=card.querySelector('[data-action=save]');
   btn.textContent=saved?'Saved':'Save';btn.setAttribute('aria-pressed',String(saved));
-  const fits=view==='Saved'?saved:card.dataset.views.split('|').includes(view);
+  const fits=view==='Saved'?saved:view==='Feedback'?Boolean(card.querySelector('.ideaMark').value):
+   view==='All research'||card.dataset.views.split('|').includes(view);
   const text=card.dataset.subject+' '+card.firstElementChild.textContent;
-  card.hidden=!fits||card.dataset.skip==='yes'||!text.toLowerCase().includes(q);
+  card.hidden=!fits||card.dataset.skip==='yes'||!text.toLowerCase().includes(q)||
+    (match!==''&&!card.dataset.fixtures.split(',').includes(match));
   shown+=Number(!card.hidden);skips+=Number(card.dataset.skip==='yes');
  }
- $('researchCount').textContent=shown?shown+' ideas':'No matching ideas in this report.';
+ $('researchCount').textContent=shown===1?'1 idea':shown?shown+' ideas':'No matching ideas in this report.';
  if($('restoreIdeas')){
   $('restoreIdeas').hidden=!skips;
   $('restoreIdeas').textContent='Restore skipped ideas ('+skips+')'
@@ -181,14 +225,22 @@ function filterResearch(){
 }
 if(ideas){
  for(const card of ideaCards){
+  card.scores=JSON.parse(card.dataset.scores);
   try{
    const state=JSON.parse(localStorage.getItem('cbn.research.'+card.dataset.key)||'{}');
    if(state.saved)card.dataset.saved='yes';
+   if(state.explored)card.dataset.seen='yes';
    card.querySelector('.ideaMark').value=state.mark||'';
   }catch{}
-  card.querySelector('.ideaMark').onchange=()=>rememberIdea(card)
+  card.querySelector('.ideaMark').onchange=()=>{rememberIdea(card);if($('researchView').value==='Feedback')filterResearch()};
+  card.querySelector('.evidence').addEventListener('toggle',event=>{
+   if(event.target.open){card.dataset.seen='yes';rememberIdea(card)}
+   card.querySelector('[data-action=deeper]').textContent=event.target.open?'Hide evidence':'Explore deeper'
+  });
  }
  $('researchView').onchange=filterResearch;$('ideaSearch').oninput=filterResearch;
+ $('ideaSort').onchange=filterResearch;
+ if($('fixtureSelect'))$('fixtureSelect').onchange=filterResearch;
  filterResearch();
  const count=ideaCards.filter(c=>!c.hidden).length;
  $('ideaTab').hidden=false;
@@ -201,20 +253,44 @@ $('requestBtn').onclick=()=>{
  $('requestBox').showModal();
 };
 $('closeRequest').onclick=()=>$('requestBox').close();
+let compareCard=null;
+function resetCompare(){
+ if(compareCard)compareCard.querySelector('[data-action=compare]').setAttribute('aria-pressed','false');
+ compareCard=null;$('compareTray').hidden=true
+}
 if(ideas) ideas.onclick=e=>{
  const button=e.target.closest('button');
  if(!button)return;
+ if(button.dataset.view){
+  $('researchView').value=button.dataset.view;$('ideaSearch').value='';filterResearch();return
+ }
+ if(button.id==='clearCompare'){resetCompare();return}
+ if(button.id==='closeCompare'){$('compareBox').close();return}
  if(button.id==='restoreIdeas'){
   for(const card of ideaCards)delete card.dataset.skip;
   filterResearch();
   return;
  }
  const idea=button.closest('article');
+ if(!idea)return;
+ if(button.dataset.action==='deeper'){
+  const detail=idea.querySelector('.evidence');
+  detail.open=!detail.open;if(detail.open)detail.scrollIntoView({block:'nearest'});return
+ }
+ if(button.dataset.action==='compare'){
+  if(compareCard===idea){resetCompare();return}
+  if(!compareCard){
+   compareCard=idea;button.setAttribute('aria-pressed','true');$('compareTray').hidden=false;return
+  }
+  $('compareGrid').replaceChildren(...[compareCard,idea].map(c=>c.firstElementChild.cloneNode(true)));
+  resetCompare();$('compareBox').showModal();return
+ }
  if(button.dataset.action==='save'){
   idea.dataset.saved=idea.dataset.saved==='yes'?'no':'yes';
   rememberIdea(idea);filterResearch();return
  }
  if(button.dataset.action==='skip'){
+  if(idea===compareCard)resetCompare();
   idea.dataset.skip='yes';filterResearch();
   return;
  }
@@ -237,7 +313,8 @@ if(ideas) ideas.onclick=e=>{
 $('copyRequest').onclick=async()=>{
  const brief=$('brief').value.trim();
  if(!brief){$('brief').focus();$('feedback').textContent='Describe what you want first.';return}
- const text=[$('reference').textContent,brief,'Use CricByNumbers A2.2 and recheck the evidence. Create a separate local draft for my review. Do not publish.'].join('\n');
+ const text=brief.startsWith('{')&&brief.includes('"mark"')?brief:
+  [$('reference').textContent,brief,'Use CricByNumbers A2.2 and recheck the evidence. Create a separate local draft for my review. Do not publish.'].join('\n');
  try{await navigator.clipboard.writeText(text);$('feedback').textContent='Copied. Paste into chat or send to Dot. No approval recorded.'}
  catch{$('fallback').hidden=false;$('fallback').value=text;$('fallback').select();$('feedback').textContent='Copy the selected text and paste it into chat or Dot.'}
 };

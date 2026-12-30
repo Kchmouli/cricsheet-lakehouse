@@ -1,6 +1,6 @@
 # Product roadmap
 
-Priorities as of 2026-12-28. Future version labels are proposals.
+Priorities as of 2026-12-30. Future version labels are proposals.
 Use [project status](https://github.com/Kchmouli/cricsheet-lakehouse/blob/main/PROJECT_STATUS.md) for the active scope.
 
 ## Verified foundations
@@ -21,6 +21,10 @@ Use [project status](https://github.com/Kchmouli/cricsheet-lakehouse/blob/main/P
 - v0.7.0: [On-demand cricket research and local drafts](https://github.com/Kchmouli/cricsheet-lakehouse/releases/tag/v0.7.0).
 
 - v0.7.1: [Historical form, toss, knockout, bowling spells and critical insights](https://github.com/Kchmouli/cricsheet-lakehouse/releases/tag/v0.7.1).
+
+## Current editorial priority
+
+Use the [30-date trial](RESEARCH_AUDIT.md#30-december-2026-editorial-trial) to evaluate story selection before expanding the catalogue. The next comparison should test repeated angles across consecutive days, variety in model leads and independent audience or editor judgments. Keep milestone claims on hold when source coverage is stale.
 
 ## Next releases in order
 

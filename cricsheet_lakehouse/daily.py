@@ -663,6 +663,10 @@ def daily(root, rows, day, limit=5, platform=None, away=(), archives=None):
                 entry["player"] = resolve_name(entry["player"], entry["player_id"], verified_names)
 
     held = [k for k, v in queue.get("series", {}).items() if v["state"] != "ready"]
+    if report.get("catalog_lag_days") is None or report["catalog_lag_days"] > 1:
+        for entry in milestones.get("milestones", ()):
+            entry.pop("double_context", None)
+            entry["verification_required"] = True
     return {
         **report,
         "posting_day": day.isoformat(),
@@ -678,6 +682,10 @@ def daily(root, rows, day, limit=5, platform=None, away=(), archives=None):
         "tour_status": queue.get("tours", {}),
         "series_status": queue.get("series", {}),
         "requests": len(requests),
+        "fixture_context": [
+            {key: row.get(key) for key in ("date", "team", "opponent", "competition", "format", "gender", "level", "balls_per_over")}
+            for row in requests if row.get("team") and row.get("opponent")
+        ],
         "skipped": schedule["skipped"]
         + [
             {"request": e["request"], "reason": "Outside the ranked daily shortlist"}
@@ -819,6 +827,8 @@ def _item_scope_label(item):
         return ""
     g = "men's" if gender == "male" else "women's" if gender == "female" else ""
     level = (item.get("evidence") or [{}])[0].get("level") if isinstance(item.get("evidence"), list) else None
+    if not level and item.get("matchup"):
+        level = item["matchup"][2]
     if fmt in ("T20", "IT20"):
         f = "T20I" if (fmt == "IT20" or level == "international") else "T20"
     elif fmt in ("ODI", "ODM"):
@@ -874,10 +884,9 @@ def describe_rank(key, r):
     elif better == 0:
         lead = f"Joint {order} among {denom:,} ({ties:,} earlier equal)"
     else:
-        lead = (
-            f"Only {better:,} earlier recorded ranked {cmp_word}; "
-            f"{ties:,} earlier equal (out of {denom:,})"
-        )
+        lead = (f"Rank {r['rank']:,} of {denom:,}. "
+                f"{better:,} earlier {'result was' if better == 1 else 'results were'} {cmp_word}. "
+                f"{ties:,} earlier {'tie' if ties == 1 else 'ties'}")
     return f"{key.title()} · {lead}. Earlier sample {span}."
 
 
@@ -886,17 +895,135 @@ def preview_text(title, summary):
     return summary[len(prefix):] if summary.startswith(prefix) else summary
 
 
+def comparison_table(headers, records):
+    def cells(tag, row):
+        return "".join(f"<{tag}>{escape(str(v))}</{tag}>" for v in row)
+
+    return (
+        '<div class="numbers"><table><thead><tr>'
+        + cells("th", headers)
+        + "</tr></thead><tbody>"
+        + "".join("<tr>" + cells("td", r) + "</tr>" for r in records)
+        + "</tbody></table></div>"
+    )
+
+
+def research_detail(item):
+    """Show contrasts in cricket terms before the underlying source JSON."""
+    ev = (item.get("evidence") or [{}])[0]
+    topic = item["topic"]
+    if ev.get("scoring_contrasts"):
+        yield "<details><summary>Scoring contrasts in this match</summary>"
+        for comparison in ev["scoring_contrasts"]:
+            yield f"<p>{escape(comparison)}</p>"
+        yield "</details>"
+    if ev.get("lower_pairs"):
+        for row in ev["lower_pairs"]:
+            a, b = row["spells"]
+            yield (
+                f"<p>On {escape(row['date'])}, {escape(a['player'])} conceded {a['conceded']} and "
+                f"{escape(b['player'])} conceded {b['conceded']}. That’s {row['runs']} runs combined.</p>"
+            )
+    for p in ev.get("recurring_centurions", []):
+        yield (
+            f"<p>{escape(p['player'])} made a hundred in {p['games']} of the {p['sample']} earlier matches "
+            "with at least as many centuries. This pattern emerged from an exploratory search.</p>"
+        )
+        yield comparison_table(
+            ("Date", "Against", "Runs"),
+            [
+                (s["date"], s["opponent"], str(s["runs"]) + ("" if s["outs"] else "*"))
+                for s in p["scores"]
+            ],
+        )
+    if item.get("linked_chase"):
+        scores = ev.get("higher_ranked", []) + [
+            item["calculation"] | {"target": ev["target"]}
+        ]
+        yield comparison_table(
+            ("Batter", "Runs", "Balls", "SR", "Target"),
+            [
+                (
+                    r["player"],
+                    r["runs"],
+                    r["balls"],
+                    f"{100 * r['runs'] / r['balls']:.2f}",
+                    r["target"],
+                )
+                for r in scores
+                if r["balls"]
+            ],
+        )
+        yield f"<small>{escape(describe_rank('successful chase', item['history']['successful chase']))}</small>"
+    if topic == "losing_centuries":
+        yield comparison_table(
+            ("Date", "Against", "Runs", "Balls"),
+            [
+                (
+                    s["date"],
+                    s["opponent"],
+                    str(s["runs"]) + ("*" if s["not_out"] else ""),
+                    s["balls"],
+                )
+                for s in ev["scores"]
+            ],
+        )
+        yield (
+            f"<p>Combined strike rate {ev['strike_rate']}. In this archive {ev['multiple_unbeaten']} "
+            f"{'player has' if ev['multiple_unbeaten'] == 1 else 'players have'} multiple unbeaten hundreds in defeat in one season. "
+            f"The shortest same-season interval between losing hundreds was {ev['shortest'][0]} days.</p>"
+        )
+        yield "<b>Most runs in defeats in one recorded season</b>"
+        yield comparison_table(
+            ("Batter", "Season", "Runs"),
+            [(s["player"], s["season"], s["runs"]) for s in ev["leaders"]],
+        )
+    if topic == "repeat_share":
+        yield comparison_table(
+            ("Date", "Runs", "Balls", "Team", "Share"),
+            [
+                (s["date"], s["runs"], s["balls"], s["total"], str(s["share"]) + "%")
+                for s in ev["scores"]
+            ],
+        )
+        yield f"<small>Combined strike rate in qualifying games · {ev['combined_sr']}</small>"
+    if topic == "repeat_stands":
+        yield (
+            f"<p>Rank {ev['series_rank']:,} of {ev['denominator']:,} pair totals, "
+            f"{ev['ties']} other pairs level. {escape(ev['scope'])}</p>"
+        )
+        yield comparison_table(
+            ("Match", "Runs", "Legal balls"),
+            [(s["match_id"], s["runs"], s["balls"]) for s in ev["stands"]],
+        )
+    if item["kind"] == "linked":
+        yield (
+            "<details><summary>Calculations and underlying matches</summary><pre>"
+            + escape(json.dumps(ev, ensure_ascii=False, indent=2))
+            + "</pre></details>"
+        )
+
+
 def pick_html(i, item, *, compact=False):
     item = {**item, **item.get("display", {})}
+
     def esc(value):
         return escape(str(value))
 
-    title = item.get("headline") or f"{item['competition'] or item['topic']} \u00b7 {item['topic'].replace('_', ' ')}"
+    title = (
+        item.get("headline")
+        or f"{item['competition'] or item['topic']} \u00b7 {item['topic'].replace('_', ' ')}"
+    )
     context = ""
     if item["kind"] == "discovery":
         context = f"{item['competition'] or item['calculation']['ref']['level']} / {item['gender']} {item['format']} / "
-    elif item["kind"] in ("critical","archive"):
-        context = f"{item['competition']} / {item['gender']} {item['format']} / "
+    elif item["kind"] == "matchup":
+        sample = item["evidence"][0]
+        sides = (sample.get("batter_team"), sample.get("bowler_team"))
+        event = " v ".join(sides) if all(sides) else item["competition"]
+        context = f"{event} / {_item_scope_label(item)} / "
+    elif item["kind"] in ("critical", "archive", "linked"):
+        context = f"{item['competition']} / {_item_scope_label(item)} / "
     throwback = (
         f" &middot; Throwback ({esc(str(item['date'])[:4])})"
         if item.get("throwback") and item.get("date")
@@ -910,14 +1037,66 @@ def pick_html(i, item, *, compact=False):
         f"<small>{esc(context)}Evidence date {esc(item['date'])}</small>"
     )
     context_line = batting_context(item)
-    if context_line and context_line[:35].lower() not in (item.get("why_selected") or "").lower():
+    if (
+        context_line
+        and context_line[:35].lower() not in (item.get("why_selected") or "").lower()
+    ):
         parts.append(f"<p>{esc(context_line)}</p>")
-    parts.append(f"<p><b>Why this pick</b> &middot; {esc(item['why_selected'])}</p>")
+    if item["kind"] == "matchup" and "other_balls" in item["evidence"][0]:
+        ev = item["evidence"][0]
+        parts.append(
+            comparison_table(
+                ("", ev["bowler"], "Rest of attack"),
+                [
+                    ("Runs", ev["runs"], ev["other_runs"]),
+                    ("Balls", ev["balls"], ev["other_balls"]),
+                    ("Dismissals", ev["dismissals"], ev["other_dismissals"]),
+                    ("Strike rate", f"{100 * ev['runs'] / ev['balls']:.2f}",
+                     f"{100 * ev['other_runs'] / ev['other_balls']:.2f}" if ev["other_balls"] else "—"),
+                    ("Average", f"{ev['runs'] / ev['dismissals']:.2f}" if ev["dismissals"] else "—",
+                     f"{ev['other_runs'] / ev['other_dismissals']:.2f}" if ev["other_dismissals"] else "—"),
+                ],
+            )
+        )
+        parts.append(
+            f"<small>{ev['games']} games · {esc(item['first'])} to {esc(item['date'])} · Small sample</small>"
+        )
+    parts.append(
+        f"<p class='why'><b>Why it matters</b> &middot; {esc(item['why_selected'])}</p>"
+    )
     if compact:
-        parts.append("<details><summary>Evidence and scoring</summary>")
+        parts.append(
+            "<details class='evidence'><summary>Evidence and scoring</summary>"
+        )
+    parts.extend(research_detail(item))
+    if lead := item.get("lead_choice"):
+        parts.append(
+            f"<small>Chosen from {lead['candidates']} angles on this subject. "
+            f"Lead preference +{lead['bonus']} applies only within the subject. "
+            "A record, drought, combined achievement or linked chase receives ten points at this step.</small>"
+        )
+    if outside := item.get("outside_picks"):
+        if outside["competing_angle"]:
+            explanation = (
+                "The story for this match led with "
+                + outside["competing_angle"].replace("_", " ")
+                + "."
+            )
+        elif outside["winner"]:
+            explanation = f"At pick {outside['slot']} this scored {item['selection_score']} against {outside['cutoff']} for the selected story. Ties use date and stable source order."
+        else:
+            explanation = f"After diversity adjustments this fell below the {outside['cutoff']}-point floor."
+        deductions = ", ".join(
+            f"{k} {v}" for k, v in item["adjustments"].items() if v < 0
+        )
+        parts.append(
+            f"<p><b>Why outside Editor’s Picks?</b> {esc(explanation)} {esc(deductions)}</p>"
+        )
     factors = [
-        f"{key} {value:+}" for group in (item["points"], item["adjustments"])
-        for key, value in group.items() if value
+        f"{key} {value:+}"
+        for group in (item["points"], item["adjustments"])
+        for key, value in group.items()
+        if value
     ]
     parts.append(
         f"<small>Selection score {item['selection_score']} &middot; "
@@ -927,15 +1106,19 @@ def pick_html(i, item, *, compact=False):
         for action in audit["actions"]:
             parts.append(f"<small>{esc(action)}</small>")
     if item.get("analysis_level"):
-        parts.append(f"<small>{esc(item['analysis_level'].title())} · Editorial value {item['score']}/100. "
-                     "This score is not a probability.</small>")
+        parts.append(
+            f"<small>{esc(item['analysis_level'].title())} · Editorial value {item['score']}/100. "
+            "Mix bonuses can take the selection score above 100.</small>"
+        )
     if item.get("visual"):
         parts.append(f"<p>Visual idea · {esc(item['visual'])}</p>")
     if item.get("comparison") or item.get("source_revisions"):
         parts.append("<details><summary>Sample and source IDs</summary><pre>"
                      + esc(json.dumps(item.get("comparison") or item["source_revisions"],indent=2))
                      + "</pre></details>")
-    if item["kind"] == "archive":
+    if item["kind"]=="linked":
+        parts.append(f"<small>Recorded evidence · {esc(item['first'])} to {esc(item['date'])}. Research only.</small>")
+    elif item["kind"] == "archive":
         ev = item["evidence"][0]
         inn_part = f", innings {ev['innings']}" if ev.get("innings") is not None else ""
         parts.append(f"<small>Research only · match {esc(item['subject'])}{inn_part} · "
@@ -1003,7 +1186,7 @@ def pick_html(i, item, *, compact=False):
         if ev.get("duels"):
             parts.append("<details><summary>Against each bowler</summary>")
             for duel in ev["duels"]:
-                parts.append(f"<small>{esc(duel['bowler'])} · {duel['runs']} runs off {duel['balls']} balls, "
+                parts.append(f"<small>{esc(duel['bowler'])} · {duel['runs']} {'run' if duel['runs']==1 else 'runs'} off {duel['balls']} {'ball' if duel['balls']==1 else 'balls'}, "
                              f"{duel['dismissals']} dismissal{'s' if duel['dismissals'] != 1 else ''}</small>")
             parts.append("</details>")
         if ev.get("recovery"):
@@ -1036,7 +1219,7 @@ def pick_html(i, item, *, compact=False):
         )
     elif item["kind"] == "matchup":
         ev = item["evidence"][0]
-        avg_txt = f" · avg {ev['avg']:.1f}" if ev.get("avg") is not None else ""
+        avg_txt = f" · avg {ev['runs'] / ev['dismissals']:.2f}" if ev.get("dismissals") else ""
         lvl = item["matchup"][2] if item.get("matchup") else "international"
         comp_flag = (
             f" --competition \"{item['competition']}\""
@@ -1074,6 +1257,9 @@ def pick_html(i, item, *, compact=False):
                 f"{esc(item['basis'])}{count_note} ({esc(span)}). "
                 "Verify coverage and prior posts.</small>"
             )
+        elif item.get("supporting_finding"):
+            parts.append(f"<small>Independent angle from match {esc(item['subject'])}. {esc(item['basis'])}. "
+                         "Recheck the source before drafting. The default match export may lead with another angle.</small>")
         else:
             peer_note = (
                 f" · {len(item['peer_match_ids'])} earlier peer matches"
@@ -1280,7 +1466,7 @@ p{white-space:pre-wrap}strong{font: bold 1.5rem Georgia}em{color:#bf2313}</style
             warning = ""
             if m["metric"] == "Player of the Match awards" and m["missing_awards"]:
                 warning = f"<small>Award unconfirmed in {m['missing_awards']} listed matches. Verify before use.</small>"
-            dbl = f"<small>{esc(m['double_context'])}</small>" if m.get("double_context") else ""
+            dbl = f"<small>{esc(m['double_context'])}</small>" if lag <= 1 and m.get("double_context") else ""
             parts.append(
                 f"<article><b>{esc(m['player'])} &middot; {esc(m['team'])}{prio_tag}</b>"
                 f"<p>{m['total']:,} {esc(m['metric'])} recorded &middot; "

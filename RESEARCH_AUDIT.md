@@ -2,7 +2,49 @@
 
 **Every ball tells a story.** 29 December 2026. Read alongside the [48-topic analytics catalogue](ANALYTICS_AUDIT.md) and the [owner workflow](DOT_INSTRUCTIONS.md). This review covers story generation, not publication rights or certified records.
 
-## What changed and why
+## 30 December 2026 editorial trial
+
+The immediate question is how often five ideas deserve a reader's attention. Five occupied slots measure supply. In a separate qualitative review, a lead had a clear reason to care, a reserve needed stronger context or timing, and a hold repeated a familiar angle or lacked a convincing story. Audience appeal is an editorial estimate. No owner decisions or engagement data enter this assessment.
+
+Run the local trial from the checkout with the populated schema 9 catalogue, matching insights and original landing ZIPs.
+
+```powershell
+python -m examples.editorial_trials --workers 2
+```
+
+The [sampler](examples/editorial_trials.py) chooses 30 distinct dates at fixed intervals within 11 fixture groups from January 2025 through 15 December 2026. It uses fixture metadata only. One fixture anchors each replay. A sparse day means one recorded start. The associate group uses a named subset of sides. The script shares fitted models within a worker by format, gender, tier and training cutoff. Results and timing stay in local JSON under `data/editorial-trials/history/`. Use `--resume` only with unchanged inputs and code.
+
+The read-only connection exposes matches completed strictly before each date. The replay checks cited dates again and excludes the current queue, owner history, feedback and schedule-generated copy. Each date stands alone. This measures discovery without prior review penalties. Later source corrections remain visible in this snapshot. This does not reconstruct what the feed actually contained on each date.
+
+### Findings across the 30 dates
+
+All 30 dates supplied five recommendations. The review found **64 leads, 55 reserves and 31 holds**. Seven dates had at least three leads. None had five. Of 150 selections, 34 matched both sides of the fixture, 54 were throwbacks and 146 subjects were distinct. No day repeated a subject. Repeated templates remained noticeable with 23 partnership and 19 opposing-spell stories. The three series contributed 82, 54 and 14 picks respectively.
+
+The model findings show why a higher quota alone would miss the problem. All 14 advanced picks concerned expected runs, with eight bowling and six batting comparisons. Of 144 qualifying win-probability findings, 115 lost to another angle on the same subject, 28 reached the explorer and one missed the capacity cutoff. Test different lead choices and consecutive-day exposure on unseen fixtures before changing thresholds.
+
+The final run used `--out data/editorial-trials/final`. The median replay took 15.08 seconds per fixture with two workers and other verification running concurrently. Concurrent work limits timing comparisons. A separate delivery replay against 163 hash-matched source files reconciled all 336 innings totals and 4,839 batting and bowling lines. It checked batting runs, balls faced, legal deliveries, bowler charges and credited wickets. These checks cannot certify the coverage of historical pools or calibrate a probability model. The local `data/editorial-trials/REVIEW.md` records the individual assessments and points to each date's evidence.
+
+### How stories are connected
+
+- [Connected research](cricsheet_lakehouse/story_links.py) uses registered player IDs and actual match outcomes. The season comparison counts centuries in losses and totals all batting runs in defeats, including scores below 100. Tour comparisons use a shared event name containing “tour of”, season, two sides and the same format scope. Stand rankings use the whole recorded series, including shorter stands. Series lengths can differ.
+- For multi-century games the recurrence scan uses every earlier qualifying match. It requires at least three appearances in at least half the games and counts each match once per player. The evidence includes the number of values examined, opponents, teams, shared century stands, venues, competitions, results and adjacent dates. This is exploratory evidence. It cannot establish statistical significance or an official record.
+- For opposing spells the minimum is 24 legal balls per bowler in T20 and 60 in one-day cricket. Dots, bowler charges, credited wickets and team dismissals have separate definitions. For four-wicket returns the contrast requires one batter to score at least 30 off at least ten balls and account for half the charges. Any remaining charges include wides and no-balls. The opening six overs are a fixed interval. They may differ from competition fielding restrictions.
+- A successful-chase rank can accompany a batting model only when the match, registered player, innings, runs and balls agree. The archive comparison is through that innings. The model estimate describes typical scoring in those situations. Neither establishes what would have happened to a different player.
+- The advanced audit separates detected findings, evidence and score holds, copy checks, competing angles on the same subject and display limits. It retains the strongest finding by topic and role from each qualifying bundle. Supporting findings do not inherit the primary thread. Read the calculation and comparison size before drawing a conclusion.
+
+### December example
+
+The two supplied fixtures brought up the three-centuries and five-wicket combination, Patil against Wolvaardt, Agar and Sangha, Warner's unbeaten centuries in defeats and Wolvaardt's chase with a model estimate of 62.4. The series mix was 2/2/1. All facts below use the local archive through 21 December and the qualifying denominators in the evidence.
+
+| Investigation | Finding |
+| --- | --- |
+| Earlier opposing pair | On 13 January 2015 Fawad Ahmed took 1/7 and James Hopes 1/8. They conceded 15 in eight overs. This was the only lower total in 502 earlier qualifying BBL matches. |
+| Recurring centurion | Sidra Ameen made a hundred in three of the five earlier women's ODIs with at least three centuries. |
+| Losing hundreds | Warner was the only batter with two in one recorded BBL season. Both were unbeaten, 13 days apart. His 426 runs in defeats led the season totals. |
+| Full tour | Wolvaardt made 207 off 109 in the two qualifying innings and 330 of South Africa's 825 runs across all five games. With Luus she added 289 in the two century stands and 411 in all stands, second among 5,933 recorded pair totals in the defined tour pool. |
+| Scoring against a wicket-taker | Turner scored 39 off 13 against Sams, who took 4/51. The other 12 runs include any charged extras. |
+
+## Earlier investigation and baseline
 
 The old mixed selector discarded 57 of 79 eligible delivery stories whenever a flagship finding existed. It removed six topics outright and short duels even when their own thresholds passed. The same pool could award 25 for the exact opponents, 12–18 for a scheduled side, 6 for competition, 14 for a record, 14 for a final, 5–8 for a compound thread and 6 for a flagship topic. Some are mutually exclusive. Match context also changed scores and discounted rarity. A 120-point winner was possible. A second preference operated upstream when choosing the leading critical finding.
 
@@ -77,7 +119,7 @@ The [policy](cricsheet_lakehouse/editorial_rank.py) applies to mixed selection w
 - First require evidence. Check IDs against completed catalogue games, revision hashes for stored match, calendar, milestone and archive claims, archive rank consistency, peer membership where provided and the existing storycraft gates. An explicit rejection, invalid reconstruction or unsupported record claim is held. No scoring bonus overrides a hold.
 - The eight factors multiply their weights by rule-based fractions and round once per dimension. Inspect points and adjustments separately. Rare values, centuries, decisive events, clarity, fixture relevance, sample support, age and visual material inform the base score out of 100. Model type and thread length earn no bonus. Fixture relevance and timing are bounded inside their dimensions.
 - Apply deductions for weak or common comparisons, limited history, stale items, scope warnings, complex copy, recently published evidence and editorial feedback. The 52 floor is an editorial default. It is checked before balancing and again at selection. A small mix adjustment of at most five points in either direction encourages the target shares. Selection scores can differ from the base score.
-- Repeated player, team, category, topic, competition, gender, format, opponents and opening words cost points. Pick one subject, attach up to three other qualifying angles, then retain up to 30 more subjects for browsing. A short list can be correct. Multiple angles can still cover similar narratives.
+- Repeated players, teams, topics, narratives, competitions, genders, formats, opponents and openings cost points. Equivalent batting and partnership topics share a capped deduction. Generator identity carries no repeat charge. A record, drought, combined century story or linked chase earns ten points only for choosing the lead within a subject. The three editorial series have soft targets of 40/40/20 with up to four points of adjustment. The resulting selection score can exceed 100. Reserves are rescored against the field just before the last pick and show the cutoff or competing angle. The explorer retains up to 30 general reserves plus qualifying model and contradiction examples.
 - In **Ideas** start with Editor's picks or choose Upcoming fixtures, Player matchups, Records and milestones, Surprising statistics, Player form, Tactical analysis, Advanced analytics, On this day or Evergreen. Search within the selected view. Open a card for explanation, score, history, source details, alternative angles and a proposed visual. Milestone watches are separate. Player names use locally verified mappings where available.
 - Save flags and draft feedback reasons use browser storage keyed by story fingerprint. Saved items are visible when present in that report. Skip is temporary. Prepare feedback opens a copyable request. It sends nothing. To apply a reviewed mark, use the existing storycraft command with the exact daily JSON report, displayed one-based pick number and mark. Library numbers follow the picks. Editorial feedback has no publication authority. Archive research needs editorial development and verification before a supported export. The owner alone decides.
 

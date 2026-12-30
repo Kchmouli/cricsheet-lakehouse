@@ -151,7 +151,7 @@ QUALIFICATIONS = {
     "multi_century": "Individual centuries (100+ runs) recorded in a single match across all non-forfeited regulation innings.",
     "centuries and five-wicket haul": "Recorded matches featuring both individual centuries and at least one five-wicket haul.",
     "drought_comeback": "Consecutive recorded innings below 50 immediately preceding a 50+ score in the same format pool (droughts of 10+ innings).",
-    "opposing_spells": "Lowest combined bowler-charged runs by two opposing bowlers each completing a full spell (24+ legal balls in T20/IT20, 48+ in ODI/ODM).",
+    "opposing_spells": "Lowest combined bowler-charged runs by opposing bowlers with at least 24 legal balls each in T20/IT20 or 60 each in ODI/ODM.",
     "wicket_haul": "Bowler wickets per innings, including spells with at least one legal ball or wicket.",
     "big_stand": "Runs in a recorded partnership, including extras during the stand.",
     "low_defence": "First-innings runs successfully defended in standard, unadjusted games.",
@@ -159,6 +159,10 @@ QUALIFICATIONS = {
     "early_collapse": "First-innings runs after six complete overs with at least three wickets down in standard T20s.",
     "late_surge": "First-innings runs in overs 16–20 with 90 legal balls at 15 and six in each remaining over in standard T20s.",
 }
+
+
+def spell_minimum(fmt):
+    return {"T20": 24, "IT20": 24, "ODI": 60, "ODM": 60}.get(fmt, 0)
 
 
 def _overs_text(legal_balls):
@@ -430,13 +434,7 @@ class History:
             is_std = standard(m)
             centuries_in_match = 0
             max_wkts_in_match = 0
-            full_min = (
-                24
-                if m["canonical_format"] in ("T20", "IT20")
-                else 48
-                if m["canonical_format"] in ("ODI", "ODM")
-                else 0
-            )
+            full_min = spell_minimum(m["canonical_format"])
             best_spell_by_inn = {}
             for i in inns_by_mid.get(mid, ()):
                 n = i["number"]
@@ -780,13 +778,7 @@ def investigate(
     match_centuries = []
     match_fivefers = []
     full_spells_by_inn = {}
-    full_min = (
-        24
-        if m["canonical_format"] in ("T20", "IT20")
-        else 48
-        if m["canonical_format"] in ("ODI", "ODM")
-        else 0
-    )
+    full_min = spell_minimum(m["canonical_format"])
     for i in played:
         n, side, other = i["number"], i["team"], i["opponent"]
         raw = doc["innings"][n - 1]
@@ -1007,12 +999,12 @@ def investigate(
             if dominant_share:
                 text = (
                     f"{label} made {mark} off {f['balls']} against {other}. "
-                    f"Everyone else, including {extras} extras, added just {i['runs'] - runs}."
+                    f"Everyone else, including {extras} {'extra' if extras == 1 else 'extras'}, added just {i['runs'] - runs}."
                 )
             else:
                 text = (
                     f"{label} supplied {share:g}% of {_possessive(side)} {i['runs']}. "
-                    f"The other batters made {rest} between them, with {extras} extras."
+                    f"The other batters made {rest} between them, with {extras} {'extra' if extras == 1 else 'extras'}."
                 )
             if n == 1 and standard(m) and lost:
                 reply = list(
@@ -1671,7 +1663,7 @@ def investigate(
                     pool_name = m["competition"] if (m["level"] == "club" and m["competition"] and fmt_r is ranks.get("competition")) else fmt_plain
                     opp_why = (
                         f"Only {prior_le:,} of {fmt_r['prior']:,} earlier recorded {pool_name} matches "
-                        f"saw two opposing full-spell bowlers concede {combined_runs} combined runs or fewer "
+                        f"saw two opposing bowlers deliver at least {full_min} legal balls each and concede {combined_runs} combined runs or fewer "
                         f"({pair_econ:.2f} economy vs {oth_econ:.2f} by other bowlers)."
                     )
                 else:
@@ -1786,6 +1778,7 @@ def research(
     cards = []
     for group in sorted({scope(m) for m in chosen if m["match_id"] in docs}):
         history = History(db, [p for p in matches if scope(p) == group], members)
+        batch = []
         for m in chosen:
             mid = m["match_id"]
             if scope(m) != group or mid not in docs:
@@ -1807,7 +1800,11 @@ def research(
             )
             if not findings:
                 issues[mid] = "no qualifying angle or unreconciled innings"
-            cards.extend(findings)
+            batch.extend(findings)
+        if ids is None and batch:
+            from .story_links import connect
+            batch.extend(connect(db, history, batch, docs, names or {}, archives))
+        cards.extend(batch)
         del history
     return cards, issues
 

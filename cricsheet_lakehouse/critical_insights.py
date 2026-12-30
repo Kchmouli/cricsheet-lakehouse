@@ -1457,7 +1457,8 @@ def _cached_model(db, meta, model_cache):
     return model_cache[key]
 
 
-def daily_candidates(catalog, pairs, linked, teams, today, archives=(), rules=None, *, fixtures=()):
+def daily_candidates(catalog, pairs, linked, teams, today, archives=(), rules=None, *, fixtures=(),
+                     diagnostics=None, model_cache=None):
     """Build bounded, daily-ranker-compatible critical & flagship insights from an open catalog."""
     rules = rules or CriticalRules()
     since_pair = (today - timedelta(days=5 * 365)).isoformat()
@@ -1499,12 +1500,30 @@ def daily_candidates(catalog, pairs, linked, teams, today, archives=(), rules=No
         except (ValueError, BadZipFile, OSError):
             docs = {}
 
-    model_cache = {}
+    model_cache = {} if model_cache is None else model_cache
     dist_cache = {}
     results = []
+    if diagnostics is not None:
+        diagnostics.update(
+            screened=len(metas),
+            source_replays=len(docs),
+            models=0,
+            no_signal=0,
+            copy_holds=0,
+            detected=Counter(),
+        )
     for mid, meta in metas.items():
         model = _cached_model(catalog, meta, model_cache)
-        bundle = bundle_match(catalog, meta, rules, doc=docs.get(mid), model=model, dist_cache=dist_cache)
+        bundle = bundle_match(
+            catalog, meta, rules, doc=docs.get(mid), model=model, dist_cache=dist_cache
+        )
+        if diagnostics is not None:
+            diagnostics["models"] += int(model is not None)
+            if bundle:
+                diagnostics["detected"].update(f["topic"] for f in bundle["findings"])
+                diagnostics["copy_holds"] += int(not bundle["copy_hygiene"]["ok"])
+            else:
+                diagnostics["no_signal"] += 1
         if not bundle or not bundle["copy_hygiene"]["ok"]:
             continue
         lead = bundle["findings"][0]
@@ -1533,7 +1552,9 @@ def daily_candidates(catalog, pairs, linked, teams, today, archives=(), rules=No
                 "points": scaled,
                 "score": sum(scaled.values()),
                 "critical_score": bundle["top_score"],
-                "fixture_link": bool(tkey and (meta["gender"], meta["format"], tkey) in teams),
+                "fixture_link": bool(
+                    tkey and (meta["gender"], meta["format"], tkey) in teams
+                ),
                 "competition_link": bool(tkey and tkey in linked.get(mid, ())),
                 "matchup": pairs.get(mid),
                 "matches": [mid],
@@ -1546,6 +1567,48 @@ def daily_candidates(catalog, pairs, linked, teams, today, archives=(), rules=No
                 "topics": bundle["topics"],
             }
         )
+        if diagnostics is not None:
+            primary = results[-1]
+            primary["player_id"] = lead.get("player_id")
+            # Keep the best finding per topic and role. A supporting finding
+            # must stand on its own evidence and cannot inherit the lead's thread.
+            seen_angles = {(lead["topic"], lead.get("role"))}
+            for f in bundle["findings"][1:]:
+                key = (f["topic"], f.get("role"))
+                if key in seen_angles or check_copy_hygiene(
+                    [f["headline"], f["summary"], f["why"]]
+                ):
+                    continue
+                seen_angles.add(key)
+                side = team_key(event, f["team"]) if f.get("team") else None
+                results.append(
+                    {
+                        **primary,
+                        "rank": len(seen_angles),
+                        "topic": f["topic"],
+                        "team": f["team"],
+                        "player_id": f.get("player_id"),
+                        "fixture_link": bool(
+                            side and (meta["gender"], meta["format"], side) in teams
+                        ),
+                        "competition_link": bool(side and side in linked.get(mid, ())),
+                        "headline": f["headline"],
+                        "summary": f["summary"],
+                        "angle": f["why"],
+                        "basis": f.get("basis", f["topic"].replace("_", " ")),
+                        "points": f["points"],
+                        "score": f["score"],
+                        "critical_score": f["score"],
+                        "calculation": f.get("calculation", {}),
+                        "is_record": bool(f.get("is_record")),
+                        "peer_match_ids": sorted(
+                            {p["match_id"] for p in f.get("peers", [])}
+                        ),
+                        "deep_thread": {},
+                        "pressure_context": None,
+                        "supporting_finding": True,
+                    }
+                )
 
     # Add multi-match Repeat Patterns from Schema 8 team_phases (fast SQLite, no ZIP needed).
     for pat in flagship_insights.detect_repeat_patterns(catalog, today, fixtures=fixtures)[:12]:

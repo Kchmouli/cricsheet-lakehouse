@@ -370,10 +370,17 @@ def preferences(rows):
     return {t: -min(12, 3*n) for t, n in by_topic.items() if n >= 2}
 
 
+def review_mark(item, reviews):
+    if not reviews:
+        return None
+    row = reviews.get(fingerprint(item)) or reviews.get(item.get("previous_key"), {})
+    return row.get("mark")
+
+
 def critique(item, selected, reviews):
     """A conservative copy lint pass, separate from statistical gates."""
     key = fingerprint(item)
-    mark = reviews.get(key, {}).get("mark")
+    mark = review_mark(item, reviews)
     text = item["summary"]
     reject, advice = [], []
     if mark in ("misleading", "incorrect", "irrelevant", "repetitive", "obvious"):
@@ -392,11 +399,22 @@ def critique(item, selected, reviews):
                 item["headline"], text, item["angle"], item["before_copy"]):
             reject.append("Recalculate the copy from the underlying facts.")
     if any(text.casefold() == c["summary"].casefold() for c in selected):
-        reject.append("Choose a different story. This wording already appears in the shortlist.")
+        reject.append(
+            "Choose a different story. This wording already appears in the shortlist."
+        )
     thread = item.get("deep_thread") or {}
-    if thread.get("eligible") and any(
-        not str(card.get("title", "")).strip() or not str(card.get("body", "")).strip()
-        for card in thread.get("cards", [])
+    cards = thread.get("cards") or []
+    if thread.get("eligible") and (
+        not cards
+        or len(cards) != thread.get("card_count")
+        or any(
+            not isinstance(card, dict)
+            or any(
+                not isinstance(card.get(key), str) or not card[key].strip()
+                for key in ("role", "title", "body")
+            )
+            for card in cards
+        )
     ):
         reject.append("Complete or remove blank deep-research thread cards.")
     if any(len(s.split()) > 28 for s in re.split(r"[.!?]\s", text)):

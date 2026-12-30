@@ -982,7 +982,7 @@ class Store(unittest.TestCase):
             self.assertGreater(report["picks"][0]["selection_score"],
                                report["picks"][-1]["selection_score"])
             self.assertIn("Only basic totals", report["skipped"][0]["reason"])
-            self.assertIn("Why this pick", daily.page(report))
+            self.assertIn("Why it matters", daily.page(report))
             self.assertTrue(all(p["why_selected"] for p in report["picks"]))
             self.assertTrue(all(p["selection_score"] > 0 for p in report["picks"]))
             # Add a five-match sample where a single innings accounts for half.
