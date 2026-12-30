@@ -1,0 +1,93 @@
+"""Standalone offline review. Only a whitelisted projection enters the page."""
+
+import hashlib
+import json
+from pathlib import Path
+
+RATINGS = (
+    "Exceptional",
+    "Worth developing",
+    "Interesting but needs improvement",
+    "Too obvious",
+    "Repetitive",
+    "Misleading",
+    "Incorrect",
+    "Irrelevant",
+)
+
+
+def digest(obj):
+    return hashlib.sha256(json.dumps(obj, sort_keys=True).encode()).hexdigest()
+
+
+def project(c, fixture):
+    details = []
+    for label, rank in c.get("history", {}).items():
+        if label in (
+            "format",
+            "competition",
+            "centuries and five-wicket haul",
+            "competition losing scores",
+            "successful chase",
+            "career",
+        ):
+            details.append(
+                f"{label.title()} · {rank['rank']:,} of {rank['denominator']:,} including this performance. Earlier ties {rank['prior_ties']:,}. {rank['qualification']}"
+            )
+    if comp := c.get("comparison"):
+        details.append(
+            f"{comp['hits']} of {comp['sample']} earlier observations met this comparison. {comp['criterion']}."
+        )
+    if c["topic"] == "player_matchup":
+        e = c["evidence"][0]
+        details.append(
+            f"{e['games']} games. Against this bowler {e['runs']} off {e['balls']}, {e['dismissals']} dismissals. Rest of attack {e['other_runs']} off {e['other_balls']}, {e['other_dismissals']} dismissals. Small sample."
+        )
+    if c["topic"] == "impact_above_expected":
+        details.append(
+            "Expected runs are model estimates for the observed game states. Bowling comparisons count team runs. Historical percentiles use a simpler scoring baseline."
+        )
+    text = c.get("headline") or c["summary"]
+    summary = c["summary"]
+    if summary.startswith(text):
+        summary = summary[len(text) :].lstrip(". ")
+    return {
+        "date": fixture["date"],
+        "fixture": f"{fixture['team']} v {fixture['opponent']} · {fixture['format']}",
+        "evidence": c["date"],
+        "context": " · ".join(
+            filter(None, [c.get("competition"), c.get("gender"), c.get("format")])
+        ),
+        "title": text,
+        "text": summary,
+        "why": c.get("why_selected") or c.get("angle", ""),
+        "details": details,
+        "games": c.get("matches")
+        or [e["match_id"] for e in c.get("evidence", []) if "match_id" in e],
+    }
+
+
+def build(folder, reports, trial):
+    cards = {}
+    mapping = {}
+    for report in reports:
+        for i, c in enumerate(report["picks"], 1):
+            view = project(c, report["fixture"])
+            token = digest([trial, view])[:20]
+            cards[token] = {"id": token, **view}
+            mapping.setdefault(token, []).append(
+                (report["arm"], report["fixture"]["date"], i)
+            )
+    deck = [cards[k] for k in sorted(cards)]
+    if not deck:
+        raise ValueError("No cards to review")
+    payload = json.dumps(
+        {"deck": deck, "choices": RATINGS, "study": digest([trial, deck])},
+        ensure_ascii=True,
+    ).replace("<", r"\u003c")
+    template = Path(__file__).with_name("blind_review.html").read_text(encoding="utf8")
+    (folder / "review.html").write_text(
+        template.replace("{{DATA}}", payload), encoding="utf8"
+    )
+    (folder / "key.json").write_text(json.dumps(mapping, indent=2), encoding="utf8")
+    return len(deck)

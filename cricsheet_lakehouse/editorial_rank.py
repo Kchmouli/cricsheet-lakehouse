@@ -424,9 +424,14 @@ def assess(c, today, config):
         topic in {"individual_score", "losing_score"} and ev0.get("runs", 0) >= 100
     )
     five_fer = topic == "wicket_haul" and ev0.get("wickets", 0) >= 5
+    lead = c.get("_lead") or {}
     high_share = bool(
         (topic in ("individual_score", "losing_score") and ev0.get("share", 0) >= 60)
-        or (topic == "batting_share" and "%" in text)
+        or (
+            topic == "batting_share"
+            and lead.get("team_runs", 0) > 0
+            and 5 * lead.get("runs", 0) >= 3 * lead["team_runs"]
+        )
     )
     narrative = bool(
         century
@@ -577,7 +582,7 @@ def assess(c, today, config):
         if c.get("angle") or c.get("comparison")
         else 0.5,
         "relevance": 1.0
-        if scheduled or composite or double
+        if scheduled
         else 0.8
         if c["fixture_link"]
         else 0.65
@@ -586,9 +591,9 @@ def assess(c, today, config):
         "simplicity": simp_score,
         "reliability": reliability_score,
         "timeliness": 1.0
-        if age <= 7 or c.get("anniversary") or duel or (age <= 14 and composite)
+        if age <= 7 or c.get("anniversary")
         else 0.7
-        if age <= 30 or context or (double and c["fixture_link"])
+        if age <= 30 or context
         else 0.2,
         "visual": vis_score,
     }

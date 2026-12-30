@@ -275,6 +275,8 @@ def phase_angles(inn, rows, limits):
             counts.update(player)
     if counts["opportunities"] and counts["rotations"] * 2 >= counts["opportunities"]:
         if counts["runs"] and 3 * counts["boundary_runs"] <= counts["runs"]:
+            # Reading a missing Counter key returns zero without inserting it.
+            counts.setdefault("boundary_runs", 0)
             yield dict(topic="rotation", start=lo+1, end=hi, **counts)
     for start, end in ((0, lo), (lo, hi), (hi, limits[-1])):
         part = [b for b in rows if start < b["over"] <= end]

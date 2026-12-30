@@ -871,6 +871,10 @@ def shortlist(
     if days is not None and days < 1:
         raise ValueError("Use a positive lookback")
     today = replay_day or india_today()
+    if replay_day and (scheduled or achievements or (review_day and review_day != replay_day)):
+        raise ValueError("Historical replay accepts fixture metadata only for the replay day")
+    if replay_day:
+        review_day = replay_day
     queue_path = root / "recap-queue.json"
     if not replay_day and (root / "recap-series.json").exists() and not queue_path.is_file():
         raise ValueError("Refresh the configured recap queue first")
@@ -921,14 +925,8 @@ def shortlist(
         ) as catalog:
             catalog.execute("BEGIN")
             if replay_day:
-                # Isolate even detectors with no explicit date predicate. Only temporary
-                # tables on this read-only connection are written.
-                catalog.execute("""CREATE TEMP TABLE matches AS SELECT m.* FROM main.matches m
-                    JOIN main.match_dates d USING(match_id) WHERE d.end_date>=m.date AND d.end_date<?""",
-                    (today.isoformat(),))
-                catalog.execute("CREATE UNIQUE INDEX temp.replay_id ON matches(match_id)")
-                catalog.execute("CREATE INDEX temp.replay_date ON matches(date)")
-                catalog.execute("CREATE INDEX temp.replay_event ON matches(competition,season)")
+                from .research_cutoff import restrict
+                restrict(catalog, db, today.isoformat())
             latest = catalog.execute("SELECT max(date) FROM matches").fetchone()[0]
             if catalog.execute("SELECT version FROM checkpoint").fetchone() != (
                 sync[1],
@@ -942,6 +940,7 @@ def shortlist(
                 from .record_research import research
                 from .player_names import load_player_names
                 config = editorial_rank.settings(root)
+                completed = dict(catalog.execute("SELECT match_id,end_date FROM match_dates"))
                 standard_targets = {mid for mid, in catalog.execute(
                     """SELECT match_id FROM chase_targets t JOIN innings i USING(match_id)
                        JOIN matches m USING(match_id)
@@ -1100,7 +1099,8 @@ def shortlist(
                             "sample": len(history["sample"]),
                             "evidence_ids": [s.get("id") for s in history["sample"]],
                             "verified": all(s.get("sha256") and valid.get(s.get("id"))==s["sha256"]
-                                            and s["date"]<day for s in history["sample"]) if editorial else None,
+                                            and s["date"]<day and completed[s["id"]]<day
+                                            for s in history["sample"]) if editorial else None,
                         }
                         if history
                         else None,

@@ -24,7 +24,11 @@ Use [project status](https://github.com/Kchmouli/cricsheet-lakehouse/blob/main/P
 
 ## Current editorial priority
 
-Use the [30-date trial](RESEARCH_AUDIT.md#30-december-2026-editorial-trial) to evaluate story selection before expanding the catalogue. The next comparison should test repeated angles across consecutive days, variety in model leads and independent audience or editor judgments. Keep milestone claims on hold when source coverage is stale.
+Use the [independent benchmark](INDEPENDENT_VALIDATION.md) for blind owner
+review before changing scoring. Prioritize fixture relevance, repeated
+angles across consecutive days and variety in model leads. Reserve fresh
+unseen dates for subsequent scoring tests. Keep milestone claims on hold
+when source coverage is stale.
 
 ## Next releases in order
 

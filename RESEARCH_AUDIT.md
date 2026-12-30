@@ -1,5 +1,9 @@
 # CricByNumbers research review
 
+The [independent benchmark](INDEPENDENT_VALIDATION.md) uses a separate
+2021–2023 sample and a 2024 holdout. Its blind review and factual checks
+are distinct from the editorial trial below.
+
 **Every ball tells a story.** 29 December 2026. Read alongside the [48-topic analytics catalogue](ANALYTICS_AUDIT.md) and the [owner workflow](DOT_INSTRUCTIONS.md). This review covers story generation, not publication rights or certified records.
 
 ## 30 December 2026 editorial trial

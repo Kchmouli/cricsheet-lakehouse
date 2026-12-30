@@ -4,6 +4,10 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-30 | Independent validation
+
+[Replayed 30 dates and ten holdouts](INDEPENDENT_VALIDATION.md) against the prior release. Reconciled 23,660 games and 400 selected cores. Fixed cutoff isolation, dismissal, rotation, venue cache and scoring defects. Verified 367 passing tests, 59 optional skips and two blind decks. Coverage ends 21 December. Await blind ratings and retain the milestone hold.
+
 ## 2026-12-30 | Connected research and 30-date trial
 
 Rebuilt the local review, linked match and season evidence, separated model and selection diagnostics, and [reviewed 150 recommendations](RESEARCH_AUDIT.md#findings-across-the-30-dates). Found 64 leads. No date had five. Verified 358 passing tests, 59 optional skips, source totals and desktop/mobile checks. Refresh passed with no changes through 21 December. Hold current milestones. Next compare lead choices and repeat exposure across consecutive days.
@@ -19,7 +23,3 @@ Polished all four flagship A2.2 drafts (Wolvaardt, Tanish Suri, Three centuries,
 ## 2026-12-29 | Phase 1 editorial intelligence, curiosity & calibration
 
 Built combined achievements (`multi_century` + 5-wicket haul on `1563433`, new `opposing_spells` on `1386123` Agar+Sangha 8 ov 20 runs = 1/502 BBL matches, enriched `bowling_pair` share/dismissals, `late_surge` rate jump & finishers, `chase_bundle`, `century_without_six`), automatic `Who ranked higher?` curiosity lists (`1527255` Wolvaardt vs Matthews 132 & Wyatt 124), plain-English rank phrasing, calibrated `editorial_rank.assess()` across all 8 dimensions, High/Medium/Low milestone tiering with double-club context (Sams 1 run from first BBL 1,000r/100w) and catalog lag warnings, grammar/dedup cleanup, and 59 more Wikidata CC0 names (`1,465` local total). Verified 77/77 private-archive + editorial tests (`0` skips), 403 offline tests (`337 passed, 66 optional skips`), and live Edge check on `data/social/review.html` (`0` JS errors, `Ideas (5)`, `To review (5)`). Next: Phase 2 (head-to-head fixture matchups, drought/comeback stories, and `History` pool caching).
-
-## 2026-12-29 | P0 combined story discovery & lead framing
-
-Merged `editorial-story-variety-20261229` (`5c50683`) into `main`, added match-level `multi_century` combined story discovery (`History.match_compare`, `1563433` three centuries in one women's ODI vs 5/626 earlier matches), elevated `>= 60%` share leads (`1561123` T Suri 74.3%), gated competition record headlines against bilateral tour noise (`1493258` David Warner rank 1/5,796 BBL losing scores), added format-qualified chase ranks (`1527255` Wolvaardt 3rd/4,522 women's T20I chases), and resolved verified full names in `big_stand`. Verified 76/76 editorial + private-archive tests (`CRICKET_RESEARCH_ROOT=data`, 0 skips), 402 offline tests (337 passed, 65 optional skips), matched two-day benchmark (`48.89 s`, 5/5 gender split, 4/3/2/1 level mix, 0 duplicates), and Edge review check (`0` JS errors, `Ideas (5)`, `To review (5)`). Next: P1 research caching, unusual statistical combinations, and the 3-series taxonomy.

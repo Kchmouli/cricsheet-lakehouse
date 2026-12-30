@@ -28,6 +28,7 @@ from .eligibility import (
 )
 from .situations import FORMATS, trace, windows
 from .timing import india_today
+from .wickets import NOT_OUT
 
 PHASE_LABELS = {
     "powerplay": "opening window",
@@ -73,6 +74,17 @@ def _over_actors(doc, innings_no, over_no):
     return None
 
 
+def _dismissed_batters(innings):
+    """A dismissal may involve the non-striker and need not credit the bowler."""
+    return {
+        wicket["player_out"]
+        for over in innings.get("overs", [])
+        for ball in over["deliveries"]
+        for wicket in ball.get("wickets", [])
+        if wicket["kind"] not in NOT_OUT
+    }
+
+
 def _innings_hero(doc, innings_no):
     """Return top batter's (name, runs, balls, not_out) in a 1-indexed innings."""
     if not doc or innings_no < 1 or innings_no > len(doc.get("innings", [])):
@@ -80,16 +92,13 @@ def _innings_hero(doc, innings_no):
     inn = doc["innings"][innings_no - 1]
     runs = Counter()
     balls = Counter()
-    outs = set()
+    outs = _dismissed_batters(inn)
     for ov in inn.get("overs", []):
         for d in ov.get("deliveries", []):
             bat = d["batter"]
             runs[bat] += d["runs"]["batter"]
             if "wides" not in d.get("extras", {}):
                 balls[bat] += 1
-            for w in d.get("wickets", []):
-                if w["kind"] not in ("retired hurt", "retired not out"):
-                    outs.add(w["player_out"])
     if not runs:
         return None
     name, total = runs.most_common(1)[0]
@@ -357,14 +366,16 @@ def detect_impact_above_expected(db, meta, model, doc, *, dist_cache=None):
     cache = dist_cache if dist_cache is not None else {}
     scope_text = _scope_label(meta, model)
 
-    bat_key = ("bat", model.canonical_format, model.gender, model.tier, meta["date"])
+    scope = (model.canonical_format, model.gender, model.tier, meta["date"], scope_rpb)
+    bat_key = ("bat", *scope, min_bat_balls)
     if bat_key not in cache:
         cache[bat_key] = _historical_batting_rae_dist(
             db, model.canonical_format, model.gender, meta["date"], scope_rpb, min_bat_balls, tier=model.tier
         )
     bat_hist = cache[bat_key]
 
-    bowl_key = ("bowl", model.canonical_format, model.gender, model.tier, meta["date"])
+    # Two games on the same date can have different venue-adjusted wicket values.
+    bowl_key = ("bowl", *scope, min_bowl_balls, avg_wkt_val)
     if bowl_key not in cache:
         cache[bowl_key] = _historical_bowling_impact_dist(
             db, model.canonical_format, model.gender, meta["date"], scope_rpb, avg_wkt_val, min_bowl_balls, tier=model.tier
@@ -389,7 +400,8 @@ def detect_impact_above_expected(db, meta, model, doc, *, dist_cache=None):
         if tuple(sum(r[k] for r in rows) for k in ("total", "lost", "valid")) != expected:
             continue
 
-        bat_stats = defaultdict(lambda: {"runs": 0, "balls": 0, "xruns": 0.0, "out": False, "overs": set()})
+        dismissed = _dismissed_batters(inn)
+        bat_stats = defaultdict(lambda: {"runs": 0, "balls": 0, "xruns": 0.0, "overs": set()})
         bowl_stats = defaultdict(lambda: {"runs": 0, "legal": 0, "xruns": 0.0, "wickets": 0, "wkt_val": 0.0, "overs": set()})
 
         for r in rows:
@@ -402,8 +414,6 @@ def detect_impact_above_expected(db, meta, model, doc, *, dist_cache=None):
                 bs["balls"] += 1
                 bs["xruns"] += xrpb
                 bs["overs"].add(ov)
-            if r["lost"] and r["out"]:
-                bat_stats[r["batter"]]["out"] = True
 
             bw = bowl_stats[r["bowler"]]
             bw["runs"] += r["total"]
@@ -425,7 +435,7 @@ def detect_impact_above_expected(db, meta, model, doc, *, dist_cache=None):
             if top_pct > 10.0:
                 continue
             won = meta.get("winner") == team
-            not_out = "" if s["out"] else "*"
+            not_out = "" if player in dismissed else "*"
             lo, hi = min(s["overs"]), max(s["overs"])
             is_record = bool(comp_record and s["runs"] == comp_record[0])
             if is_record:
@@ -486,7 +496,7 @@ def detect_impact_above_expected(db, meta, model, doc, *, dist_cache=None):
                         "innings": num,
                         "runs": s["runs"],
                         "balls": s["balls"],
-                        "not_out": not s["out"],
+                        "not_out": player not in dismissed,
                         "expected_runs": round(s["xruns"], 1),
                         "rae": round(rae, 1),
                         "top_pct": top_pct,

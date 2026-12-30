@@ -1,5 +1,20 @@
 # Project status
 
+**30 December 2026 | [Independent validation and blind review](INDEPENDENT_VALIDATION.md).**
+Thirty unfamiliar dates and ten later holdouts yielded 200 current
+recommendations and 200 baseline comparisons. All selected core checks
+and 1,537 historical ranks reconciled after corrections. Exact fixture
+stories increased from 29 to 38 across the two periods. Twelve dates
+still lacked an exact pairing. All 26 current advanced slots used the
+same expected-runs approach. This is date-filtered replay of later data.
+
+Open `data/blind-benchmark-final/benchmark/review.html` and
+`data/blind-benchmark-final/holdout/review.html` for owner review.
+No human results or approval actions. Daily refresh passed and the
+30-day probe found no new revisions. The last start remains 21 December.
+Hold current milestones. Tests passed 367 with 59 optional skips.
+Next collect blind ratings before further scoring work.
+
 **30 December 2026 | Connected stories and [30-date editorial trial](RESEARCH_AUDIT.md#30-december-2026-editorial-trial).** The daily review now leads with combined achievements, matchups and cross-match evidence where the comparison supports them. The supplied example selected the requested five angles in order. The explorer shows scoring decisions, eight advanced analysis groups on this date, fixture filters, comparisons and local feedback.
 
 The trial found 64 strong leads, 55 reserves and 31 holds in 150 slots. No date produced five strong leads. All 14 advanced picks involved expected runs. Next test which angle leads each match and control repetition across consecutive days. See the local `data/editorial-trials/REVIEW.md` and `data/social/review.html`.
