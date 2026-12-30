@@ -105,6 +105,50 @@ def query(db, path, params, *, landing=None):
         except InsufficientFormHistory:
             return []
         return report["series"][::-1][offset:offset + limit]
+    if path.startswith("/v1/strategic/"):
+        from . import strategic_analytics as sa
+        from . import strategic_hypotheses as sh
+
+        mart_file = Path(params.pop("mart", "data/strategic/research_mart.sqlite"))
+        if not mart_file.is_file():
+            raise ValueError("Strategic research mart not built; run python -m cricsheet_lakehouse.strategic_projects")
+        comp = params.get("competition", "Indian Premier League")
+        sub = path[len("/v1/strategic/"):]
+        with closing(sqlite3.connect(mart_file.resolve().as_uri() + "?mode=ro", uri=True)) as mdb:
+            mdb.row_factory = sqlite3.Row
+            if sub == "phases":
+                res = sa.team_phase_analysis(mdb, comp, stage_filter=params.get("stage", "all"))
+                return [] if offset else [res]
+            if sub == "differentials":
+                return [] if offset else [sa.phase_differential_analysis(mdb, comp)]
+            if sub == "evolution":
+                pid = params.get("player_id")
+                if not pid:
+                    raise ValueError("Supply player_id for /v1/strategic/evolution")
+                ev = sa.player_evolution(mdb, comp, pid, team_filter=params.get("team"))
+                return [] if (offset or not ev) else [ev]
+            if sub == "scenarios":
+                for req in ("team", "batter_a", "batter_b"):
+                    if not params.get(req):
+                        raise ValueError("Supply team, batter_a, and batter_b for /v1/strategic/scenarios")
+                sc = sa.opening_pair_scenarios(mdb, comp, params["team"], params["batter_a"], params["batter_b"])
+                return [] if (offset or not sc) else [sc]
+            if sub == "relationships":
+                return [] if offset else [sa.relationship_analysis(mdb, comp, populate_table=False)]
+            if sub == "championships":
+                return [] if offset else [sa.championship_analysis(mdb, comp, populate_table=False)]
+            if sub == "identities":
+                rows_id = sa.team_identity_analysis(mdb, comp, populate_table=False)
+                if params.get("season"):
+                    rows_id = [r for r in rows_id if r["season"] == params["season"]]
+                if params.get("team"):
+                    rows_id = [r for r in rows_id if r["team"] == params["team"]]
+                return rows_id[offset:offset + limit]
+            if sub == "trends":
+                return [] if offset else [sa.historical_evolution(mdb, comp, era_split_season=params.get("era_split"))]
+            if sub == "hypotheses":
+                return sh.discover_hypotheses(mdb, comp, era_split_season=params.get("era_split"))[offset:offset + limit]
+        raise LookupError("Unknown strategic route")
     allowed = FILTERS
     predicates = []
     values = []
