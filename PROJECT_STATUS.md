@@ -1,5 +1,27 @@
 # Project status
 
+**30 December 2026 | [Multi-league desk](LEAGUE_DESK.md#multi-league-update).**
+Added 12 New Zealand Super Smash results and six upcoming fixtures across
+both competitions. Men's standings reconciled. The women's available table
+was a round behind. The read-only probe matched eight of 29 results and
+found no changes across 269 feed records. Local bulk imports are repeatable.
+The SportiCals refresh timed out. A later revision adds 48 selected figures
+and calculates women's standings from NZC points awards. Next compare
+the full official ladder and newly released cards. Publication remains held.
+
+**30 December 2026 | [Tournament desk pilot](LEAGUE_DESK.md).** The local
+dashboard reconciles 17 BBL results against eight archived games and previews
+the SA20 opener. The recent probe found no revisions. Nine BBL games await
+delivery data. The pilot uses manual observations. Live commercial feeds,
+rights and wider fixture coverage remain unverified. Next reconcile new
+releases and recheck the provisional comparisons. Publication remains held.
+The wider 30-day probe found 269 unchanged files. The desk now rebuilds
+phase comparisons from the same verified revisions as the scorecards and
+keeps historical renders separate. All eight archived games reconciled.
+The nine missing BBL games now have provisional batting runs and bowling
+figures. The dashboard covers 17 completed matches. The earlier replay
+retains eight player cards. Delivery coverage is unchanged.
+
 **30 December 2026 | Competition scope policy & data-completeness guardrails ([policy](cricsheet_lakehouse/competition_policy.json)).**
 Added tiered competition scoping and automated coverage-completeness accuracy guardrails across the daily insight engine, strategic research mart, editorial layer, CLI, and HTTP API while preserving `analytics.sqlite` Schema 9, frozen blind benchmark replays (`replay_day`), holdouts, and owner approval gates:
 - **3-tier competition registry** ([competition_policy.json](cricsheet_lakehouse/competition_policy.json), [competition_policy.py](cricsheet_lakehouse/competition_policy.py)): Separates `always_on_leagues` (all `57` Cricsheet `level="club"` franchise & domestic leagues, even when partial/ongoing), `always_on_icc_tournaments` (`11` marquee ICC event groups covering Men's & Women's T20/ODI World Cups and ICC World Test Championship while excluding qualifiers/League 2), and `on_demand_bilaterals` (`1,356` bilateral/non-marquee international groups, off by default and activatable via explicit `BilateralAllowlist` by series name, team pair, or date window).
