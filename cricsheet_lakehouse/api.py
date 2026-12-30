@@ -105,6 +105,24 @@ def query(db, path, params, *, landing=None):
         except InsufficientFormHistory:
             return []
         return report["series"][::-1][offset:offset + limit]
+    if path == "/v1/coverage-profiles":
+        from .competition_policy import load_policy as _load_policy
+        from .coverage_profile import build_coverage_profiles
+
+        allowed_cov = {"competition", "tier", "status", "season", "as_of"}
+        if params.keys() - allowed_cov:
+            raise ValueError("Unknown coverage filter")
+        pol = _load_policy()
+        profiles = build_coverage_profiles(db, policy=pol, as_of=params.get("as_of"))
+        if params.get("competition"):
+            profiles = [p for p in profiles if p["competition"] == params["competition"]]
+        if params.get("tier"):
+            profiles = [p for p in profiles if p["competition_tier"] == params["tier"]]
+        if params.get("status"):
+            profiles = [p for p in profiles if p["coverage_status"] == params["status"]]
+        if params.get("season"):
+            profiles = [p for p in profiles if p["season"] == params["season"]]
+        return profiles[offset:offset + limit]
     if path.startswith("/v1/strategic/"):
         from . import strategic_analytics as sa
         from . import strategic_hypotheses as sh
@@ -148,6 +166,18 @@ def query(db, path, params, *, landing=None):
                 return [] if offset else [sa.historical_evolution(mdb, comp, era_split_season=params.get("era_split"))]
             if sub == "hypotheses":
                 return sh.discover_hypotheses(mdb, comp, era_split_season=params.get("era_split"))[offset:offset + limit]
+            if sub == "coverage":
+                if not mdb.execute(
+                    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='coverage_profiles'"
+                ).fetchone():
+                    return []
+                where, vals = [], []
+                for col, key in (("competition", "competition"), ("competition_tier", "tier"), ("coverage_status", "status"), ("season", "season")):
+                    if params.get(key):
+                        where.append(f"{col}=?")
+                        vals.append(params[key])
+                sql_c = "SELECT * FROM coverage_profiles" + (" WHERE " + " AND ".join(where) if where else "") + " ORDER BY competition, season"
+                return [dict(r) for r in mdb.execute(sql_c, vals).fetchall()][offset:offset + limit]
         raise LookupError("Unknown strategic route")
     allowed = FILTERS
     predicates = []

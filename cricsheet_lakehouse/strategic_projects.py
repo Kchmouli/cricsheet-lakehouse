@@ -503,6 +503,22 @@ def run_all(root=Path("data"), out_dir=Path("data/strategic")):
         p4 = _write_project_4(db, reports_dir, charts_dir)
         p5 = _write_project_5(db, reports_dir, charts_dir)
 
+        cov_index = None
+        if db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='coverage_profiles'"
+        ).fetchone():
+            from .coverage_profile import CoverageIndex
+
+            cov_rows = []
+            for r in db.execute("SELECT * FROM coverage_profiles"):
+                d = dict(r)
+                d["missing_match_numbers"] = json.loads(d.pop("missing_match_numbers_json", "[]"))
+                d["known_gaps"] = json.loads(d.pop("known_gaps_json", "[]"))
+                d["has_final"] = bool(d["has_final"])
+                d["continuity_verified"] = bool(d["continuity_verified"])
+                cov_rows.append(d)
+            cov_index = CoverageIndex(cov_rows)
+
         comp_payloads = {}
         for comp_name, era_split in ((IPL, "2023"), (BBL, "2020/21"), (WPL, None)):
             f_pairs = flagship_pairs if comp_name == IPL else ()
@@ -511,7 +527,7 @@ def run_all(root=Path("data"), out_dir=Path("data/strategic")):
                 db, comp_name, era_split_season=era_split,
                 flagship_pairs=f_pairs, flagship_players=f_players,
             )
-            ed_pkg = se.build_editorial_package(hyps)
+            ed_pkg = se.build_editorial_package(hyps, coverage_index=cov_index)
             comp_payloads[comp_name] = {
                 "season_performance": [dict(r) for r in db.execute("SELECT * FROM gold_team_season_performance WHERE competition=? ORDER BY season, league_table_rank", (comp_name,))],
                 "player_evolution_rows": [dict(r) for r in db.execute("SELECT * FROM gold_player_evolution WHERE competition=? ORDER BY season DESC, runs DESC", (comp_name,))],

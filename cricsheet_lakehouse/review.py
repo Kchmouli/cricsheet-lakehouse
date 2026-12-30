@@ -519,10 +519,15 @@ def main():
     parser.add_argument("--ideas", type=Path, metavar="SCHEDULE", help="Rank daily ideas from a schedule JSON file")
     parser.add_argument("--day", type=date.fromisoformat, help="Posting day in IST (today or tomorrow)")
     parser.add_argument("--data-root", type=Path, default=Path("data"))
+    parser.add_argument("--policy", type=Path, help="Optional competition policy JSON override")
+    parser.add_argument("--allow-bilateral-series", action="append", help="Opt-in bilateral series name")
+    parser.add_argument("--allow-bilateral-teams", action="append", help="Opt-in bilateral team pair 'TeamA,TeamB'")
+    parser.add_argument("--allow-bilateral-window", action="append", help="Opt-in bilateral date window 'YYYY-MM-DD..YYYY-MM-DD'")
     args = parser.parse_args()
     try:
         ideas = None
         if args.ideas:
+            from .competition_policy import allowlist_from_cli, load_policy
             from .daily import daily, india_today
 
             rows = json.loads(args.ideas.read_text(encoding="utf-8-sig"))
@@ -537,7 +542,13 @@ def main():
                     isinstance(r, dict) and r.get("date") == tomorrow.isoformat() for r in rows
                 )
                 day = tomorrow if (remembered and has_tomorrow) else today
-            ideas = daily(args.data_root, rows, day)
+            allowlist = allowlist_from_cli(
+                series=args.allow_bilateral_series,
+                teams=args.allow_bilateral_teams,
+                windows=args.allow_bilateral_window,
+            )
+            pol = load_policy(args.data_root, policy_path=args.policy, bilateral_allowlist=allowlist)
+            ideas = daily(args.data_root, rows, day, policy=pol)
         print(build(args.root, verify=args.check, ideas=ideas))
     except (OSError, ValueError, KeyError, TypeError, sqlite3.Error) as exc:
         parser.error(str(exc))

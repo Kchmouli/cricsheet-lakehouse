@@ -42,8 +42,11 @@ def _trim_x(text, limit=275):
     return trimmed + "…" + credit
 
 
-def brief_from_hypothesis(h):
+def brief_from_hypothesis(h, *, coverage_profile=None):
     """Convert one 12-step hypothesis result into a full CricByNumbers editorial brief."""
+    from .coverage_guardrails import _qualify_text, build_coverage_metadata
+    from .coverage_profile import STATUS_COMPLETE
+
     cat = h["category"] if h["category"] in STRATEGIC_CATEGORIES else "Cricket hypothesis testing"
     series = CATEGORY_TO_SERIES[cat]
     verdict = h["verdict"]
@@ -60,6 +63,24 @@ def brief_from_hypothesis(h):
         headline = f"Does it really matter? Testing {subj} in {comp}"
     else:
         headline = f"Early read: {subj} still needs a larger sample"
+
+    qual_applied = False
+    if coverage_profile and coverage_profile.get("coverage_status") != STATUS_COMPLETE:
+        headline, h_chg = _qualify_text(headline)
+        ans, a_chg = _qualify_text(ans)
+        qual_applied = h_chg or a_chg or True
+        if "recorded cricsheet" not in ans.casefold():
+            ans = f"{ans} (Scope: recorded Cricsheet matches; {coverage_profile.get('coverage_status')}.)"
+
+    cov_meta = (
+        build_coverage_metadata(
+            coverage_profile,
+            tier=coverage_profile.get("competition_tier", "always_on_league"),
+            qualification_applied=qual_applied,
+        )
+        if coverage_profile
+        else None
+    )
 
     return {
         "brand": "CricByNumbers",
@@ -97,14 +118,22 @@ def brief_from_hypothesis(h):
             ],
         },
         "source_match_ids": h["evidence"].get("source_match_ids", []),
+        "coverage": cov_meta,
         "human_approval_required": True,
         "status": "research_recommendation_only",
     }
 
 
-def build_editorial_package(hypotheses):
+def build_editorial_package(hypotheses, *, coverage_index=None):
     """Build a balanced CricByNumbers editorial package across all 3 series."""
-    briefs = [brief_from_hypothesis(h) for h in hypotheses]
+    briefs = []
+    for h in hypotheses:
+        prof = (
+            coverage_index.lookup(competition=h.get("competition"), season="__ALL__")
+            if coverage_index is not None
+            else None
+        )
+        briefs.append(brief_from_hypothesis(h, coverage_profile=prof))
     by_series = {"Did You Know?": 0, "Behind the Numbers": 0, "Beyond the Scorecard": 0}
     for b in briefs:
         by_series[b["series"]] = by_series.get(b["series"], 0) + 1

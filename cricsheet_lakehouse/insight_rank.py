@@ -864,7 +864,7 @@ def reviewed_subjects(root, today):
 
 def shortlist(
     root, limit=5, term="", platform=None, days=None, *, mix=False, fixtures=(), recent=None, scheduled=(), achievements=(), archives=(), review_day=None,
-    replay_day=None, model_cache=None
+    replay_day=None, model_cache=None, policy=None, bilateral_allowlist=None
 ):
     if not 1 <= limit <= 10:
         raise ValueError("Choose 1 to 10 leads")
@@ -907,6 +907,16 @@ def shortlist(
     stage_map = {}
     unbeaten_scores = {}
     standard_targets = set()
+    match_lookup = {}
+    coverage_index = None
+    active_policy = None
+    if replay_day is None or policy is not None or bilateral_allowlist is not None:
+        from .competition_policy import load_policy as _load_policy
+        active_policy = (
+            policy.with_allowlist(bilateral_allowlist)
+            if policy is not None
+            else _load_policy(root, bilateral_allowlist=bilateral_allowlist)
+        )
     with closing(
         sqlite3.connect(
             (root / "insights.sqlite").resolve().as_uri() + "?mode=ro", uri=True
@@ -1001,6 +1011,21 @@ def shortlist(
                        WHERE i.number=2 AND i.wickets=0 AND i.forfeited=0 AND f.batted=1"""
                 ):
                     unbeaten_scores.setdefault(mid, {})[player] = f"{runs}{'*' if outs == 0 else ''}"
+            if active_policy is not None:
+                from .coverage_profile import CoverageIndex, build_coverage_profiles
+
+                for mid, comp, lvl, ssn, t1, t2 in catalog.execute(
+                    "SELECT match_id, competition, level, season, team1, team2 FROM matches"
+                ):
+                    match_lookup[mid] = {"competition": comp, "level": lvl, "season": ssn, "team1": t1, "team2": t2}
+                coverage_index = CoverageIndex(
+                    build_coverage_profiles(
+                        catalog,
+                        policy=active_policy,
+                        archives=archives,
+                        as_of=today,
+                    )
+                )
         for kind, key, revision, payload in db.execute(
             "SELECT kind,subject,id,payload FROM latest"
         ):
@@ -1154,6 +1179,36 @@ def shortlist(
     excluded = {story_subject(c) for c in pool if story_subject(c) in seen} if seen else set()
     if excluded:
         pool = [c for c in pool if story_subject(c) not in excluded]
+    coverage_suppressions = Counter()
+    suppressed_samples = []
+    catalog_lag = (today - date.fromisoformat(latest)).days if latest else None
+    if active_policy is not None and coverage_index is not None:
+        from .coverage_guardrails import evaluate_insight
+
+        guarded = []
+        for c in pool:
+            ok, annotated, reason = evaluate_insight(
+                c,
+                policy=active_policy,
+                coverage_index=coverage_index,
+                match_lookup=match_lookup,
+                catalog_lag_days=catalog_lag,
+            )
+            if ok and annotated is not None:
+                guarded.append(annotated)
+            elif reason:
+                coverage_suppressions[reason] += 1
+                if len(suppressed_samples) < 25:
+                    suppressed_samples.append(
+                        {
+                            "subject": c.get("subject"),
+                            "competition": c.get("competition"),
+                            "topic": c.get("topic"),
+                            "kind": c.get("kind"),
+                            "reason": reason,
+                        }
+                    )
+        pool = guarded
     eligible = len(pool)
     offered = Counter(c["kind"] for batch in (candidates, scheduled, milestones, bowling, matchups, discovery, critical, archive)
                       for c in batch)
@@ -1340,6 +1395,15 @@ def shortlist(
         "research_library": library,
         "advanced_diagnostics": diagnostics,
         "ranking_policy": config if editorial else None,
+        "competition_policy": active_policy.to_summary() if active_policy is not None else None,
+        "coverage_summary": coverage_index.summary() if coverage_index is not None else None,
+        "coverage_suppressions": {
+            "total": sum(coverage_suppressions.values()),
+            "by_reason": dict(coverage_suppressions),
+            "samples": suppressed_samples,
+        }
+        if active_policy is not None
+        else None,
         "picks": selected,
     }
 

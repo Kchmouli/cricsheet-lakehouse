@@ -1705,8 +1705,17 @@ def build_mart(
     competitions=("Indian Premier League",),
     before=None,
     archives=None,
+    policy=None,
+    bilateral_allowlist=None,
 ):
     """Incrementally build or refresh the Strategic Research Mart for one or more competitions."""
+    from .competition_policy import load_policy as _load_policy
+    from .coverage_profile import (
+        CoverageIndex,
+        build_coverage_profiles,
+        persist_coverage_profiles,
+    )
+
     root = Path(root)
     out_path = Path(out_path)
     out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -1716,32 +1725,66 @@ def build_mart(
         if archives is not None
         else sorted((root / "landing").glob("*/source.zip"), key=lambda p: (-p.stat().st_size, str(p)))
     )
+    active_policy = (
+        policy.with_allowlist(bilateral_allowlist)
+        if policy is not None
+        else _load_policy(root, bilateral_allowlist=bilateral_allowlist)
+    )
 
     with closing(sqlite3.connect(catalog_path.resolve().as_uri() + "?mode=ro", uri=True)) as cat:
         cat.row_factory = sqlite3.Row
         cat_ver = cat.execute("SELECT version FROM checkpoint").fetchone()[0]
+        if competitions == "always_on" or competitions == ("always_on",):
+            # Discover every always-on league and marquee ICC tournament (plus allowlisted bilaterals)
+            discovered = []
+            for r in cat.execute(
+                """SELECT DISTINCT competition, level, gender, format, team1, team2, date
+                   FROM matches WHERE competition IS NOT NULL AND competition != ''"""
+            ):
+                ok, _tier, _reason = active_policy.is_allowed(
+                    competition=r["competition"],
+                    level=r["level"],
+                    gender=r["gender"],
+                    fmt=r["format"],
+                    team1=r["team1"],
+                    team2=r["team2"],
+                    match_date=r["date"],
+                )
+                if ok and r["competition"] not in discovered:
+                    discovered.append(r["competition"])
+            competitions = tuple(sorted(discovered))
+        coverage_profiles = build_coverage_profiles(
+            cat,
+            policy=active_policy,
+            archives=archive_paths,
+            as_of=before,
+        )
         comp_ph = ",".join("?" for _ in competitions)
         date_sql = "AND d.end_date < ?" if before else ""
         params = list(competitions) + ([before] if before else [])
-        meta_rows = [
-            dict(r)
-            for r in cat.execute(
-                f"""SELECT m.match_id, m.sha256, m.date, d.end_date, m.year, m.season,
-                           m.competition, m.level, m.format, m.gender, m.balls_per_over,
-                           m.venue, m.team1, m.team2, m.winner, m.result,
-                           mc.stage, mc.canonical_format, mc.toss_winner, mc.toss_decision,
-                           ct.method, ct.scheduled, ct.target_overs, ct.target_runs
-                    FROM matches m
-                    JOIN match_dates d USING(match_id)
-                    JOIN match_context mc USING(match_id)
-                    LEFT JOIN chase_targets ct USING(match_id)
-                    WHERE m.competition IN ({comp_ph})
-                      AND NOT EXISTS (SELECT 1 FROM lineup_conflicts lc WHERE lc.match_id=m.match_id)
-                      {date_sql}
-                    ORDER BY m.date, m.match_id""",
-                tuple(params),
-            ).fetchall()
-        ]
+        meta_rows = (
+            [
+                dict(r)
+                for r in cat.execute(
+                    f"""SELECT m.match_id, m.sha256, m.date, d.end_date, m.year, m.season,
+                               m.competition, m.level, m.format, m.gender, m.balls_per_over,
+                               m.venue, m.team1, m.team2, m.winner, m.result,
+                               mc.stage, mc.canonical_format, mc.toss_winner, mc.toss_decision,
+                               ct.method, ct.scheduled, ct.target_overs, ct.target_runs
+                        FROM matches m
+                        JOIN match_dates d USING(match_id)
+                        JOIN match_context mc USING(match_id)
+                        LEFT JOIN chase_targets ct USING(match_id)
+                        WHERE m.competition IN ({comp_ph})
+                          AND NOT EXISTS (SELECT 1 FROM lineup_conflicts lc WHERE lc.match_id=m.match_id)
+                          {date_sql}
+                        ORDER BY m.date, m.match_id""",
+                    tuple(params),
+                ).fetchall()
+            ]
+            if competitions
+            else []
+        )
 
     with closing(sqlite3.connect(out_path)) as mart:
         mart.execute("PRAGMA foreign_keys = ON")
@@ -1806,11 +1849,13 @@ def build_mart(
                 "INSERT OR REPLACE INTO mart_meta VALUES ('catalog_version', ?)",
                 (str(cat_ver),),
             )
+        cov_count = persist_coverage_profiles(mart, coverage_profiles)
 
         counts = {
             t: mart.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]
             for t in GOLD_TABLES
         }
+        counts["coverage_profiles"] = cov_count
 
     return {
         "mart_path": str(out_path),
@@ -1820,18 +1865,24 @@ def build_mart(
         "matches_loaded": len(to_load) - len(missing),
         "matches_skipped_unchanged": len(wanted) - len(to_load),
         "missing_archives": missing,
+        "coverage_summary": CoverageIndex(coverage_profiles).summary(),
         "table_counts": counts,
     }
 
 
-def export_gold_datasets(mart_path, out_dir, *, tables=GOLD_TABLES):
+def export_gold_datasets(mart_path, out_dir, *, tables=GOLD_TABLES, include_coverage=False):
     """Export Gold tables to CSV and JSON for Python, SQL, PySpark, Power BI, and Fabric."""
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     exported = {}
     with closing(sqlite3.connect(Path(mart_path).resolve().as_uri() + "?mode=ro", uri=True)) as db:
         db.row_factory = sqlite3.Row
-        for tbl in tables:
+        export_list = list(tables)
+        if include_coverage and "coverage_profiles" not in export_list and db.execute(
+            "SELECT 1 FROM sqlite_master WHERE type='table' AND name='coverage_profiles'"
+        ).fetchone():
+            export_list.append("coverage_profiles")
+        for tbl in export_list:
             cur = db.execute(f"SELECT * FROM {tbl}")
             cols = [d[0] for d in cur.description]
             rows = [dict(r) for r in cur.fetchall()]
@@ -1850,17 +1901,30 @@ def export_gold_datasets(mart_path, out_dir, *, tables=GOLD_TABLES):
 
 
 def main(argv=None):
+    from .competition_policy import allowlist_from_cli, load_policy as _load_policy
+
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--root", type=Path, default=Path("data"))
     p.add_argument("--out", type=Path, default=Path("data/strategic/research_mart.sqlite"))
     p.add_argument("--competition", action="append", help="Competition name (repeatable; default IPL)")
+    p.add_argument("--scope", choices=("custom", "always-on"), default="custom",
+                   help="Use 'always-on' to load all Cricsheet leagues + marquee ICC tournaments (plus allowlisted bilaterals)")
+    p.add_argument("--allow-bilateral-series", action="append")
+    p.add_argument("--allow-bilateral-teams", action="append")
+    p.add_argument("--allow-bilateral-window", action="append")
     p.add_argument("--before", help="Exclusive end_date cutoff (YYYY-MM-DD)")
     p.add_argument("--export-dir", type=Path, help="Optional directory to export CSV/JSON Gold tables")
     args = p.parse_args(argv)
-    comps = tuple(args.competition) if args.competition else ("Indian Premier League",)
-    res = build_mart(args.root, args.out, competitions=comps, before=args.before)
+    allowlist = allowlist_from_cli(
+        series=args.allow_bilateral_series,
+        teams=args.allow_bilateral_teams,
+        windows=args.allow_bilateral_window,
+    )
+    pol = _load_policy(args.root, bilateral_allowlist=allowlist)
+    comps = "always_on" if args.scope == "always-on" else (tuple(args.competition) if args.competition else ("Indian Premier League",))
+    res = build_mart(args.root, args.out, competitions=comps, before=args.before, policy=pol)
     if args.export_dir:
-        res["exported"] = export_gold_datasets(args.out, args.export_dir)
+        res["exported"] = export_gold_datasets(args.out, args.export_dir, include_coverage=True)
     print(json.dumps(res, indent=2))
 
 

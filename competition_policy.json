@@ -1,0 +1,330 @@
+{
+  "policy_version": 1,
+  "description": "CricByNumbers competition scope and data-completeness policy. All Cricsheet franchise/domestic leagues and marquee ICC tournaments are always-on (guarded by coverage-completeness rules); international bilaterals are on-demand only.",
+  "always_on_leagues": {
+    "include_all_club_level": true,
+    "known_leagues": {
+      "Indian Premier League": {
+        "canonical_name": "Indian Premier League",
+        "gender": "male",
+        "format": "T20",
+        "inaugural_season": "2007/08",
+        "externally_verified": true,
+        "partial_seasons": [],
+        "missing_early_editions": false,
+        "notes": "All 19 seasons (2007/08-2026) externally verified; void match 1473495 excluded."
+      },
+      "Women's Premier League": {
+        "canonical_name": "Women's Premier League",
+        "gender": "female",
+        "format": "T20",
+        "inaugural_season": "2022/23",
+        "externally_verified": true,
+        "partial_seasons": [],
+        "missing_early_editions": false,
+        "notes": "All 4 seasons (2022/23-2025/26, 22/22 each) externally verified."
+      },
+      "Big Bash League": {
+        "canonical_name": "Big Bash League",
+        "gender": "male",
+        "format": "T20",
+        "inaugural_season": "2011/12",
+        "externally_verified": false,
+        "partial_seasons": ["2011/12", "2012/13"],
+        "missing_early_editions": false,
+        "notes": "2011/12 (27/31) and 2012/13 (28/35) have missing early fixtures; 2013/14-2025/26 complete."
+      },
+      "Women's Big Bash League": {
+        "canonical_name": "Women's Big Bash League",
+        "gender": "female",
+        "format": "T20",
+        "inaugural_season": "2015/16",
+        "externally_verified": false,
+        "partial_seasons": ["2015/16", "2016/17", "2017/18"],
+        "missing_early_editions": false,
+        "notes": "Early seasons 2015/16-2017/18 are substantially incomplete; 2018/19-2026/27 complete."
+      },
+      "Pakistan Super League": {
+        "canonical_name": "Pakistan Super League",
+        "gender": "male",
+        "format": "T20",
+        "inaugural_season": "2015/16",
+        "externally_verified": false,
+        "partial_seasons": ["2019/20", "2020/21", "2021"],
+        "missing_early_editions": false,
+        "notes": "2019/20 playoffs and 2021 split across 2020/21 and 2021 season labels due to COVID."
+      },
+      "Caribbean Premier League": {
+        "canonical_name": "Caribbean Premier League",
+        "gender": "male",
+        "format": "T20",
+        "inaugural_season": "2013",
+        "externally_verified": false,
+        "partial_seasons": ["2016"],
+        "missing_early_editions": false,
+        "notes": "All 14 seasons have Finals; 2016 has 5 unverified missing numbered fixtures."
+      },
+      "Women's Caribbean Premier League": {
+        "canonical_name": "Women's Caribbean Premier League",
+        "gender": "female",
+        "format": "T20",
+        "inaugural_season": "2022",
+        "externally_verified": false,
+        "partial_seasons": [],
+        "missing_early_editions": false,
+        "notes": "All 5 seasons (2022-2026) have 0 missing match numbers."
+      },
+      "SA20": {
+        "canonical_name": "SA20",
+        "gender": "male",
+        "format": "T20",
+        "inaugural_season": "2022/23",
+        "externally_verified": false,
+        "partial_seasons": [],
+        "missing_early_editions": false,
+        "notes": "All 4 completed seasons (2022/23-2025/26) present with Finals."
+      },
+      "International League T20": {
+        "canonical_name": "International League T20",
+        "gender": "male",
+        "format": "T20",
+        "inaugural_season": "2022/23",
+        "externally_verified": false,
+        "partial_seasons": [],
+        "missing_early_editions": false,
+        "notes": "All 5 seasons (2022/23-2026/27) present with Finals."
+      },
+      "The Hundred Men's Competition": {
+        "canonical_name": "The Hundred Men's Competition",
+        "gender": "male",
+        "format": "T20",
+        "balls_per_over": 5,
+        "inaugural_season": "2021",
+        "externally_verified": false,
+        "partial_seasons": [],
+        "missing_early_editions": false,
+        "notes": "All 6 seasons (2021-2026) present with Finals."
+      },
+      "The Hundred Women's Competition": {
+        "canonical_name": "The Hundred Women's Competition",
+        "gender": "female",
+        "format": "T20",
+        "balls_per_over": 5,
+        "inaugural_season": "2021",
+        "externally_verified": false,
+        "partial_seasons": [],
+        "missing_early_editions": false,
+        "notes": "All 6 seasons (2021-2026) present with Finals."
+      },
+      "Major League Cricket": {
+        "canonical_name": "Major League Cricket",
+        "gender": "male",
+        "format": "T20",
+        "inaugural_season": "2023",
+        "externally_verified": false,
+        "partial_seasons": [],
+        "missing_early_editions": false,
+        "notes": "All 4 seasons (2023-2026) present with Finals."
+      },
+      "Lanka Premier League": {
+        "canonical_name": "Lanka Premier League",
+        "gender": "male",
+        "format": "T20",
+        "inaugural_season": "2020/21",
+        "externally_verified": false,
+        "partial_seasons": [],
+        "missing_early_editions": false,
+        "notes": "All 6 played editions have 0 missing match numbers."
+      },
+      "Nepal Premier League": {
+        "canonical_name": "Nepal Premier League",
+        "gender": "male",
+        "format": "T20",
+        "inaugural_season": "2024/25",
+        "externally_verified": false,
+        "partial_seasons": [],
+        "missing_early_editions": false,
+        "notes": "All 3 seasons (2024/25-2026/27) present with Finals."
+      },
+      "Bangladesh Premier League": {
+        "canonical_name": "Bangladesh Premier League",
+        "gender": "male",
+        "format": "T20",
+        "inaugural_season": "2011/12",
+        "externally_verified": false,
+        "partial_seasons": ["2011/12", "2012/13"],
+        "missing_early_editions": false,
+        "notes": "2011/12 and 2012/13 are incomplete; 2015/16-2025/26 complete."
+      },
+      "Vitality Blast": {
+        "canonical_name": "Vitality Blast",
+        "gender": "male",
+        "format": "T20",
+        "inaugural_season": "2003",
+        "externally_verified": false,
+        "partial_seasons": [],
+        "missing_early_editions": true,
+        "notes": "Pre-2014 editions absent; NatWest T20 Blast (2014-2017), Vitality Blast (2018-2024), Vitality Blast Men (2025-2026)."
+      },
+      "Vitality Blast Men": {
+        "canonical_name": "Vitality Blast Men",
+        "gender": "male",
+        "format": "T20",
+        "inaugural_season": "2003",
+        "externally_verified": false,
+        "partial_seasons": [],
+        "missing_early_editions": true,
+        "notes": "Continuation of Vitality Blast; pre-2014 history absent."
+      },
+      "NatWest T20 Blast": {
+        "canonical_name": "NatWest T20 Blast",
+        "gender": "male",
+        "format": "T20",
+        "inaugural_season": "2003",
+        "externally_verified": false,
+        "partial_seasons": [],
+        "missing_early_editions": true,
+        "notes": "Covers 2014-2017; pre-2014 editions absent."
+      },
+      "Vitality Blast Women": {
+        "canonical_name": "Vitality Blast Women",
+        "gender": "female",
+        "format": "T20",
+        "inaugural_season": "2025",
+        "externally_verified": false,
+        "partial_seasons": [],
+        "missing_early_editions": false,
+        "notes": "Covers 2025-2026; succeeds Charlotte Edwards Cup (2021-2024)."
+      },
+      "Super Smash": {
+        "canonical_name": "Super Smash",
+        "gender": "male",
+        "format": "T20",
+        "inaugural_season": "2005/06",
+        "externally_verified": false,
+        "partial_seasons": ["2017/18"],
+        "missing_early_editions": true,
+        "notes": "Pre-2017/18 seasons absent/sparse in Cricsheet."
+      },
+      "Women's Super Smash": {
+        "canonical_name": "Women's Super Smash",
+        "gender": "female",
+        "format": "T20",
+        "inaugural_season": "2007/08",
+        "externally_verified": false,
+        "partial_seasons": ["2021/22"],
+        "missing_early_editions": true,
+        "notes": "Pre-2021/22 seasons absent/sparse; 2021/22 misses matches 1-5."
+      },
+      "Syed Mushtaq Ali Trophy": {
+        "canonical_name": "Syed Mushtaq Ali Trophy",
+        "gender": "male",
+        "format": "T20",
+        "inaugural_season": "2006/07",
+        "externally_verified": false,
+        "partial_seasons": ["2017/18", "2022/23", "2023/24", "2024/25", "2026/27"],
+        "missing_early_editions": true,
+        "notes": "Substantial historical gaps and 1 played fixture missing in 2026/27."
+      },
+      "County Championship": {
+        "canonical_name": "County Championship",
+        "gender": "male",
+        "format": "MDM",
+        "inaugural_season": "1890",
+        "externally_verified": false,
+        "partial_seasons": ["2022"],
+        "missing_early_editions": true,
+        "notes": "Cricsheet covers 2014 onward across sponsor labels."
+      },
+      "Sheffield Shield": {
+        "canonical_name": "Sheffield Shield",
+        "gender": "male",
+        "format": "MDM",
+        "inaugural_season": "1892/93",
+        "externally_verified": false,
+        "partial_seasons": ["2016/17", "2017/18", "2018/19", "2020/21", "2021/22"],
+        "missing_early_editions": true,
+        "notes": "2022/23-2025/26 complete; earlier seasons partial."
+      },
+      "Plunket Shield": {
+        "canonical_name": "Plunket Shield",
+        "gender": "male",
+        "format": "MDM",
+        "inaugural_season": "1906/07",
+        "externally_verified": false,
+        "partial_seasons": ["2012/13", "2019/20"],
+        "missing_early_editions": true,
+        "notes": "2020/21-2025/26 complete; pre-2012/13 absent."
+      }
+    }
+  },
+  "always_on_icc_tournaments": [
+    {
+      "id": "icc_mens_t20_world_cup",
+      "display_name": "ICC Men's T20 World Cup",
+      "gender": "male",
+      "formats": ["T20", "IT20"],
+      "event_names": ["ICC Men's T20 World Cup", "ICC World Twenty20", "World T20"],
+      "afghanistan_withholding_seasons": ["2010", "2012/13", "2013/14", "2015/16", "2021/22", "2022/23", "2024", "2025/26"],
+      "missing_early_editions": false,
+      "notes": "Cricsheet withholds 388 Afghanistan matches; 2007/08 and 2009 complete, 2010 onward partial_historical."
+    },
+    {
+      "id": "icc_womens_t20_world_cup",
+      "display_name": "ICC Women's T20 World Cup",
+      "gender": "female",
+      "formats": ["T20", "IT20"],
+      "event_names": ["ICC Women's T20 World Cup", "ICC Women's World Twenty20", "Women's World T20"],
+      "partial_seasons": ["2009", "2010", "2013/14"],
+      "missing_early_editions": false,
+      "notes": "2009-2010 heavily incomplete; 2018/19-2026 complete."
+    },
+    {
+      "id": "icc_mens_odi_world_cup",
+      "display_name": "ICC Men's Cricket World Cup",
+      "gender": "male",
+      "formats": ["ODI"],
+      "event_names": ["ICC Cricket World Cup", "ICC World Cup", "World Cup"],
+      "afghanistan_withholding_seasons": ["2014/15", "2019", "2023/24"],
+      "partial_seasons": ["2002/03"],
+      "missing_early_editions": true,
+      "notes": "Pre-2003 World Cups absent; 2015/2019/2023 miss withheld Afghanistan fixtures; 2010/11 complete (49/49)."
+    },
+    {
+      "id": "icc_womens_odi_world_cup",
+      "display_name": "ICC Women's Cricket World Cup",
+      "gender": "female",
+      "formats": ["ODI"],
+      "event_names": ["ICC Women's World Cup"],
+      "partial_seasons": ["2008/09", "2012/13"],
+      "missing_early_editions": true,
+      "notes": "Pre-2009 absent and 2008/09-2012/13 incomplete; 2017, 2021/22, and 2025/26 complete."
+    },
+    {
+      "id": "icc_world_test_championship",
+      "display_name": "ICC World Test Championship",
+      "gender": "male",
+      "formats": ["Test"],
+      "event_names": ["ICC World Test Championship"],
+      "partial_seasons": ["2019-2021", "2021", "2021-2023", "2023", "2023-2025", "2025"],
+      "missing_early_editions": true,
+      "all_seasons_partial": true,
+      "notes": "Cricsheet tags only WTC Finals under 'ICC World Test Championship'; league-stage WTC Test series are stored under bilateral tour names."
+    }
+  ],
+  "on_demand_bilaterals": {
+    "enabled_by_default": false,
+    "allowlist": {
+      "series": [],
+      "team_pairs": [],
+      "date_windows": []
+    }
+  },
+  "guardrails": {
+    "washout_tolerance": 3,
+    "in_progress_recency_days": 30,
+    "milestone_max_catalog_lag_days": 1,
+    "require_complete_for_streaks_and_milestones": true,
+    "qualify_partial_superlatives": true
+  }
+}

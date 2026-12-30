@@ -546,7 +546,22 @@ def milestone_value(value):
     return f"{value:,}"
 
 
-def daily(root, rows, day, limit=5, platform=None, away=(), archives=None):
+def daily(
+    root,
+    rows,
+    day,
+    limit=5,
+    platform=None,
+    away=(),
+    archives=None,
+    *,
+    policy=None,
+    bilateral_allowlist=None,
+):
+    from .competition_policy import load_policy as _load_policy
+    from .coverage_guardrails import filter_achieved_milestones, filter_milestones
+    from .coverage_profile import CoverageIndex, build_coverage_profiles
+
     today = india_today()
     if not eligible(day, today, away):
         raise ValueError("Select today, tomorrow or an explicit absence date in IST")
@@ -555,8 +570,29 @@ def daily(root, rows, day, limit=5, platform=None, away=(), archives=None):
     # Limit the calendar to the requested day. Evidence always stops before today.
     if not isinstance(rows, list) or any(not isinstance(r, dict) for r in rows):
         raise ValueError("Expected a schedule array of objects")
+    active_policy = (
+        policy.with_allowlist(bilateral_allowlist)
+        if policy is not None
+        else _load_policy(root, bilateral_allowlist=bilateral_allowlist)
+    )
     recent = recent_facts(root, today, platform)
-    requests = [r for r in rows if date.fromisoformat(r["date"]) == day]
+    day_rows = [r for r in rows if date.fromisoformat(r["date"]) == day]
+    requests = []
+    skipped_policy = []
+    for r in day_rows:
+        ok, _tier, reason = active_policy.is_allowed(
+            competition=r.get("competition"),
+            level=r.get("level"),
+            gender=r.get("gender"),
+            fmt=r.get("format"),
+            team1=r.get("team"),
+            team2=r.get("opponent"),
+            match_date=r.get("date"),
+        )
+        if ok:
+            requests.append(r)
+        else:
+            skipped_policy.append({"request": r, "reason": f"Excluded by competition policy ({reason})"})
     with closing(
         sqlite3.connect(
             (root / "analytics.sqlite").resolve().as_uri() + "?mode=ro", uri=True
@@ -590,11 +626,27 @@ def daily(root, rows, day, limit=5, platform=None, away=(), archives=None):
                 "SELECT DISTINCT match_id FROM lineup_conflicts ORDER BY match_id"
             )
         ] if lineups_available else []
-        milestones = milestone_report(db, requests, today)
         replay_archives = archives or sorted(
             (root / "landing").glob("*/source.zip"), key=lambda p: -p.stat().st_size
         )
-        achievements = achieved_milestones(db, today, queue, replay_archives)
+        latest_cat_date = db.execute("SELECT max(date) FROM matches").fetchone()[0]
+        cat_lag_days = (today - date.fromisoformat(latest_cat_date)).days if latest_cat_date else None
+        cov_index = CoverageIndex(
+            build_coverage_profiles(db, policy=active_policy, archives=replay_archives, as_of=today)
+        )
+        raw_milestones = milestone_report(db, requests, today)
+        milestones, suppressed_milestones = filter_milestones(
+            raw_milestones,
+            policy=active_policy,
+            coverage_index=cov_index,
+            catalog_lag_days=cat_lag_days,
+        )
+        raw_achievements = achieved_milestones(db, today, queue, replay_archives)
+        achievements, suppressed_achievements = filter_achieved_milestones(
+            raw_achievements,
+            policy=active_policy,
+            coverage_index=cov_index,
+        )
     scheduled = []
     for entry in schedule["drafts"]:
         row = entry["request"]
@@ -631,7 +683,7 @@ def daily(root, rows, day, limit=5, platform=None, away=(), archives=None):
     report = shortlist(
         root, limit=limit, platform=platform, mix=True, fixtures=requests, recent=recent,
         scheduled=scheduled, achievements=achievements, archives=replay_archives,
-        review_day=day,
+        review_day=day, policy=active_policy,
     )
     if version != report["catalog_version"] or report["as_of"] != today.isoformat():
         raise ValueError("Date or catalog changed during selection. Retry.")
@@ -693,12 +745,15 @@ def daily(root, rows, day, limit=5, platform=None, away=(), archives=None):
             {key: row.get(key) for key in ("date", "team", "opponent", "competition", "format", "gender", "level", "balls_per_over")}
             for row in requests if row.get("team") and row.get("opponent")
         ],
-        "skipped": schedule["skipped"]
+        "skipped": skipped_policy
+        + schedule["skipped"]
         + [
             {"request": e["request"], "reason": "Outside the ranked daily shortlist"}
             for e in scheduled
             if e not in picks
         ],
+        "suppressed_milestones": suppressed_milestones,
+        "suppressed_achievements": suppressed_achievements,
         "picks": picks,
     }
 
@@ -1044,9 +1099,28 @@ def pick_html(i, item, *, compact=False):
         if meta.get("fixture"):
             context = f"Fixture link · {meta['fixture']} / "
     series_tag = f"{esc(item['series'])} &middot; " if item.get("series") else ""
+    cov = item.get("coverage") or {}
+    cov_line = ""
+    if cov.get("coverage_status"):
+        tier_label = {
+            "always_on_league": "League",
+            "always_on_icc_tournament": "ICC tournament",
+            "on_demand_bilateral": "On-demand bilateral",
+        }.get(cov.get("competition_tier"), cov.get("competition_tier", ""))
+        status_label = {
+            "complete": "Complete coverage",
+            "partial_historical": "Partial historical coverage (recorded Cricsheet matches)",
+            "in_progress_incomplete": "In-progress season (incomplete)",
+        }.get(cov["coverage_status"], cov["coverage_status"])
+        dr = cov.get("date_range") or {}
+        span = f" · {dr.get('first', '')} to {dr.get('last', '')}" if dr.get("first") else ""
+        cov_line = (
+            f"<small class='coverage'>Coverage: {esc(tier_label)} &middot; {esc(status_label)} "
+            f"&middot; n={cov.get('sample_size', 0)}{esc(span)}</small>"
+        )
     parts.append(
         f"<b>{i} / {series_tag}{esc(item['category'])}{throwback}</b><h2>{esc(title)}</h2><p>{esc(summary)}</p>"
-        f"<small>{esc(context)}Evidence date {esc(item['date'])}</small>"
+        f"<small>{esc(context)}Evidence date {esc(item['date'])}</small>{cov_line}"
     )
     context_line = batting_context(item)
     if (
@@ -1605,6 +1679,8 @@ p{white-space:pre-wrap}strong{font: bold 1.5rem Georgia}em{color:#bf2313}</style
 
 
 def main():
+    from .competition_policy import allowlist_from_cli, load_policy as _load_policy
+
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("--schedule", type=Path)
     p.add_argument("--root", type=Path, default=Path("data"))
@@ -1613,6 +1689,10 @@ def main():
     p.add_argument("--limit", type=int, default=5)
     p.add_argument("--archive", type=Path, action="append")
     p.add_argument("--html", type=Path, help="New offline review file")
+    p.add_argument("--policy", type=Path, help="Optional competition policy JSON override")
+    p.add_argument("--allow-bilateral-series", action="append", help="Opt-in bilateral series name (repeatable)")
+    p.add_argument("--allow-bilateral-teams", action="append", help="Opt-in bilateral team pair 'TeamA,TeamB' (repeatable)")
+    p.add_argument("--allow-bilateral-window", action="append", help="Opt-in bilateral date window 'YYYY-MM-DD..YYYY-MM-DD' (repeatable)")
     away_option(p)
     args = p.parse_args()
     try:
@@ -1621,6 +1701,12 @@ def main():
             if args.schedule
             else []
         )
+        allowlist = allowlist_from_cli(
+            series=args.allow_bilateral_series,
+            teams=args.allow_bilateral_teams,
+            windows=args.allow_bilateral_window,
+        )
+        pol = _load_policy(args.root, policy_path=args.policy, bilateral_allowlist=allowlist)
         report = daily(
             args.root,
             rows,
@@ -1629,6 +1715,7 @@ def main():
             args.platform,
             args.away_date,
             args.archive,
+            policy=pol,
         )
         if args.html:
             html = page(report)

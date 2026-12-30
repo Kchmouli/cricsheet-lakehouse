@@ -387,7 +387,13 @@ class CriticalInsightsTests(unittest.TestCase):
             patch.object(insight_rank, "india_today", return_value=day),
         ):
             insight_store.refresh(self.root)
-            report = daily.daily(self.root, [], day, limit=5)
+            # Without a bilateral allowlist, rev-2 ("Bilateral") is excluded by default policy.
+            default_report = daily.daily(self.root, [], day, limit=5)
+            self.assertNotIn("rev-2", [p["subject"] for p in default_report["picks"]])
+            # With explicit on-demand bilateral activation, both League (900001) and Bilateral (rev-2) qualify.
+            report = daily.daily(
+                self.root, [], day, limit=5, bilateral_allowlist={"series": ["Bilateral"]}
+            )
         counts = report["source_counts"]
         self.assertGreaterEqual(counts["candidates"].get("critical", 0), 2)
         self.assertEqual(sum(counts["candidates"].values()), report["candidates"])
