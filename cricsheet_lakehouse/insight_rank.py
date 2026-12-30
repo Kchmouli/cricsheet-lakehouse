@@ -838,7 +838,7 @@ def story_subject(c):
 
 
 def story_angle(topic):
-    return "asking rate" if topic in ("squeeze", "counterattack") else topic
+    return editorial_rank.story_family(topic)
 
 
 def review_history(root, today):
@@ -1253,7 +1253,7 @@ def shortlist(
         selected, library = editorial_rank.choose(
             pool,today,config,reviews,holds,story_subject,selection_reason,limit,diagnostics)
         stopped_early = len(selected)<limit
-        below_floor = stopped_early and bool(holds["Below editorial floor"] or pool)
+        below_floor = stopped_early and bool(holds["Below editorial floor"] or pool) and not diagnostics.get("only_repeated_stories")
         pool = []
     while pool and len(selected) < limit:
         best = min(

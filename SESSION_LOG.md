@@ -4,6 +4,10 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2026-12-30 | Editorial variety and match context
+
+[Replayed 30 benchmark dates](INDEPENDENT_VALIDATION.md#editorial-follow-up) with one selection per story type. Verified 150 factual cores, 378 passing tests, 59 optional skips and the new blind follow-up in desktop and mobile Edge. Matched both private exports to their decks. Scoring weights and the holdout stayed unchanged. Next investigate obvious stories and the nine dates without a head-to-head pick.
+
 ## 2026-12-30 | Independent validation
 
 [Replayed 30 dates and ten holdouts](INDEPENDENT_VALIDATION.md) against the prior release. Reconciled 23,660 games and 400 selected cores. Fixed cutoff isolation, dismissal, rotation, venue cache and scoring defects. Verified 367 passing tests, 59 optional skips and two blind decks. Coverage ends 21 December. Await blind ratings and retain the milestone hold.
@@ -19,7 +23,3 @@ Added `compose_matchup`/`export_matchup` (`on_demand matchup`) and `drought_come
 ## 2026-12-29 | Phase 2 matchups, drought/comeback, A2.2 card polish & 2.4× speedup
 
 Polished all four flagship A2.2 drafts (Wolvaardt, Tanish Suri, Three centuries, Agar & Sangha) with single-line non-breaking kickers, cricket all-out notation (`96 (28.1)`), Cricsheet `info.city` venues, stacked multi-line centurions, and `Tanish Suri` / `Hasini Perera` verified names (`1,471` local entries). Built Phase 2 editorial upgrades: `fixture_matchups()` over `duels` with 540-day active-player gate and exact same-games opposition baselines (surfacing Shreyanka Patil 4/29 in 24 balls vs Wolvaardt vs 222/1 in 123 balls against all other India bowlers); standalone `drought_comeback` discovery with archive-wide drought rankings and `Longest comparable droughts` curiosity lists (`Hasini Perera` 69-innings maiden fifty wait on `1513739`, rank 4/295, scoring 89 vs 76 for `late_surge`); and bit-identical performance optimizations (`win_model.fit_logistic`, `eligibility` LRU cache, indexed `flagship_insights` player query, bulk-loaded & pre-bucketed `History`) cutting `daily()` from `62.50s` to `26.32s` (`2.37×` faster). Verified 408 offline tests (`342 passed, 66 optional skips`), 70/70 targeted private-archive + editorial + model tests (`0` skips), `12/12` `approval.check` replays, and live Edge check on `data/social/review.html`. Next: owner approval/manual posting or Phase 3 (`player_matchup`/`drought_comeback` A2.2 export & Jan 2–8 catalog refresh).
-
-## 2026-12-29 | Phase 1 editorial intelligence, curiosity & calibration
-
-Built combined achievements (`multi_century` + 5-wicket haul on `1563433`, new `opposing_spells` on `1386123` Agar+Sangha 8 ov 20 runs = 1/502 BBL matches, enriched `bowling_pair` share/dismissals, `late_surge` rate jump & finishers, `chase_bundle`, `century_without_six`), automatic `Who ranked higher?` curiosity lists (`1527255` Wolvaardt vs Matthews 132 & Wyatt 124), plain-English rank phrasing, calibrated `editorial_rank.assess()` across all 8 dimensions, High/Medium/Low milestone tiering with double-club context (Sams 1 run from first BBL 1,000r/100w) and catalog lag warnings, grammar/dedup cleanup, and 59 more Wikidata CC0 names (`1,465` local total). Verified 77/77 private-archive + editorial tests (`0` skips), 403 offline tests (`337 passed, 66 optional skips`), and live Edge check on `data/social/review.html` (`0` JS errors, `Ideas (5)`, `To review (5)`). Next: Phase 2 (head-to-head fixture matchups, drought/comeback stories, and `History` pool caching).

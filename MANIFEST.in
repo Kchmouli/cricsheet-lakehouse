@@ -7,6 +7,6 @@ include RESEARCH_AUDIT.md examples/benchmark_editorial.py examples/editorial_tri
 include INDEPENDENT_VALIDATION.md examples/benchmark_plan.py examples/independent_benchmark.py
 include examples/benchmark_results.py examples/blind_review.py examples/blind_review.html
 include examples/audit_models.py examples/audit_pools.py examples/check_recommendations.py examples/validate_deliveries.py
-include examples/audit_rules.py
+include examples/audit_rules.py examples/followup_review.py
 include tests/*.py tests/scorecards.json
 include tests/dhoni_fielding.csv tests/ipl_panel.csv tests/ipl_standings.csv tests/kohli_ipl.csv

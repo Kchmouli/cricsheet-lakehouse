@@ -394,6 +394,11 @@ def ideas_panel(report):
     )
     for index, item in enumerate(items, 1):
         views = ([VIEWS[0]] if index <= len(picks) else []) + item.get("views", [])
+        context = item.get("story_context")
+        if context:
+            views = [v for v in views if v != VIEWS[1]]
+            if context["links"]:
+                views.append(VIEWS[1])
         tags = escape("|".join(views))
         key = escape(fingerprint(item))
         ranks = [r for r in item.get("history", {}).values() if r["prior"] >= 20]
@@ -414,14 +419,15 @@ def ideas_panel(report):
             item.get("score", 0),
             broad,
             best,
-            2 if item.get("matchup") else int(bool(item.get("fixture_link"))),
+            ({"Head-to-head": 2, "Team history": 1}.get(context["kind"], 0) if context
+             else 2 if item.get("matchup") else int(bool(item.get("fixture_link")))),
             int(item["date"].replace("-", "")),
             item["points"].get("surprise", 0),
             duel,
         ]
         pair = item.get("matchup")
         linked = []
-        for i, f in enumerate(fixtures):
+        for i, f in enumerate(fixtures if not context else ()):
             if item.get("gender") != f["gender"] or item.get("format") != f["format"]:
                 continue
             sides = {team_key(f.get("competition"), f[k]) for k in ("team", "opponent")}
@@ -444,6 +450,8 @@ def ideas_panel(report):
                 and team_key(item.get("competition"), item.get("team") or "") in sides
             ):
                 linked.append(str(i))
+        if context:
+            linked = [str(i) for i in context["links"]]
         options = "".join(f"<option>{escape(mark)}</option>" for mark in MARKS)
         parts.append(
             f'<article data-views="{tags}" data-key="{key}" data-topic="{escape(item["topic"])}" '

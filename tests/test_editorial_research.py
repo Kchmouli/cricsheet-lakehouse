@@ -310,6 +310,43 @@ class EditorialRules(unittest.TestCase):
         )
         self.assertEqual(diag["routes"][first["topic"]]["qualified"], 1)
 
+    def test_variant_of_same_story_stays_in_library(self):
+        config = {**self.config, "floor": 1}
+        holds = Counter()
+        candidates = [
+            self.candidate("m", "big_stand"),
+            self.candidate("n", "partnership"),
+        ]
+        candidates[0].update(
+            headline="A and B added 122", summary="The two batters added 122 for Red."
+        )
+        candidates[1].update(
+            headline="C and D added 130",
+            summary="Blue scored 150, including this 130-run stand.",
+            team="Blue",
+        )
+        pool = ed.prepare(
+            candidates, TODAY, {"m": "abc", "n": "abc"}, config, Counter(), holds
+        )
+        diag = {"routes": {}}
+        picks, library = ed.choose(
+            pool,
+            TODAY,
+            config,
+            {},
+            holds,
+            lambda c: c["subject"],
+            lambda c: c["angle"],
+            5,
+            diag,
+        )
+        self.assertEqual((len(picks), len(library)), (1, 1))
+        self.assertTrue(library[0]["outside_picks"]["repeated_story"])
+        self.assertTrue(diag["only_repeated_stories"])
+        self.assertEqual(
+            ed.story_family("bowling_pair"), ed.story_family("opposing_spells")
+        )
+
     def test_rejection_deduplication_and_interface(self):
         a, b = self.candidate(), self.candidate("x")
         extra = self.candidate(topic="team_streak")

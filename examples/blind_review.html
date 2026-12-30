@@ -19,6 +19,9 @@ button,summary,select{cursor:pointer}button:hover,select:hover{background:#edf3e
 #choices button[aria-pressed=true]::after{content:" ✓";float:right}textarea{display:block;width:100%;margin:6px 0 14px;resize:vertical}
 summary{font-weight:650;margin:18px 0 10px}aside .bar{gap:7px}aside .bar button{font-size:14px}details{font-size:15px}
 #msg{font-size:14px;color:#994023}footer{padding-top:0}#date{font-variant-numeric:tabular-nums}
+#scope{padding:10px 0 0;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+#scope[hidden]{display:none}
+#scope select{font-size:15px}#scope label{font-weight:650}
 @media(max-width:780px){main,header,footer{padding:16px}section{grid-template-columns:1fr}header strong{font-size:23px}nav{gap:9px}button,select{font-size:15px}#text{font-size:19px}}
 </style></head>
 <body><header><strong>Cric<em>By</em>Numbers</strong><span>Blind editorial review</span><div class="bar">
@@ -26,6 +29,7 @@ summary{font-weight:650;margin:18px 0 10px}aside .bar{gap:7px}aside .bar button{
 <progress id="progress" value="0" max="1" aria-label="Completed ratings"></progress></header>
 <main><nav><span id="position" aria-live="polite"></span><span id="total"></span><div class="bar">
 <button id="previous">Previous</button><button id="next">Next</button><button id="unrated">Next unrated</button></div></nav>
+<div id="scope" hidden style="margin-bottom:16px"><label for="filter">Show</label><select id="filter"><option value="all">All stories</option><option value="linked">Fixture links</option><option value="archive">Independent archive stories</option></select><span class="muted" id="filtered"></span></div>
 <section><article><div class="kicker" id="date"></div><div id="fixture"></div><hr>
 <h1 id="title"></h1><div id="text"></div><p id="why"></p><div class="muted" id="context"></div>
 <details id="more"><summary>Check the cricket evidence</summary><div id="details"></div><small id="games"></small></details>
@@ -33,12 +37,19 @@ summary{font-weight:650;margin:18px 0 10px}aside .bar{gap:7px}aside .bar button{
 <label for="note">Editorial notes <small>Optional</small></label><textarea rows="2" id="note" placeholder="What would make it stronger?"></textarea>
 <div class="bar"><button id="clear">Clear rating</button><button class="primary" id="advance">Save and continue</button></div>
 <div role="status" id="msg"></div></aside></section></main>
-<footer>Assess the story for the fixture date shown. Older games are retrospective. Archive coverage can be incomplete. Identical displays on the same date appear once. Ratings stay in this browser and have no publication authority. Export a copy before clearing browser data.</footer>
+<footer>Judge the story on its cricket evidence. A research date is when the story was considered. A fixture link explains its relevance. Archive coverage can be incomplete. Ratings stay in this browser and have no publication authority. Export a copy before clearing browser data.</footer>
 <script>
 'use strict';
 const {deck,choices,study}={{DATA}};
 const el=id=>document.getElementById(id),key='cbn.blind.'+study;
-let index=0,answers={};
+let index=0,answers={},visible=deck;
+const category=c=>c.relationship==='Archive'?'archive':'linked';
+if(deck.every(c=>c.relationship)){
+ el('scope').hidden=false;
+ for(const opt of el('filter').options){
+  opt.disabled=opt.value!=='all'&&!deck.some(c=>category(c)===opt.value)
+ }
+}
 const message=text=>el('msg').textContent=text;
 function read(data){
  if(!data||data.study!==study||!data.answers||typeof data.answers!=='object'||Array.isArray(data.answers))throw Error();
@@ -54,8 +65,9 @@ const pack=()=>JSON.stringify({study,answers},null,2);
 function status(){
  const n=deck.filter(x=>answers[x.id]?.rating).length;
  el('progress').max=deck.length;el('progress').value=n;el('total').textContent=n+' of '+deck.length+' rated';
- el('unrated').disabled=n===deck.length;
- const chosen=answers[deck[index].id]?.rating;
+ el('unrated').disabled=visible.every(x=>answers[x.id]?.rating);
+ el('filtered').textContent=visible===deck?'':visible.filter(x=>!answers[x.id]?.rating).length+' unrated in this view';
+ const chosen=answers[visible[index].id]?.rating;
  for(const button of el('choices').children)button.setAttribute('aria-pressed',String(button.textContent===chosen))
 }
 function save(){
@@ -63,7 +75,7 @@ function save(){
  status()
 }
 function update(rating){
- const id=deck[index].id,note=el('note').value;
+ const id=visible[index].id,note=el('note').value;
  if(!note&&!rating)delete answers[id];else answers[id]={note,rating};
  save()
 }
@@ -71,21 +83,26 @@ for(const choice of choices){
  const b=document.createElement('button');b.textContent=choice;b.onclick=()=>update(choice);el('choices').append(b)
 }
 function render(){
- const c=deck[index];el('position').textContent='Story '+(index+1)+' of '+deck.length;
- el('date').textContent='Research date · '+c.date;
+ const c=visible[index];el('position').textContent='Story '+(index+1)+' of '+visible.length;
+ el('date').textContent=c.relationship?(c.relationship==='Archive'?'Archive story':c.relationship)+' · '+(c.games.length>1?'Through ':'')+c.evidence:'Research date · '+c.date;
  for(const k of ['fixture','title','text','why'])el(k).textContent=c[k];
- el('why').hidden=!c.why;el('context').textContent=c.context+' · Evidence through '+c.evidence;
+ el('why').hidden=!c.why;
+ el('context').textContent=c.relationship?((c.context?'Fixture link · '+c.context+' · ':'')+'Research date · '+c.date):c.context+' · Evidence through '+c.evidence;
  el('details').replaceChildren(...c.details.map(t=>{const p=document.createElement('p');p.textContent=t;return p}));
  el('games').textContent='Recorded match IDs · '+c.games.join(', ');el('more').open=false;
- el('note').value=answers[c.id]?.note||'';el('previous').disabled=index===0;el('next').disabled=index===deck.length-1;
+ el('note').value=answers[c.id]?.note||'';el('previous').disabled=index===0;el('next').disabled=index===visible.length-1;
  status()
 }
 function go(n){index=n;render();window.scrollTo(0,0)}
+el('filter').onchange=e=>{
+ visible=e.target.value==='all'?deck:deck.filter(c=>category(c)===e.target.value);
+ go(Math.max(0,visible.findIndex(c=>!answers[c.id]?.rating)))
+};
 el('previous').onclick=()=>go(index-1);el('next').onclick=()=>go(index+1);
-el('unrated').onclick=()=>{for(let i=1;i<=deck.length;i++){const j=(index+i)%deck.length;if(!answers[deck[j].id]?.rating){go(j);break}}};
-el('clear').onclick=()=>update('');el('note').oninput=()=>update(answers[deck[index].id]?.rating||'');
-el('advance').onclick=()=>{if(!answers[deck[index].id]?.rating){message('Choose a rating or use Next to skip.');return}
- if(!el('unrated').disabled)el('unrated').click();else message('All stories rated. Export a copy of your ratings.')};
+el('unrated').onclick=()=>{for(let i=1;i<=visible.length;i++){const j=(index+i)%visible.length;if(!answers[visible[j].id]?.rating){go(j);break}}};
+el('clear').onclick=()=>update('');el('note').oninput=()=>update(answers[visible[index].id]?.rating||'');
+el('advance').onclick=()=>{if(!answers[visible[index].id]?.rating){message('Choose a rating or use Next to skip.');return}
+ if(!el('unrated').disabled)el('unrated').click();else message(visible===deck?'All stories rated. Export a copy of your ratings.':'This view is complete. Select All stories to continue.')};
 el('export').onclick=()=>{
  const link=document.createElement('a'),url=URL.createObjectURL(new Blob([pack()],{type:'application/json'}));
  link.href=url;link.download='cricket-ratings-'+study.slice(0,10)+'.json';link.click();setTimeout(()=>URL.revokeObjectURL(url),1000)

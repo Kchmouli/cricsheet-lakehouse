@@ -11,7 +11,7 @@ from pathlib import Path
 
 from cricsheet_lakehouse.editorial_rank import MODELS, narrative
 from examples.benchmark_plan import DEFAULT, digest
-from examples.blind_review import build
+from examples.blind_review import build, present
 from examples.check_recommendations import Audit, check_scope
 from examples.independent_benchmark import complete
 
@@ -260,9 +260,12 @@ def summarize(out, root, split):
                 "repeated_narratives",
             )
         }
-    results["deck"] = build(
-        folder, [r for runs in paired.values() for r in runs], lock["plan"] + split
-    )
+    reports = [r for runs in paired.values() for r in runs]
+    # Pre-existing study tokens refer to the exact displays the reviewer saw.
+    page = folder / "review.html"
+    if not page.exists() or '"relationship":' in page.read_text(encoding="utf8"):
+        present(reports, root, out)
+    results["deck"] = build(folder, reports, lock["plan"] + split)
     results["lock"] = lock
     (folder / "metrics.json").write_text(json.dumps(results, indent=2), encoding="utf8")
     return results

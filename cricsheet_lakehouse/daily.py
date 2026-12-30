@@ -15,6 +15,7 @@ from .eligibility import team_key
 from .insight_rank import preview_angle, preview_score, recent_facts, shortlist
 from .milestone_pace import add_delivery_pace
 from .player_names import apply_to_daily_picks, load_player_names, resolve_name
+from .story_display import prepare_display
 from .timing import away_option, eligible, india_today
 
 
@@ -641,19 +642,25 @@ def daily(root, rows, day, limit=5, platform=None, away=(), archives=None):
             item["category"] = category(item)
 
     verified_names = load_player_names(root / "player-names.json")
-    if verified_names:
+    if display_items:
         with closing(
             sqlite3.connect(
                 (root / "analytics.sqlite").resolve().as_uri() + "?mode=ro", uri=True
             )
         ) as db:
-            # Preserve the original copy for feedback fingerprints and discovery replay.
-            from copy import deepcopy
-            formatted = deepcopy(display_items)
-            apply_to_daily_picks(db, formatted, verified_names)
-            for item, shown in zip(display_items, formatted):
-                item["display"] = {k: shown[k] for k in ("headline","summary","why_selected","deep_thread")
-                                   if k in shown and shown[k]!=item.get(k)}
+            db.execute("BEGIN")
+            if db.execute("SELECT version FROM checkpoint").fetchone() != (version,):
+                raise ValueError("Catalog changed during presentation. Retry.")
+            if db.execute("PRAGMA user_version").fetchone()[0] >= 9:
+                prepare_display(db, display_items, [r for r in requests if r.get("team") and r.get("opponent")], verified_names, replay_archives)
+            elif verified_names:
+                from copy import deepcopy
+                formatted = deepcopy(display_items)
+                apply_to_daily_picks(db, formatted, verified_names)
+                for item, shown in zip(display_items, formatted):
+                    item["display"] = {k: shown[k] for k in ("headline","summary","why_selected","deep_thread")
+                                       if k in shown and shown[k]!=item.get(k)}
+    if verified_names:
         for group_key in ("milestones", "all_rounder_milestones", "record_watch"):
             for entry in milestones.get(group_key, ()):
                 if entry.get("player") and entry.get("player_id"):
@@ -1031,6 +1038,11 @@ def pick_html(i, item, *, compact=False):
     )
     parts = []
     summary = preview_text(title, item["summary"])
+    if meta := item.get("story_context"):
+        context = ""
+        parts.append(f"<small>{esc(meta['kind'])} &middot; {esc(meta['source'])}</small>")
+        if meta.get("fixture"):
+            context = f"Fixture link · {meta['fixture']} / "
     series_tag = f"{esc(item['series'])} &middot; " if item.get("series") else ""
     parts.append(
         f"<b>{i} / {series_tag}{esc(item['category'])}{throwback}</b><h2>{esc(title)}</h2><p>{esc(summary)}</p>"
@@ -1082,6 +1094,8 @@ def pick_html(i, item, *, compact=False):
                 + outside["competing_angle"].replace("_", " ")
                 + "."
             )
+        elif outside.get("repeated_story"):
+            explanation = "The shortlist already covers this type of story."
         elif outside["winner"]:
             explanation = f"At pick {outside['slot']} this scored {item['selection_score']} against {outside['cutoff']} for the selected story. Ties use date and stable source order."
         else:
@@ -1286,15 +1300,16 @@ def pick_html(i, item, *, compact=False):
                 "<small>Matching evidence logged as published in the last 14 days. "
                 "Ranking reduced by 12 points. Check the earlier post.</small>"
             )
-        if item.get("competition_link"):
-            parts.append(
-                "<small>Scheduled team in the same competition within the past 30 days. "
-                "Historical match only. Confirm the current fixture and edition.</small>"
-            )
-        elif item.get("matchup"):
-            parts.append("<small>Both sides in the scheduled fixture</small>")
-        elif item["fixture_link"]:
-            parts.append("<small>Team in the selected schedule</small>")
+        if not item.get("story_context"):
+            if item.get("competition_link"):
+                parts.append(
+                    "<small>Scheduled team in the same competition within the past 30 days. "
+                    "Historical match only. Confirm the current fixture and edition.</small>"
+                )
+            elif item.get("matchup"):
+                parts.append("<small>Both sides in the scheduled fixture</small>")
+            elif item["fixture_link"]:
+                parts.append("<small>Team in the selected schedule</small>")
         c = item["comparison"]
         if c:
             parts.append(
@@ -1359,7 +1374,9 @@ p{white-space:pre-wrap}strong{font: bold 1.5rem Georgia}em{color:#bf2313}</style
         parts.append(f"<article>{pick_html(i, item)}</article>")
     if report.get("reviewed_subjects_excluded"):
         parts.append(f"<p>Skipped {report['reviewed_subjects_excluded']} subjects reviewed in the previous seven days.</p>")
-    if report.get("below_floor"):
+    if report.get("advanced_diagnostics", {}).get("only_repeated_stories"):
+        parts.append("<p>The remaining ideas repeated story types already selected.</p>")
+    elif report.get("below_floor"):
         parts.append("<p>Older stories outside the scheduled matchup need at least 60 selection points.</p>")
     elif report.get("stopped_early"):
         parts.append("<p>The remaining ideas scored zero or below after adjustments.</p>")

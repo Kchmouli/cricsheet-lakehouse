@@ -643,6 +643,15 @@ def narrative(c):
     return topic
 
 
+def story_family(topic):
+    """Group repeatable headline structures across the different generators."""
+    if topic in {"opposing_spells", "bowling_pair"}:
+        return "two bowlers"
+    if topic in {"squeeze", "counterattack"}:
+        return "asking rate"
+    return narrative({"topic": topic})
+
+
 def dimensions(c):
     return {
         "team": team_key(c["competition"], c["team"]) if c.get("team") else None,
@@ -721,9 +730,7 @@ def prepare(
                     "unclear": -6,
                 }[mark]
         costs = assess(c, today, config)
-        topic = (
-            "asking rate" if c["topic"] in ("squeeze", "counterattack") else c["topic"]
-        )
+        topic = story_family(c["topic"])
         if topic_costs[topic]:
             costs["recently reviewed angle"] = -min(5, topic_costs[topic])
         if c["score"] + sum(costs.values()) < config["floor"]:
@@ -830,8 +837,19 @@ def choose(
             c["topic"],
         )
 
+    # The shortlist has limited space. Keep a second instance of the same
+    # narrative available to browse, including when it has a different topic.
+    used_families = set()
     while pool and len(picks) < limit:
-        best = min(pool, key=order)
+        best = min(
+            (c for c in pool if story_family(c["topic"]) not in used_families),
+            key=order,
+            default=None,
+        )
+        if best is None:
+            if diagnostics is not None:
+                diagnostics["only_repeated_stories"] = True
+            break
         pool.remove(best)
         best["adjustments"] = adjustments(best, counts, len(picks), config)
         best["selection_score"] = best["score"] + sum(best["adjustments"].values())
@@ -848,6 +866,7 @@ def choose(
         counts["level", best["analysis_level"]] += 1
         counts["series", best["series"]] += 1
         picks.append(best)
+        used_families.add(story_family(best["topic"]))
         represented.add(subject(best))
     # Compare reserves at the last contested slot, before its winner was added.
     full = len(picks) == limit
@@ -869,6 +888,7 @@ def choose(
             "cutoff": cutoff,
             "competing_angle": blocked,
             "winner": picks[-1]["subject"] if full else None,
+            "repeated_story": story_family(c["topic"]) in used_families,
         }
         library.append(c)
         browse[c["topic"]] += 1

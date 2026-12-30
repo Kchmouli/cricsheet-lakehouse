@@ -1,5 +1,22 @@
 # Project status
 
+**30 December 2026 | [Editorial follow-up](INDEPENDENT_VALIDATION.md#editorial-follow-up).**
+Open `data/editorial-followup/review.html` for 18 fresh blind cards
+across 12 story types. Fixture links and independent archive stories
+have separate filters. The original deck and ratings remain unchanged.
+See `data/editorial-followup/revisions.md` for revised chase examples.
+
+Across the same 30 benchmark dates, within-day repeats under the broader
+grouping fell from 16 to zero. All 150 core checks passed. Both scheduled
+teams appeared in 31 stories, but nine dates lacked any such story,
+up from eight. All 21 advanced picks still used one model approach.
+Scoring weights and the holdout stayed unchanged. Verified 378 passing
+tests, 59 optional skips and desktop and mobile Edge. The owner completed
+the follow-up. Both private exports matched their original decks. Next
+investigate fixture gaps and why obvious stories can outscore less
+visible contributions. The two reviews used different sampling methods.
+Keep milestones on hold pending newer data.
+
 **30 December 2026 | [Independent validation and blind review](INDEPENDENT_VALIDATION.md).**
 Thirty unfamiliar dates and ten later holdouts yielded 200 current
 recommendations and 200 baseline comparisons. All selected core checks
@@ -10,7 +27,7 @@ same expected-runs approach. This is date-filtered replay of later data.
 
 Open `data/blind-benchmark-final/benchmark/review.html` and
 `data/blind-benchmark-final/holdout/review.html` for owner review.
-No human results or approval actions. Daily refresh passed and the
+The original report preceded owner review. Daily refresh passed and the
 30-day probe found no new revisions. The last start remains 21 December.
 Hold current milestones. Tests passed 367 with 59 optional skips.
 Next collect blind ratings before further scoring work.

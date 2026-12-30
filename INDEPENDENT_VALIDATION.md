@@ -2,7 +2,87 @@
 
 30 December 2026 · Local research only
 
-## How to review blind
+## Editorial follow-up
+
+Open `data/editorial-followup/review.html` for a shorter blind review.
+Each card identifies the match or sample behind the story. The research
+date is the morning for which the shortlist was reconstructed. The source
+match can be years older. **Head-to-head** means both scheduled sides
+appear together in the evidence. **Team history** links one side.
+**Archive** stands alone. The filters separate fixture links from the archive.
+
+The follow-up takes at most one fixture link and one archive story per
+story type. It excludes previously rated or repeated sets of match IDs
+and normalized headlines across research dates. Partial overlap between
+multi-match samples remains possible. It interleaves types and keeps the
+original deck, answers and new ratings separate. See `revisions.md` next
+to the page for separate previews of any cards flagged as misleading.
+
+The presentation uses verified local names where match identities resolve
+unambiguously. Otherwise the source label stays. Name mappings reflect
+the current file. They enter after selection. A recovery headline requires
+a matching raw revision and a completed standard chase. The delivery walk
+checks the target, wicket count, stand and elapsed legal balls. Adjusted
+targets and ambiguous innings keep their original copy.
+
+### Comparison on the 30 benchmark dates
+
+Both runs used the same fixture plan and 185,380 eligible proposals.
+The comparison is between the current arm at `70ef704` and the revised
+selector. The ten holdout dates stayed out of this follow-up.
+
+| Measure | Prior selector | Revised selector |
+| --- | ---: | ---: |
+| Selected stories | 150 | 150 |
+| Repeated slots within a day, original narrative groups | 12 | 0 |
+| Repeated slots within a day, broader story groups | 16 | 0 |
+| Distinct subjects | 149 | 150 |
+| Both scheduled teams | 31 | 31 |
+| Dates without a story involving both sides | 8 | 9 |
+| At least one scheduled team | 50 | 50 |
+| Mean editorial score | 87.39 | 86.73 |
+
+Count repeated slots by subtracting the number of distinct groups from
+each day's selections and summing over dates. Apply
+[`story_family`](cricsheet_lakehouse/editorial_rank.py) to each topic in
+both runs for the broader measure. It also groups two-bowler stories and
+asking-rate variants. The selector allows one story per group and can
+return fewer than five. Other angles remain in the research library.
+This rule explains the zero count. Similar wording and ideas can still
+recur on different days.
+
+All 150 revised factual cores passed the independent checks. Those checks
+cover the underlying selections. Presentation changes have separate tests.
+Of the revised selections, 100 were independent archive stories and all
+21 advanced picks used one expected-runs approach. Keep fixture coverage
+and model variety as open issues. The short review deliberately balances
+types, so ratings from it cannot estimate daily quality or a paired win
+rate. No rating values were used to tune scoring.
+
+### Reproduce the follow-up
+
+Use the original frozen inputs, matching landing archives and a fresh
+output directory. Set `$ratings` to the private export from the original
+benchmark deck. Keep all populated files under ignored local storage.
+
+```powershell
+$original = 'data/blind-benchmark-final'
+$replay = 'data/new-replay'
+New-Item -ItemType Directory -Path $replay -ErrorAction Stop
+foreach ($name in 'inputs', 'baseline.zip', 'plan.json', 'sources.json') {
+    Copy-Item -LiteralPath (Join-Path $original $name) -Destination $replay -Recurse
+}
+python -m examples.independent_benchmark --out $replay --workers 3
+python -m examples.benchmark_results --out $replay
+python -m examples.followup_review --original $original --replay $replay --ratings $ratings --out data/new-followup
+python -m unittest discover -s tests -p test_followup_review.py
+```
+
+Keep the original study and key together. The follow-up checks the export,
+plan, catalog and replay results. A changed deck requires a new directory.
+Recreating the same display also requires the same local player-name file.
+
+## Original blind comparison
 
 Open `data/blind-benchmark-final/benchmark/review.html` and then the separate
 `holdout/review.html`. Review the story in the context of the displayed date
@@ -19,7 +99,7 @@ owner should finish before opening the separate `key.json`, metrics or
 individual run files. The key maps each anonymous card to version, date and
 slot. Style or phrasing could still suggest a version. Report unanswered
 cards separately, pair by date and keep shared cards paired when comparing
-ratings. No ratings have been supplied. This workflow has no connection to
+ratings. The original report preceded owner review. This workflow has no connection to
 approval, publishing or scheduling.
 
 ## Reproduction
@@ -330,7 +410,7 @@ precision. There is no clear speed advantage and memory rose in both sets.
 
 1. Complete the blind review before any calibration. Compare paired
    ratings by day, separately reporting missing answers, obvious stories,
-   misleading claims and factual objections. No human results exist yet.
+   misleading claims and factual objections. Keep partial reviews separate.
 2. Investigate why 12 dates lack exact-pair coverage, especially associate
    and women's fixtures. Test abstaining from thin recommendations and
    inspect the increased evidence holds before lowering any threshold.

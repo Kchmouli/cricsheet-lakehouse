@@ -163,13 +163,15 @@ def match_display_map(db, match_ids, verified_names):
     candidates = {}
     for pid, raw in rows:
         full = resolve_name(raw, pid, verified_names)
-        if full != raw:
-            candidates.setdefault(raw, set()).add((full, pid))
-    return {
-        raw: next(iter(pairs))
-        for raw, pairs in candidates.items()
-        if len(pairs) == 1
-    }
+        # An unverified namesake is still evidence that the label is ambiguous.
+        candidates.setdefault(raw, set()).add((full, pid))
+    result = {}
+    for raw, pairs in candidates.items():
+        if len(pairs) == 1:
+            full, pid = next(iter(pairs))
+            if full != raw:
+                result[raw] = (full, pid)
+    return result
 
 
 def replace_display_names(text, name_map, verified_names=None, used=None):
@@ -191,14 +193,14 @@ def replace_display_names(text, name_map, verified_names=None, used=None):
     return out
 
 
-def apply_to_daily_picks(db, picks, verified_names):
+def apply_to_daily_picks(db, picks, verified_names, *, strict=False):
     """Replace player display names in daily Idea picks using verified names (fallback: Cricsheet)."""
     if not verified_names or not picks:
         return picks
-    fallback_map = unambiguous_display_map(verified_names)
+    fallback_map = {} if strict else unambiguous_display_map(verified_names)
     for item in picks:
         mids = set()
-        if item.get("kind") in ("critical", "match", "milestone", "bowling") and item.get("subject"):
+        if item.get("kind") in ("critical", "match", "milestone", "bowling", "archive", "discovery") and item.get("subject"):
             mids.add(str(item["subject"]))
         if item.get("match_id"):
             mids.add(str(item["match_id"]))
@@ -210,11 +212,11 @@ def apply_to_daily_picks(db, picks, verified_names):
         cmap = match_display_map(db, mids, verified_names) if mids else {}
         if item.get("player_id") and item.get("player"):
             full = resolve_name(item["player"], item["player_id"], verified_names)
-            if full != item["player"]:
+            if full != item["player"] and not strict:
                 cmap[item["player"]] = (full, item["player_id"])
             item["player"] = full
         merged_map = {**fallback_map, **cmap}
-        for field in ("headline", "summary", "why_selected"):
+        for field in ("headline", "summary", "why_selected", "angle"):
             if item.get(field):
                 item[field] = replace_display_names(item[field], merged_map)
         thread = item.get("deep_thread")
