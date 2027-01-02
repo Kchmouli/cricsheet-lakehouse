@@ -6,16 +6,48 @@ selection contains ten requested drafts plus UP Warriorz and two official
 fixture or venue checks. All 56 entries have production captions.
 The calendar proposes one WPL story each day with #45 and #41 covering
 the two fixture holds. Seven launch drafts remain alternatives. The calendar
-does not change with checkbox selections. Use `python -B -m examples.wpl_production`
-with the private production.json and the original library to regenerate.
-The original 56 remain available in `data/social/wpl-library.html`.
-Search by team or player,
-filter by series or dependency and select any combination of stories.
+does not change with checkbox selections. The original ranked research
+library remains in `data/social/wpl-library.html`.
+Search by team or player, filter by series or dependency and select stories.
 Selections persist in local browser storage where available. Use JSON
 export and import to move a shortlist. Open the graphic at full size or expand the
 evidence for denominators, comparison samples and source match IDs.
 Each story JSON carries the archive hashes. The main `data/social/review.html`
 links to the library and excludes stories blocked on both platforms.
+
+## Review workflow · 2 January 2027
+
+1. Open the production package. The 22 slides in
+   `data/social/wpl-contact-sheet.pdf` show the original 13 proposals.
+   The ZIP's `proposed-calendar.json` gives the primary for each date in IST.
+   The two lists differ on the dates below.
+2. Match the primary's stable ID to the local production folder shown in the
+   evidence link. Check the headline, ordered graphics, caption, sample,
+   historical seasons, attribution and potential duplication. Use the source
+   workspace for preflight. The ZIP contains review copies.
+3. From the repository root, check both platforms with the exact folder path.
+   Replace the placeholder with the full versioned directory printed in the
+   package. A failed check blocks use. Review warnings and the decision
+   field even when the command succeeds.
+
+   ```powershell
+   $draft = 'data/social/<production-folder>'
+   python -m cricsheet_lakehouse.approval $draft x check
+   python -m cricsheet_lakehouse.approval $draft instagram check
+   ```
+
+4. Only the owner may record decisions or publish manually. A fresh
+   version needs new platform decisions. Follow the [launch checklist](LAUNCH.md)
+   and [owner rules](DOT_INSTRUCTIONS.md). Do not infer publication from
+   a proposed date, a shortlist or a successful preflight.
+
+| Proposed date | Historical primary | Held selection |
+| --- | --- | --- |
+| 10 January | #45 Richa Ghosh at the death | #12 venue preview |
+| 13 January | #41 Amelia Kerr at the death | #21 opening fixture |
+
+The squad alternative #19 has no primary slot. The ZIP's
+`original-launch-inventory.json` preserves the earlier plan and reserves.
 
 ## 31 December 2026 checkpoint
 
@@ -55,9 +87,27 @@ context. Consult the evidence for the exact denominator of each claim.
 
 ## Reproduce
 
-Use the local inputs in [the comparison report](EDITORIAL_VALIDATION.md),
-the WPL registry, A2.2 brand pack, Playwright and Edge. Run
-`python -B -m examples.campaign_library` from the repository root for the
-current preseason snapshot. Existing matching exports are reused. Changed
-drafts require a fresh version directory. Replay uses each stored as-of date.
-Keep generated private media and source data outside Git.
+The 31 December replay requires the local [research inputs](EDITORIAL_VALIDATION.md),
+catalog, Cricsheet archives, `data/wpl-2027/wpl.sqlite`, matching registry,
+private `data/wpl-2027/production.json`, launch inventory, configured A2.2
+pack, Playwright and Edge. A clean Git clone lacks those private inputs.
+
+From the repository root run `python -B -m examples.wpl_production` only
+when regeneration is needed. It compares the original library against
+the fixed 2026-12-31 replay, renders missing production drafts, rechecks
+both platforms and rebuilds the review files. Preserve earlier review
+packages before regeneration. Stop on a mismatch and retain the original
+exports. New copy or evidence needs a fresh version.
+
+The separate `examples.campaign_library` command defaults to the current
+IST date. To recreate missing original folders for this specific replay,
+use the original inputs and the fixed date in an isolated working copy.
+
+```sh
+python -B -c "from examples.campaign_library import library, render; render(library(as_of='2026-12-31'))"
+```
+
+Validate the standalone file alone in an empty directory with networking
+disabled. Extract the ZIP separately and check both pages, all 92 images,
+caption files, evidence links and shortlist round trips. The 31 December
+package passed these checks. Keep populated outputs outside Git.

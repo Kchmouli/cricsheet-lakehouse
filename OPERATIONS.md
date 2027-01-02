@@ -5,6 +5,11 @@ working directory stable. Scheduled code runs from that checkout. Review
 changes before updating it. Archives, local paths, logs and dashboard
 exports belong under the ignored data directory.
 
+For the [current WPL review](CAMPAIGN_LIBRARY.md), preserve the original
+archive revisions and registry used for replay. A data refresh can change
+subsequent checks. Recheck affected versions before use. Scheduled lakehouse
+jobs have no authority to post content or record editorial decisions.
+
 ## Prerequisites
 
 Complete the [Silver baseline](SILVER.md) and [initialize incremental Silver](INCREMENTAL.md).

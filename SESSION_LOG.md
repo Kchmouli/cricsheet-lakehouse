@@ -4,6 +4,10 @@ Newest first. Record outcomes, checks, unresolved issues and the next
 bounded task. Keep the latest five checkpoints here. Retain older evidence
 in Git history or linked reports. No private usage readings.
 
+## 2027-01-02 | Workflow and documentation
+
+Reconciled the WPL calendar, historical replay and repository checks. Verified 92 matching graphics, both CI runs on the production commit and pending platform decisions for the 2 January primary. Three holds remain.
+
 ## 2027-01-02 | Repository checkpoint
 
 Included nine examples in the package manifest. Fixed the sole offline failure in page validation and reran the affected tests (13 passed, 3 skipped). Owner review remains pending.
@@ -15,10 +19,6 @@ Verified 56 production drafts, 92 images offline in both formats, 22 shortlisted
 ## 2026-12-31 | WPL production
 
 [Prepared 13 proposals](CAMPAIGN_LIBRARY.md), tested the extracted package and shortlist round trip, and ran 66 distinct tests. Owner review and fixture holds remain.
-
-## 2026-12-31 | WPL editorial library
-
-[Reviewed 56 drafts](CAMPAIGN_LIBRARY.md) with 65 passing tests, IPL reuse and mobile checks. Three official verification holds remain. Development paused for owner selection.
 
 ## 2026-12-31 | Player-excluded comparisons
 

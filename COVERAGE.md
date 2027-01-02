@@ -59,7 +59,7 @@ claims based on these groupings.
 
 Run `python -m cricsheet_lakehouse.coverage --editions` to check the local
 catalog without writing files. Exit code 1 indicates at least one held
-edition. The registry covers IPL 2008?2026 and WPL 2023?2026. It compares
+edition. The registry covers IPL 2008–2026 and WPL 2023–2026. It compares
 catalog match IDs and source hashes against the reviewed archive, then
 checks top runs and wickets and all tied player IDs. It does not reread
 the ZIP files or certify appearances, career totals, awards or rates.
@@ -793,6 +793,9 @@ and the scores needed for review. Use the owner review log separately for
 each platform. See [Launch checklist](LAUNCH.md).
 
 ## Visual review
+
+For the WPL preseason selection use the [production review](CAMPAIGN_LIBRARY.md).
+The general dashboard below also includes earlier editions and other drafts.
 
 On Windows, double-click **Open Review.cmd** in the repository. It rebuilds
 and opens the local review snapshot. From a terminal, use the following

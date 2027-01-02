@@ -1,6 +1,6 @@
 # Product roadmap
 
-Priorities as of 2026-12-30. Future version labels are proposals.
+Priorities as of 2027-01-02. Future version labels are proposals.
 Use [project status](https://github.com/Kchmouli/cricsheet-lakehouse/blob/main/PROJECT_STATUS.md) for the active scope.
 
 ## Verified foundations
@@ -24,6 +24,13 @@ Use [project status](https://github.com/Kchmouli/cricsheet-lakehouse/blob/main/P
 
 ## Current editorial priority
 
+Review the [WPL production package](CAMPAIGN_LIBRARY.md) with one proposed
+primary per day. Keep the three official verification holds in place.
+Only the owner decides and publishes manually. Analytics, scoring and
+visual development are frozen pending a new request.
+
+## After the freeze
+
 Use the [independent benchmark](INDEPENDENT_VALIDATION.md) for blind owner
 review before changing scoring. Prioritize fixture relevance, repeated
 angles across consecutive days and variety in model leads. Reserve fresh
@@ -34,7 +41,7 @@ when source coverage is stale.
 
 | Version | Scope | Completion evidence |
 | --- | --- | --- |
-| 0.8.0 | Schedule and publish approved content. | Approval queue, manual fallback and explicit authorization before external posting. |
+| 0.8.0 | Proposed scheduling and publishing workflow for approved content. | Verify approval tracking and manual handoff. Any external integration requires a separate owner decision and revised operating instructions. |
 | 0.9.0 | Engagement analysis and multilingual content. | Measure audience response and check numerical consistency across languages. |
 | 1.0.0 | Reassess public dashboard and API. | Use audience evidence, cost estimates and a security review before deployment. |
 

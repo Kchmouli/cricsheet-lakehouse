@@ -1,3 +1,12 @@
+# Unreleased
+
+- Added WPL phase comparisons, independent editorial stories, reusable
+  captions and separate historical and current-evidence checks.
+- Added a [private production package](CAMPAIGN_LIBRARY.md) with an offline
+  review page, ZIP, contact sheet and a proposed WPL-first calendar.
+- Included production examples in source distributions and restored the
+  missing-page diagnostic for slide validation.
+
 # 0.7.1 | Historical form, toss, knockout, bowling spells and critical insights
 
 - **Explorer analytics (`/v1/form-cycles`, `/v1/toss`, `/v1/knockout`, `/v1/bowling-spells`):**

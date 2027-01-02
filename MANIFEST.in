@@ -11,5 +11,8 @@ include examples/audit_rules.py examples/followup_review.py
 include examples/campaign_library.html examples/campaign_library.py examples/league_abbreviations.json
 include examples/phase_review.py examples/strategy_review.py examples/strategy_verify.py
 include examples/wpl_evidence.py examples/wpl_production.py examples/wpl_v5.py
+include AGENTS.md CAMPAIGN_LIBRARY.md EDITORIAL_VALIDATION.md LEAGUE_DESK.md PHASE_REVIEW.md
+include PROJECT_STATUS.md SESSION_LOG.md STRATEGIC_ANALYTICS_AUDIT.md STRATEGY_AUDIT.md
+include STRATEGY_VALIDATION.md WPL_V5.md WPL_V51.md WPL_VISUALS.md
 include tests/*.py tests/scorecards.json
 include tests/dhoni_fielding.csv tests/ipl_panel.csv tests/ipl_standings.csv tests/kohli_ipl.csv

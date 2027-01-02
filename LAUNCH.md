@@ -1,5 +1,19 @@
 # Daily launch checklist
 
+## WPL 2027 campaign
+
+Use the [production review](CAMPAIGN_LIBRARY.md) and the ZIP's
+`proposed-calendar.json` for the 1–13 January proposal. Check the IST
+date and the owner's existing decisions before considering a post.
+Leave elapsed dates for owner review. Do not backfill automatically.
+Only one primary is proposed per day. The seven 3–9 January entries in
+`data/social/launch-plan.json` are displaced alternatives. Its readiness
+panel still describes the original inventory.
+
+The offline campaign is a prepared review snapshot. Recheck the exact local
+draft, evidence and current dependencies before use. The following daily
+generation guidance applies to new daily drafts.
+
 ## Optional local A2 graphics
 
 Append `--brand-dir "<path to extracted A2.2 pack>"` to a local `social`,
@@ -76,7 +90,7 @@ Only the owner can decide on each platform. No command posts anything.
 
 ## Proposed launch gate
 
-- Target 3 January 2027, conditional on a successful rehearsal. Do not
+- The original launch rehearsal targeted 3 January 2027. Do not
   announce a daily cadence until both accounts and the owner review flow
   have been tested. No automatic posting is configured.
 - Plan fixture dates and topics ahead. Generate insights, captions and

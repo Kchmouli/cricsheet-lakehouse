@@ -1,5 +1,28 @@
 # Project status
 
+## Current checkpoint · 2 January 2027
+
+**Owner review is the active task.** Analytics and visual development remain
+frozen. Open `data/wpl-2027/wpl-production-standalone.html` locally or
+extract `data/wpl-2027/wpl-production.zip` and open `index.html`.
+These private files need the local workspace. Git contains the generators,
+tests and documentation.
+
+- The [campaign guide](CAMPAIGN_LIBRARY.md) covers 56 drafts and 92 graphics.
+  The original 13 selections occupy 22 slides. The [launch checklist](LAUNCH.md)
+  distinguishes that selection from the 13 proposed historical primaries.
+- The venue, opener and squad drafts remain blocked. Seven displaced launch
+  drafts stay available as alternatives. No calendar entry grants approval.
+- Both GitHub workflows passed for the production code at `ef2eefa`.
+  See [contributing](CONTRIBUTING.md) for repository checks and
+  [operations](OPERATIONS.md) for data refreshes. CI cannot verify private
+  drafts, live fixtures or owner decisions.
+
+## Historical checkpoints
+
+Dates, counts, proposed next steps and review paths below describe earlier
+snapshots. Follow the current checkpoint for today's workflow.
+
 **2 January 2027 | Repository checkpoint.** Included the production
 examples in source distributions and restored the page validation diagnostic.
 Campaign assets remain local. The editorial freeze and approval holds continue.

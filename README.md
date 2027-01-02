@@ -8,6 +8,14 @@ Independent community project for reproducible cricket analytics.
 The pipeline builds [16 Silver tables](SILVER.md) from a validated
 local snapshot. Landing uses only the Python 3.11+ standard library.
 
+**Start here** · [Current scope and holds](PROJECT_STATUS.md) ·
+[Development and CI](CONTRIBUTING.md) · [Local operations](OPERATIONS.md) ·
+[WPL editorial review](CAMPAIGN_LIBRARY.md) · [Owner checklist](LAUNCH.md)
+
+The WPL 2027 campaign uses historical evidence through 2026. Reproducible
+code lives here. Populated calendars, media, archives and owner decisions
+remain in the private workspace.
+
 [On-demand insights](OPERATIONS.md#on-demand-insights) queries the latest
 local catalog (schema 9) for player, match, competition and specialist research
 (`critical`, `spells`, `toss`, `knockout`, `form`, `locations`, `career`)

@@ -6,6 +6,11 @@ adding a small edge case or clarifying a setup step. Use the
 
 ## Run the offline tests
 
+Start with `git status --short --branch` and `git fetch origin`. Compare
+`git log --oneline --left-right HEAD...origin/main` before updating.
+On a clean, behind-only `main`, use `git pull --ff-only origin main`.
+Preserve local work and reconcile divergence before continuing.
+
 From a clone of the repository, create a branch and run the same command
 as the GitHub Actions workflow. CI uses Python 3.13. The offline tests use
 the standard library and synthetic or checked-in fixtures.
@@ -17,6 +22,25 @@ python -m unittest discover -s tests -v
 
 Tests that need Spark or historical data skip when their inputs are absent.
 Check the skip count before drawing conclusions about a change.
+
+## Verify the proposed change
+
+Review `git diff --cached --check` and `git diff --cached --stat` before
+committing. Include new tracked examples and test fixtures in `MANIFEST.in`.
+Update the relevant guide and keep historical validation results dated.
+
+- [Offline tests](.github/workflows/tests.yml) run on pushes and pull
+  requests. They test the checkout and unpacked source distribution,
+  check fixture inclusion and smoke-test the installed wheel.
+- [Container smoke test](.github/workflows/container.yml) runs for pull
+  requests, pushes to `main` and manual dispatches. It checks the image,
+  offline tests, Spark, Delta and persistent state.
+- After pushing, check the runs for the actual commit. In PowerShell use
+  `gh run list --commit (git rev-parse HEAD)`. After a merge verify the
+  new `main` commit and confirm the tracking branch is synchronized.
+
+For campaign changes, separately verify the [private review package](CAMPAIGN_LIBRARY.md).
+The hosted workflows use public fixtures and synthetic inputs.
 
 ## Run the historical regression
 
