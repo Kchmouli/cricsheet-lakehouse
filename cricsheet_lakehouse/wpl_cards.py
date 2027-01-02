@@ -1,26 +1,19 @@
-"""Export verified WPL 2027 pre-tournament research into CricByNumbers A2.2 card decks.
-
-Read-only against data/wpl-2027/wpl.sqlite, data/wpl-2027/datasets/, and
-data/wpl-2027/registry.json. Writes local pending draft folders under data/social/
-(story.json, 01..0N.png, x-01..x-0N.txt, instagram.txt, .a2-images).
-Never records owner approvals, schedules, or publishes posts.
-"""
-
-from __future__ import annotations
+"""Replayable WPL campaign using the shared findings and A2.2 visual grammar."""
 
 import argparse
+import hashlib
 import json
 import sqlite3
+from collections import Counter
 from contextlib import closing
 from pathlib import Path
 
 from . import brand
+from . import story_findings as sf
 from . import wpl_research as wr
-from .series import export as render_series, validate_slides
-from .social import CREDIT
+from .series import export, validate_slides
+from .story_graphics import slide
 from .timing import india_today
-
-X_CREDIT = "\nData: Cricsheet (ODC-By 1.0) https://cricsheet.org/"
 
 DECK_SLUGS = (
     "intro",
@@ -28,935 +21,677 @@ DECK_SLUGS = (
     "venues",
     "opener_rcb_mi",
     "champions",
-    "profile_rcb",
-    "profile_mi",
-    "profile_dc",
-    "profile_gg",
-    "profile_upw",
+    *("profile_" + s for s in wr.TEAM_SLUGS.values()),
 )
-
-BATCH_2_SLUGS = (
-    "champions",
-    "profile_rcb",
-    "profile_mi",
-    "profile_dc",
-    "profile_gg",
-    "profile_upw",
-)
+BATCH_2_SLUGS = DECK_SLUGS[4:]
+PREFIX = "a2-wpl2027-v4"
 
 
-def _x_posts(texts: list[str]) -> list[str]:
-    total = len(texts)
-    out = []
-    for idx, body in enumerate(texts, 1):
-        suffix = f"{X_CREDIT}\n\n{idx}/{total}" if idx == total else f"\n\n{idx}/{total}"
-        post = body.strip() + suffix
-        if len(post) > 280:
-            raise ValueError(f"X post {idx}/{total} exceeds 280 chars ({len(post)}): {post}")
-        out.append(post)
-    return out
+def load(root):
+    folder = root / "wpl-2027"
+    raw = (folder / "registry.json").read_bytes()
+    reg = json.loads(raw)
+    fixtures = sorted(reg["matches"] + reg["playoffs"], key=lambda f: f["date"])
+    start = fixtures[0]["date"]
+    if (
+        reg["competition"] != wr.WPL
+        or len({m["id"] for m in fixtures}) != len(fixtures)
+        or len(fixtures) != 22
+        or any(m["status"] != "scheduled" for m in fixtures)
+    ):
+        raise ValueError("Refresh the verified preseason registry")
 
+    def connect(path):
+        return closing(sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True))
 
-def _ig_caption(texts: list[str], footer_scope: str) -> str:
-    body = "\n\n".join(t.strip() for t in texts)
-    return f"{body}\n\n{footer_scope}\n\n{CREDIT}\n#WPL2027 #CricketStats"
-
-
-def _load_wpl_context(root: Path) -> dict:
-    wpl_dir = root / "wpl-2027"
-    mart_path = wpl_dir / "wpl.sqlite"
-    reg_path = wpl_dir / "registry.json"
-    if not mart_path.is_file():
-        raise ValueError(f"Missing WPL mart at {mart_path}. Run wpl_research first.")
-    if not reg_path.is_file():
-        raise ValueError(f"Missing WPL 2027 registry at {reg_path}.")
-
-    ds_dir = wpl_dir / "datasets"
-    season_rows = json.loads((ds_dir / "season_evolution.json").read_text(encoding="utf-8"))
-    combined = json.loads((ds_dir / "team_comparison_combined.json").read_text(encoding="utf-8"))
-    by_season = json.loads((ds_dir / "team_comparison_by_season.json").read_text(encoding="utf-8"))
-    champ_profiles = json.loads((ds_dir / "championship_profiles.json").read_text(encoding="utf-8"))
-    venues = json.loads((ds_dir / "venue_intelligence.json").read_text(encoding="utf-8"))
-    reg = json.loads(reg_path.read_text(encoding="utf-8"))
-
-    with closing(sqlite3.connect(mart_path.resolve().as_uri() + "?mode=ro", uri=True)) as mart:
-        mart.row_factory = sqlite3.Row
-        summary_row = mart.execute(
-            """SELECT COUNT(DISTINCT match_id) AS matches,
-                      MIN(date) AS first_date,
-                      MAX(date) AS last_date
-               FROM gold_team_match_outcome
-               WHERE competition = ?""",
-            (wr.WPL,),
-        ).fetchone()
-        h2h_rows = mart.execute(
-            """SELECT match_id, date, season, team, opponent, won
-               FROM gold_team_match_outcome
-               WHERE competition = ?
-                 AND team = 'Mumbai Indians'
-                 AND opponent = 'Royal Challengers Bengaluru'
-               ORDER BY date""",
-            (wr.WPL,),
-        ).fetchall()
-        finals_rows = mart.execute(
-            """SELECT season,
-                      MAX(CASE WHEN champion = 1 THEN team END) AS champion,
-                      MAX(CASE WHEN finalist = 1 AND champion = 0 THEN team END) AS runner_up
-               FROM gold_team_season_performance
-               WHERE competition = ?
-               GROUP BY season
-               ORDER BY season""",
-            (wr.WPL,),
-        ).fetchall()
-        perry_runs = mart.execute(
-            """SELECT SUM(bat_runs) AS runs
-               FROM gold_player_match_phase
-               WHERE competition = ? AND player = 'EA Perry'""",
-            (wr.WPL,),
-        ).fetchone()["runs"]
-        matthews_wkts = mart.execute(
-            """SELECT SUM(bowl_wickets) AS wickets
-               FROM gold_player_match_phase
-               WHERE competition = ? AND player = 'HK Matthews'""",
-            (wr.WPL,),
-        ).fetchone()["wickets"]
-
-    short_map = {r["team"]: r["short"] for r in combined}
-    finals = [
-        {
-            "year": wr._syr(r["season"]),
-            "winner": short_map.get(r["champion"], r["champion"]),
-            "runner": short_map.get(r["runner_up"], r["runner_up"]),
-        }
-        for r in finals_rows
-    ]
-
-    return {
-        "registry": reg,
-        "seasons": season_rows,
-        "teams": {r["team"]: r for r in combined},
-        "by_season": by_season,
-        "champ_profiles": {r["group"]: r for r in champ_profiles},
-        "venues": {v["venue"]: v for v in venues},
-        "finals": finals,
-        "matches": int(summary_row["matches"]),
-        "first_date": summary_row["first_date"],
-        "last_date": summary_row["last_date"],
-        "h2h_rcb_mi": [dict(r) for r in h2h_rows],
-        "perry_runs": int(perry_runs or 0),
-        "matthews_wkts": int(matthews_wkts or 0),
-    }
-
-
-def _build_intro(ctx: dict, as_of: str) -> dict:
-    n_matches = ctx["matches"]
-    n_fixtures = len(ctx["registry"].get("fixtures", []))
-    kotambi = ctx["venues"]["Kotambi Stadium, Vadodara"]
-    kotambi_games = int(kotambi["matches"])
-    dc = ctx["teams"]["Delhi Capitals"]
-
-    t1 = (
-        "Two teams own all four WPL titles (2023–2026): MI, RCB, MI, RCB. "
-        f"Delhi Capitals have reached all {dc['finals']} Finals — and won none. "
-        "WPL 2027 starts Jan 14 with a two-venue twist."
-    )
-    t2 = (
-        f"The 22-match season splits 11–11: Vadodara first (Jan 14–24, {kotambi_games} WPL games on file), "
-        "then Wankhede Stadium from Jan 26 — a brand-new WPL ground hosting both playoffs."
-    )
-    t3 = (
-        "Defending champions RCB and two-time winners Mumbai Indians open Season 5 on Jan 14 "
-        "(19:30 IST). Eliminator: Feb 5. Final: Feb 7. Lineups confirmed at the toss."
-    )
-    posts = _x_posts([t1, t2, t3])
-    slides = [
-        {
-            "title": "Two champions. One bridesmaid.",
-            "value": "",
-            "unit": "",
-            "title_strip": {
-                "seasons": ctx["finals"],
-                "callout": f"Delhi Capitals: {dc['finals']} Finals in 4 seasons, 0 titles",
-            },
-            "detail": (
-                f"Across {n_matches} WPL matches (2023–2026), Mumbai Indians and RCB have split every trophy. "
-                "Season 5 begins Jan 14."
-            ),
-            "period": "2023–2026",
-            "scope_label": "Women's Premier League",
-            "text": t1,
-            "page": 1,
-        },
-        {
-            "title": "The two-venue twist",
-            "value": f"{kotambi_games} vs 0",
-            "unit": "prior WPL games: Vadodara vs Wankhede",
-            "split_bar": {
-                "left_label": "11 · Vadodara (Jan 14–24)",
-                "left_val": 11,
-                "right_label": "11 · Wankhede + Playoffs",
-                "right_val": 11,
-            },
-            "detail": (
-                "Leg 1 plays on familiar Kotambi turf. From Jan 26, Wankhede makes its WPL debut "
-                "and decides both the Eliminator and Final."
-            ),
-            "period": "Jan 14 – Feb 7, 2027",
-            "scope_label": "WPL 2027 Schedule",
-            "text": t2,
-            "page": 2,
-        },
-        {
-            "title": "Champions open Season 5",
-            "value": f"{n_fixtures} matches",
-            "unit": "Jan 14 – Feb 7 · all 19:30 IST",
-            "detail": (
-                "RCB vs Mumbai Indians opens the season in Vadodara. "
-                "20 league games, Eliminator (Feb 5), and Final (Feb 7). Playing XIs confirmed at the toss."
-            ),
-            "period": "WPL 2027 Preview",
-            "scope_label": "Women's Premier League",
-            "text": t3,
-            "page": 3,
-        },
-    ]
-    return {
-        "name": "Two Champions, Four DC Finals, and a Two-Venue Twist",
-        "competition": "WPL 2027 · Preview",
-        "date": ctx["last_date"],
-        "slides": slides,
-        "posts": posts,
-        "instagram": _ig_caption(
-            [t1, t2, t3],
-            f"WPL 2023–2026 ({n_matches} matches, {ctx['first_date']} to {ctx['last_date']}) · Official WPL 2027 schedule.",
-        ),
-        "selection": {
-            "automatic": False,
-            "format": "thread",
-            "reason": "Tension-led WPL 2027 intro with 4-season title strip and 11-11 two-venue schedule split.",
-        },
-        "wpl_draft": {
-            "deck_id": "intro",
-            "as_of": as_of,
-            "matches": n_matches,
-            "first_date": ctx["first_date"],
-            "last_date": ctx["last_date"],
-        },
-        "evidence": [
-            {
-                "story": {"id": "wpl2027-v2-intro", "deck": "intro", "matches": n_matches},
-                "date_range": f"{ctx['first_date']} to {ctx['last_date']}",
-                "matches": n_matches,
-            }
-        ],
-    }
-
-
-def _build_evolution(ctx: dict, as_of: str) -> dict:
-    seasons = ctx["seasons"]
-    s23, s24, s25, s26 = seasons[0], seasons[1], seasons[2], seasons[-1]
-    n_matches = ctx["matches"]
-    first_jump = round(s26["avg_first_inn"] - s23["avg_first_inn"], 1)
-    dot_drop = round(s23["dot_pct"] - s26["dot_pct"], 1)
-
-    t1 = (
-        f"WPL 1st-innings totals jumped +{first_jump:.1f} runs in four seasons "
-        f"({s23['avg_first_inn']:.1f} to {s26['avg_first_inn']:.1f}). "
-        f"Run rate by year: {s23['overall_rpo']:.2f} (2023) → {s24['overall_rpo']:.2f} (2024) → "
-        f"{s25['overall_rpo']:.2f} (2025) → {s26['overall_rpo']:.2f} (2026)."
-    )
-    t2 = (
-        f"How it happened: death overs (16–20) crossed 10 RPO — "
-        f"{s23['death_rpo']:.2f} (2023) → {s24['death_rpo']:.2f} (2024) → "
-        f"{s25['death_rpo']:.2f} (2025) → {s26['death_rpo']:.2f} (2026) — "
-        f"while dot balls fell {dot_drop:.1f} points ({s23['dot_pct']:.1f}% to {s26['dot_pct']:.1f}%)."
-    )
-    t3 = (
-        f"The 2027 twist: chasing win rate swings sharply by host city — "
-        f"{s23['chase_win_pct']:.1f}% (2023) → {s24['chase_win_pct']:.1f}% (2024) → "
-        f"{s25['chase_win_pct']:.1f}% (2025) → {s26['chase_win_pct']:.1f}% (2026). "
-        "And WPL 2027's playoffs hit a brand-new venue."
-    )
-    posts = _x_posts([t1, t2, t3])
-    slides = [
-        {
-            "title": f"1st-innings totals jumped +{first_jump:.1f} runs",
-            "value": f"{s26['overall_rpo']:.2f} RPO",
-            "unit": f"2026 high · avg 1st inn {s23['avg_first_inn']:.1f} → {s26['avg_first_inn']:.1f}",
-            "sparkline": {
-                "unit": "Overall scoring rate (RPO) by season",
-                "fmt": "{:.2f}",
-                "points": [{"label": s["year"], "value": s["overall_rpo"]} for s in seasons],
-            },
-            "detail": (
-                f"After a 2024 dip ({s24['overall_rpo']:.2f}), scoring surged two straight seasons "
-                f"across {n_matches} WPL matches."
-            ),
-            "period": "2023–2026",
-            "scope_label": "Women's Premier League",
-            "text": t1,
-            "page": 1,
-        },
-        {
-            "title": "Death overs crossed 10 RPO",
-            "value": f"{s26['death_rpo']:.2f} RPO",
-            "unit": f"overs 16–20 in 2026 · dots down {dot_drop:.1f} pts",
-            "sparkline": {
-                "unit": "Death-over scoring rate (overs 16–20) by season",
-                "fmt": "{:.2f}",
-                "points": [{"label": s["year"], "value": s["death_rpo"]} for s in seasons],
-            },
-            "detail": (
-                f"Dot-ball rate fell from {s23['dot_pct']:.1f}% (2023) to {s26['dot_pct']:.1f}% (2026) "
-                "as finishers accelerated late."
-            ),
-            "period": "2023–2026",
-            "scope_label": "Women's Premier League",
-            "text": t2,
-            "page": 2,
-        },
-        {
-            "title": "Host venues flip the chase edge",
-            "value": f"{s26['chase_win_pct']:.1f}%",
-            "unit": "chasing win rate in 2026 · volatile every year",
-            "sparkline": {
-                "unit": "Chasing win % by season",
-                "fmt": "{:.1f}%",
-                "points": [{"label": s["year"], "value": s["chase_win_pct"]} for s in seasons],
-            },
-            "detail": (
-                "Host grounds rotated each season. In 2027, the playoffs move to Wankhede — "
-                "a venue with zero WPL history."
-            ),
-            "period": "2023–2026",
-            "scope_label": "Women's Premier League",
-            "text": t3,
-            "page": 3,
-        },
-    ]
-    return {
-        "name": f"WPL 1st-Innings Totals Jumped {first_jump:.1f} Runs in Four Seasons",
-        "competition": "WPL · Behind the Numbers",
-        "date": ctx["last_date"],
-        "slides": slides,
-        "posts": posts,
-        "instagram": _ig_caption(
-            [t1, t2, t3],
-            f"WPL 2023–2026 ({n_matches} matches, {ctx['first_date']} to {ctx['last_date']}).",
-        ),
-        "selection": {
-            "automatic": False,
-            "format": "thread",
-            "reason": "Year-by-year 4-season WPL scoring, death-over, and chase-rate curves with 2026 red accent.",
-        },
-        "wpl_draft": {
-            "deck_id": "evolution",
-            "as_of": as_of,
-            "matches": n_matches,
-            "first_date": ctx["first_date"],
-            "last_date": ctx["last_date"],
-        },
-        "evidence": [
-            {
-                "story": {"id": "wpl2027-v2-evolution", "deck": "evolution", "matches": n_matches},
-                "date_range": f"{ctx['first_date']} to {ctx['last_date']}",
-                "matches": n_matches,
-            }
-        ],
-    }
-
-
-def _build_venues(ctx: dict, as_of: str) -> dict:
-    kotambi = ctx["venues"]["Kotambi Stadium, Vadodara"]
-    brabourne = ctx["venues"].get("Brabourne Stadium, Mumbai", {})
-    dyp = ctx["venues"].get("Dr DY Patil Sports Academy, Navi Mumbai", {})
-    n_matches = ctx["matches"]
-
-    t1 = (
-        f"WPL 2027 is a tale of two grounds: Kotambi Stadium in Vadodara ({kotambi['matches']} WPL matches, "
-        f"{kotambi['chase_win_pct']:.1f}% chasing win rate) vs Wankhede Stadium in Mumbai — "
-        "0 WPL matches on file."
-    )
-    t2 = (
-        f"In Vadodara (Jan 14–24), chasing teams have won {kotambi['chase_win_pct']:.1f}% of WPL games. "
-        f"Average 1st innings is {kotambi['avg_1st']:.1f}, but sides batting first needed "
-        f"{kotambi['avg_winning_1st']:.1f} on average to defend."
-    )
-    t3 = (
-        f"Earlier Mumbai WPL games (2023–2026) were at Brabourne ({brabourne.get('matches', 0)}) "
-        f"and DY Patil ({dyp.get('matches', 0)}), so Wankhede starts with a clean slate on Jan 26 — "
-        "and hosts both playoffs."
-    )
-    posts = _x_posts([t1, t2, t3])
-    slides = [
-        {
-            "title": "Known turf vs. clean slate",
-            "value": "",
-            "unit": "",
-            "versus_split": {
-                "left": {
-                    "name": "Kotambi",
-                    "sub": "Vadodara · Leg 1",
-                    "hero": f"{kotambi['matches']}",
-                    "unit": "WPL matches",
-                    "stats": [
-                        ["Chase win %", f"{kotambi['chase_win_pct']:.1f}%"],
-                        ["Avg 1st inn", f"{kotambi['avg_1st']:.1f}"],
-                        ["Winning 1st", f"{kotambi['avg_winning_1st']:.1f}"],
-                    ],
-                },
-                "right": {
-                    "name": "Wankhede",
-                    "sub": "Mumbai · Leg 2 & Playoffs",
-                    "hero": "0",
-                    "unit": "WPL matches",
-                    "stats": [
-                        ["Debut", "Jan 26"],
-                        ["Eliminator", "Feb 5"],
-                        ["Final", "Feb 7"],
-                    ],
-                },
-            },
-            "detail": (
-                "Half the season is played on a ground with 17 WPL matches of history; "
-                "the title will be decided on a brand-new WPL venue."
-            ),
-            "period": "WPL 2023–2026",
-            "scope_label": "Vadodara vs Mumbai",
-            "text": t1,
-            "page": 1,
-        },
-        {
-            "title": "Why Vadodara favours the chase",
-            "value": f"{kotambi['chase_win_pct']:.1f}%",
-            "unit": f"chasing win rate across {kotambi['matches']} WPL games",
-            "detail": (
-                f"Average 1st innings at Kotambi is {kotambi['avg_1st']:.1f} (overall RPO {kotambi['overall_rpo']:.2f}), "
-                f"but defending sides averaged {kotambi['avg_winning_1st']:.1f} to win."
-            ),
-            "period": "WPL 2025–2026",
-            "scope_label": "Kotambi Stadium, Vadodara",
-            "text": t2,
-            "page": 2,
-        },
-        {
-            "title": "Playoffs on a blank canvas",
-            "value": "11 + 11",
-            "unit": "Vadodara (Leg 1) · Wankhede (Leg 2 & Playoffs)",
-            "split_bar": {
-                "left_label": "11 · Kotambi (Known)",
-                "left_val": 11,
-                "right_label": "11 · Wankhede (Debut)",
-                "right_val": 11,
-            },
-            "detail": (
-                f"Previous Mumbai WPL games were at Brabourne ({brabourne.get('matches', 0)}) and "
-                f"DY Patil ({dyp.get('matches', 0)}), so Wankhede starts with a clean slate."
-            ),
-            "period": "WPL 2027 Schedule",
-            "scope_label": "Wankhede Stadium, Mumbai",
-            "text": t3,
-            "page": 3,
-        },
-    ]
-    return {
-        "name": "Known Turf vs. Clean Slate: WPL 2027's Venue Split",
-        "competition": "WPL 2027 · Venues",
-        "date": ctx["last_date"],
-        "slides": slides,
-        "posts": posts,
-        "instagram": _ig_caption(
-            [t1, t2, t3],
-            f"WPL 2023–2026 ({n_matches} matches, {ctx['first_date']} to {ctx['last_date']}) · Official WPL 2027 schedule.",
-        ),
-        "selection": {
-            "automatic": False,
-            "format": "thread",
-            "reason": "Split-screen contrast between Kotambi Stadium (17 WPL games) and Wankhede Stadium (0 WPL games).",
-        },
-        "wpl_draft": {
-            "deck_id": "venues",
-            "as_of": as_of,
-            "matches": n_matches,
-            "first_date": ctx["first_date"],
-            "last_date": ctx["last_date"],
-        },
-        "evidence": [
-            {
-                "story": {"id": "wpl2027-v2-venues", "deck": "venues", "matches": n_matches},
-                "date_range": f"{ctx['first_date']} to {ctx['last_date']}",
-                "matches": n_matches,
-            }
-        ],
-    }
-
-
-def _build_opener_rcb_mi(ctx: dict, as_of: str) -> dict:
-    rcb = ctx["teams"]["Royal Challengers Bengaluru"]
-    mi = ctx["teams"]["Mumbai Indians"]
-    kotambi = ctx["venues"]["Kotambi Stadium, Vadodara"]
-    h2h = ctx["h2h_rcb_mi"]
-    mi_wins = sum(1 for m in h2h if m["won"] == 1)
-    rcb_wins = sum(1 for m in h2h if m["won"] == 0)
-    perry_left = max(0, 1000 - ctx["perry_runs"])
-    matthews_left = max(0, 50 - ctx["matthews_wkts"])
-    n_matches = ctx["matches"]
-
-    t1 = (
-        f"The only two champions in WPL history open Season 5 on Jan 14 in Vadodara: "
-        f"defending champs RCB vs two-time winners Mumbai Indians. MI lead head-to-head {mi_wins}–{rcb_wins}."
-    )
-    t2 = (
-        f"The phase clash (2023–2026): Mumbai squeeze teams in the middle ({mi['mid_diff']:+.2f} net RPO) "
-        f"and death ({mi['death_diff']:+.2f}). RCB bring the league's fastest batting ({rcb['bat_rr']:.2f} RPO) "
-        f"and a {rcb['death_diff']:+.2f} death edge."
-    )
-    t3 = (
-        f"Two milestones within reach on opening night: Ellyse Perry needs {perry_left} runs for 1,000 WPL runs "
-        f"({ctx['perry_runs']}, plus 6/15 vs MI); Hayley Matthews needs {matthews_left} wickets for 50 ({ctx['matthews_wkts']})."
-    )
-    t4 = (
-        f"Kotambi toss factor: chasing won {kotambi['chase_win_pct']:.1f}% across {kotambi['matches']} WPL games. "
-        "Their last Vadodara clash (Jan 2026) saw Nat Sciver-Brunt hit 100 (57) and Richa Ghosh 90 (50). Lineups at toss."
-    )
-    posts = _x_posts([t1, t2, t3, t4])
-    slides = [
-        {
-            "title": "Champions open WPL",
-            "value": f"MI {mi_wins}–{rcb_wins} RCB",
-            "unit": "head-to-head · 2 titles each · Jan 14",
-            "detail": (
-                f"The league's only two champions meet in Match 1 at Kotambi Stadium. "
-                f"Overall WPL win rate: MI {mi['win_pct']:.1f}% vs RCB {rcb['win_pct']:.1f}%."
-            ),
-            "period": "WPL 2023–2026",
-            "scope_label": "RCB vs Mumbai Indians",
-            "text": t1,
-            "page": 1,
-        },
-        {
-            "title": "Where each side wins phases",
-            "value": "",
-            "unit": "",
-            "diverging_phases": {
-                "left_name": "MI (Net RPO)",
-                "right_name": "RCB (Net RPO)",
-                "phases": [
-                    {"label": "Powerplay", "left": mi["pp_diff"], "right": rcb["pp_diff"]},
-                    {"label": "Middle", "left": mi["mid_diff"], "right": rcb["mid_diff"]},
-                    {"label": "Death", "left": mi["death_diff"], "right": rcb["death_diff"]},
-                ],
-            },
-            "detail": (
-                f"Mumbai dominate middle ({mi['mid_diff']:+.2f}) and death ({mi['death_diff']:+.2f}) overs. "
-                f"RCB lead overall batting pace ({rcb['bat_rr']:.2f} RPO) and hit back at the death."
-            ),
-            "period": "2023–2026",
-            "scope_label": "RCB vs Mumbai Indians",
-            "text": t2,
-            "page": 2,
-        },
-        {
-            "title": "Milestones in reach",
-            "value": f"{perry_left} runs · {matthews_left} wkts",
-            "unit": f"Ellyse Perry ({ctx['perry_runs']}) · Hayley Matthews ({ctx['matthews_wkts']})",
-            "detail": (
-                f"Perry sits {perry_left} short of 1,000 WPL runs — and already owns 6/15 against Mumbai. "
-                f"Matthews is {matthews_left} wickets shy of 50 in WPL."
-            ),
-            "period": "WPL 2023–2026",
-            "scope_label": "RCB vs Mumbai Indians",
-            "text": t3,
-            "page": 3,
-        },
-        {
-            "title": "Kotambi toss factor",
-            "value": f"{kotambi['chase_win_pct']:.1f}% chased",
-            "unit": f"{kotambi['matches']} WPL games · avg 1st inn {kotambi['avg_1st']:.1f}",
-            "detail": (
-                "Last Vadodara meeting (Jan 26, 2026): Nat Sciver\u2011Brunt 100 (57) and Richa Ghosh 90 (50). "
-                "Playing XIs confirmed at the toss on Jan 14."
-            ),
-            "period": "Jan 14, 2027 · 19:30 IST",
-            "scope_label": "Kotambi Stadium, Vadodara",
-            "text": t4,
-            "page": 4,
-        },
-    ]
-    return {
-        "name": "Match 1 Preview: MI vs. RCB Phase Clash in Vadodara",
-        "competition": "WPL 2027 · Match 1",
-        "date": ctx["last_date"],
-        "slides": slides,
-        "posts": posts,
-        "instagram": _ig_caption(
-            [t1, t2, t3, t4],
-            f"Kotambi Stadium, Vadodara · WPL 2023–2026 ({n_matches} matches, {ctx['first_date']} to {ctx['last_date']}).",
-        ),
-        "selection": {
-            "automatic": False,
-            "format": "thread",
-            "reason": "Match 1 tactical preview featuring 3-phase diverging bar chart, MI 5-4 RCB H2H, milestones, and Kotambi toss edge.",
-        },
-        "wpl_draft": {
-            "deck_id": "opener_rcb_mi",
-            "as_of": as_of,
-            "matches": n_matches,
-            "first_date": ctx["first_date"],
-            "last_date": ctx["last_date"],
-        },
-        "evidence": [
-            {
-                "story": {"id": "wpl2027-v2-opener-rcb-mi", "deck": "opener_rcb_mi", "matches": n_matches},
-                "date_range": f"{ctx['first_date']} to {ctx['last_date']}",
-                "matches": n_matches,
-            }
-        ],
-    }
-
-
-def _build_champions(ctx: dict, as_of: str) -> dict:
-    n_matches = ctx["matches"]
-    champ = ctx["champ_profiles"]["Champion"]
-    elim = ctx["champ_profiles"]["Eliminated"]
-    by_s = ctx["by_season"]
-    short_map = {t["team"]: t["short"] for t in ctx["teams"].values()}
-    champ_seasons = [
-        {
-            "year": r["year"],
-            "winner": short_map.get(r["team"], r["team"]),
-            "sub": f"#{r['league_rank']} seed",
-        }
-        for r in sorted(
-            (x for x in by_s if x["final_stage"] == "Champion"),
-            key=lambda x: x["year"],
+    with (
+        connect(folder / "wpl.sqlite") as db,
+        connect(root / "analytics.sqlite") as cat,
+    ):
+        db.row_factory = sqlite3.Row
+        args = (wr.WPL, start)
+        catalog = dict(
+            cat.execute(
+                "select match_id,sha256 from matches where competition=? and date<?",
+                args,
+            )
         )
-    ]
-    top_wins = sum(1 for r in by_s if r["final_stage"] == "Champion" and r["league_rank"] == 1)
-    elim_wins = len(champ_seasons) - top_wins
-    death_gap = round(champ["avg_death_diff"] - elim["avg_death_diff"], 2)
+        rows = [
+            dict(r)
+            for r in db.execute(
+                """select t.*,m.year,m.winner,m.sha256,m.has_super_over,
+  p.dots,p.balls,p.runs from gold_team_match_outcome t join mart_matches m using(match_id)
+  join (select match_id,innings,sum(dots) dots,sum(legal_balls) balls,sum(runs) runs
+  from gold_team_match_phase group by match_id,innings) p using(match_id,innings)
+  where t.competition=? and t.date<? order by t.date,t.match_id,t.innings""",
+                args,
+            )
+        ]
+    if (
+        not rows
+        or catalog != {r["match_id"]: r["sha256"] for r in rows}
+        or len(rows) != 2 * len(catalog)
+    ):
+        raise ValueError("WPL mart coverage or match revisions changed")
+    for r in rows:
+        if (
+            not r["is_standard"]
+            or r["balls"] != r["legal_balls_faced"]
+            or r["runs"] != r["runs_for"]
+            or not r["winner"]
+        ):
+            raise ValueError("Incomplete or nonstandard match needs research review")
+    for yr, g in sf.group(rows, "year").items():
+        if len(g) != 44 or sum(r["stage"] == "Final" for r in g) != 2:
+            raise ValueError(f"Incomplete edition {yr}")
+    return rows, reg, fixtures, hashlib.sha256(raw).hexdigest()
 
-    t1 = (
-        f"Finishing 1st in the WPL league table rarely wins the trophy: across 4 seasons (2023–2026), "
-        f"table-toppers won just {top_wins} of 4 Finals. {elim_wins} of 4 champions came through the Eliminator."
+
+def plural(n, word):
+    return f"{n} {word}" + (
+        ("es" if word.endswith(("s", "ch")) else "s") if n != 1 else ""
     )
-    t2 = (
-        f"What separates WPL champions from eliminated teams in the league stage? "
-        f"Death-over net RPO: {champ['avg_death_diff']:+.2f} vs {elim['avg_death_diff']:+.2f} "
-        f"(a {death_gap:.2f}-run gap), plus {champ['avg_mid_diff']:+.2f} in middle overs."
-    )
-    t3 = (
-        f"Champions averaged {champ['avg_bat_rr']:.2f} RPO with the bat and {champ['avg_bowl_econ']:.2f} "
-        f"economy with the ball (+{champ['avg_nrr']:.2f} NRR). Only 4 seasons on file — directional evidence, not a law."
-    )
-    posts = _x_posts([t1, t2, t3])
-    slides = [
-        {
-            "title": "Table-toppers won 1 of 4 Finals",
-            "value": "",
-            "unit": "",
-            "title_strip": {
-                "seasons": champ_seasons,
-                "callout": f"{elim_wins} of 4 WPL champions won via the Eliminator",
-            },
-            "detail": (
-                "Delhi Capitals topped the table three straight years (2023–2025) and lost every Final. "
-                "RCB (2026) is the only #1 seed to lift the trophy."
-            ),
-            "period": "2023–2026",
-            "scope_label": "Women's Premier League",
-            "text": t1,
-            "page": 1,
-        },
-        {
-            "title": "Champions own overs 7 to 20",
-            "value": "",
-            "unit": "",
-            "diverging_phases": {
-                "left_name": "Champions",
-                "right_name": "Eliminated",
-                "phases": [
-                    {"label": "Powerplay", "left": champ["avg_pp_diff"], "right": elim["avg_pp_diff"]},
-                    {"label": "Middle", "left": champ["avg_mid_diff"], "right": elim["avg_mid_diff"]},
-                    {"label": "Death", "left": champ["avg_death_diff"], "right": elim["avg_death_diff"]},
+
+
+def team_story(options, short):
+    if not options:
+        raise ValueError("No eligible team evidence")
+    primary = options[0]
+    facts = {f["metric"]: f for f in options}
+    league = facts.get("League wins")
+    if not league:
+        raise ValueError("Insufficient league sample for a team profile")
+    phase = next((f for f in options if "aggregate" in f), None)
+    order = [primary, league]
+    if primary["metric"] in ("League wins", "Squad"):
+        order += [phase]
+    if primary["kind"] in ("decline", "rebuild") or (
+        (league["difference"] or 0) < 0 and primary["kind"] != "drought"
+    ):
+        order.append(facts.get("Squad"))
+    if primary["kind"] == "transformation":
+        order.append(facts.get("Finals"))
+    seen = set()
+    for f in order:
+        if not f or f["id"] in seen:
+            continue
+        seen.add(f["id"])
+        vals = f["values"]
+        years = f["scope"]
+        m = f["metric"]
+        if m == "Finals":
+            n, t = vals
+            title = f"{short} in the finals"
+            if not t:
+                title = (
+                    f"{short} are still chasing a title"
+                    if n > 1
+                    else f"{short} reached the final"
+                )
+            note = "Final appearances in " + ", ".join(map(str, f["years"])) + "."
+            yield slide(
+                f,
+                title,
+                "Finals record",
+                note,
+                context="They won every final they reached."
+                if n == t
+                else "Their search for a title continues."
+                if not t
+                else "Only completed finals count.",
+            )
+        elif m == "League wins":
+            a, b = f["numerator"][0], f["numerator"][-1]
+            n = f["denominator"][-1]
+            title = (
+                (
+                    f"{short} won half as often"
+                    if a == 2 * b
+                    else f"{short} went from {a} wins to {b}"
+                )
+                if len(set(f["denominator"])) == 1 and a != b and a != 1
+                else f"How {short} fared in the league"
+            )
+            if f["kind"] == "transformation" and facts.get("Finals", {}).get(
+                "numerator"
+            ):
+                title = (
+                    f"From {plural(a, 'win')} to the title"
+                    if years[-1] in facts["Finals"]["winning_years"]
+                    else title
+                )
+
+            if primary["kind"] == "drought":
+                title = "The route to the final"
+            if primary["kind"] == "rebuild" and (f["difference"] or 0) < 0:
+                title = "Wins were getting harder to find"
+            note = (
+                f"{abs(f['difference']):g} percentage points {'up' if f['difference'] > 0 else 'down'} across the period."
+                if f["difference"]
+                else "The first and last seasons finished level."
+            )
+            if len(years) == 1:
+                note = (
+                    f"{plural(b, 'win')} in {plural(n, 'league match')} in {years[0]}."
+                )
+            elif len(set(f["denominator"])) == 1:
+                note += f" Each season had {n} league games per side."
+            yield slide(
+                f,
+                title,
+                "League matches won (%)",
+                note,
+                context=f"{short} finished the latest league stage with "
+                + ", ".join(
+                    plural(
+                        c,
+                        {
+                            "wins": "win",
+                            "losses": "loss",
+                            "ties": "tie",
+                            "no_results": "no result",
+                        }[k],
+                    )
+                    for k, c in f["counts"][-1].items()
+                )
+                + ".",
+            )
+        elif m == "Squad":
+            yield slide(
+                f,
+                (
+                    f"{short} brought in {plural(vals[0], 'player')}"
+                    if primary == f
+                    else f"How many stayed with {short}?"
+                ),
+                "Post-auction squad",
+                f"The {sum(vals)}-player squad is a post-auction snapshot. Selections can change.",
+                context="Squad membership comes from the league’s post-auction list.",
+            )
+        elif "aggregate" in f:
+            title = {
+                "identity": f"{short} {('moved ahead' if vals[-1] > 0 else 'fell behind')} in the {m.lower()}"
+                + (" overs" if m != "Powerplay" else ""),
+                "advantage": f"Where {short} got ahead",
+                "weakness": f"Where {short} fell behind",
+                "level": f"{short} broke even",
+            }[f["kind"]]
+            sign = "ahead" if vals[-1] > 0 else "behind" if vals[-1] < 0 else "level"
+            yield slide(
+                f,
+                title,
+                m + (" overs" if m != "Powerplay" else "") + " · net runs per over",
+                f"The league-stage average was {f['aggregate']:+.2f}. In {years[-1]} {short} finished {sign} here.",
+                context="Net rate subtracts runs conceded per over from runs scored per over in the same phase.",
+            )
+        else:
+            yield slide(
+                f,
+                f"Who carried {short}?",
+                "Mean share of team runs (%)",
+                f"{m} per innings, including extras in the team total. The names can change each match.",
+                context="This measures how concentrated the scoring was.",
+            )
+
+
+def make(rows, reg, fixtures, deck):
+    aliases = wr.TEAM_SHORT
+    first = fixtures[0]
+    year = first["date"][:4]
+    comp = reg["provider"]
+    if deck.startswith("profile_"):
+        (team,) = [t for t, s in wr.TEAM_SLUGS.items() if deck == "profile_" + s]
+        pool = list(sf.profile(rows, team, reg["squads"].get(team)))
+        return pool, list(team_story(list(sf.ranked(pool)), aliases[team])), team
+    if deck == "intro":
+        pool = list(sf.honours(rows, aliases))
+        f = next(x for x in pool if x["metric"] == "Titles")
+        winners = f["winners"]
+        n = len(winners)
+        alternate = f["kind"] == "alternation"
+        title = (
+            "The title kept changing hands"
+            if alternate
+            else f"{plural(len(set(winners)), 'champion')} in {plural(n, 'season')}"
+        )
+        note = (
+            " and ".join(f["comparison_group"]) + " took turns lifting the trophy."
+            if alternate
+            else f"{n} finals across the recorded seasons."
+        )
+        cards = [
+            slide(
+                f,
+                title,
+                "Champions by season",
+                note,
+                timeline=[[y, w] for y, w in zip(f["years"], winners)],
+                context=f"The {len(fixtures)}-match campaign opens on {first['date']} at {first['venue']}.",
+            )
+        ]
+        other = next((x for x in sf.ranked(pool) if x["kind"] == "drought"), None)
+        if other:
+            team = other["subject"]
+            cards.append(
+                slide(
+                    other,
+                    f"{team} kept finishing second",
+                    "finals without a title",
+                    f"{team} lost to "
+                    + " and ".join(
+                        f"{t} ({v})"
+                        for t, v in Counter(
+                            w for w, r in zip(winners, f["runners"]) if r == team
+                        ).items()
+                    )
+                    + ".",
+                    hero=str(other["sample"]),
+                    context="Finals count once per edition.",
+                )
+            )
+            # A recurring finalist can carry the story when winners have no repeating pattern.
+            if not alternate and other["score"] > f["score"]:
+                cards.reverse()
+        return pool, cards, "The title race"
+    if deck == "evolution":
+        pool = list(sf.evolution(rows))
+        cards = []
+        for f in sf.ranked(pool):
+            unit = f["unit"]
+            f["metric"]
+            v = f["values"]
+            up = v[-1] > v[0]
+            label = {
+                "runs": "Mean first-innings total",
+                "RPO": "Overs 16–20 · runs per over",
+                "%": "Dot balls per 100 legal balls",
+            }[unit]
+            title = {
+                "runs": "First innings",
+                "RPO": "The last five overs",
+                "%": "Dot balls",
+            }[unit]
+            title += {
+                "reversal": " changed course",
+                "rise": " on the rise",
+                "decline": " in decline",
+                "flat": " held steady",
+            }[f["kind"]]
+            if unit == "RPO":
+                title = "The finish got faster" if up else "The pace at the finish"
+            if unit == "runs":
+                title = (
+                    "A higher first-innings average" if up else "First-innings scores"
+                )
+            change = abs(f["difference"])
+            size = (
+                f"{change:.{2 if unit == 'RPO' else 1}f} "
+                + {"%": "percentage points", "RPO": "runs per over", "runs": "runs"}[
+                    unit
+                ]
+            )
+            note = f"From {f['scope'][0]} to {f['scope'][-1]}, " + (
+                ("up " if up else "down ") + size + "." if change else "unchanged."
+            )
+            if f["kind"] == "reversal":
+                note += f" The {'low' if up else 'high'} came in {f['scope'][v.index(min(v) if up else max(v))]}."
+            context = {
+                "%": "A dot means zero team runs on a legal ball.",
+                "RPO": "Only overs actually played count. Successful chases can end early.",
+                "runs": "Each first innings carries equal weight.",
+            }[unit]
+            cards.append(slide(f, title, label, note, context=context))
+        return pool, cards, "Scoring trends"
+    if deck == "venues":
+        venues = sf.group(fixtures, "venue")
+        samples = {
+            v: [r for r in rows if r["venue"] == v and r["innings"] == 2]
+            for v in venues
+        }
+        short = [v.split(",")[0].removesuffix(" Stadium") for v in venues]
+        f = sf.finding(
+            rows,
+            "Venues",
+            "Archive",
+            "coverage",
+            short,
+            list(map(len, samples.values())),
+            "matches",
+            relationship="categories",
+            direction=0,
+            effect=1,
+        )
+        empty = [s for s, g in zip(short, samples.values()) if not g]
+        title = (
+            f"No {comp} history at {empty[0]}" if empty else "How much ground history?"
+        )
+        cards = [
+            slide(
+                f,
+                title,
+                f"Previous {comp} matches",
+                " · ".join(
+                    f"{s} hosts {len(g)}" for s, g in zip(short, venues.values())
+                )
+                + f" in {year}.",
+                context="Grounds in the same city are kept separate. A missing sample gives no scoring benchmark.",
+            )
+        ]
+        pool = [f]
+        for name, g in zip(short, samples.values()):
+            if len(g) < 5:
+                continue
+            chase = sum(r["runs_for"] > r["runs_against"] for r in g)
+            defended = [
+                r["runs_against"] for r in g if r["runs_for"] < r["runs_against"]
+            ]
+            f = sf.finding(
+                g,
+                name,
+                "Chases",
+                "outcomes",
+                ["Chases", "Defences", "Ties"],
+                [
+                    chase,
+                    len(defended),
+                    sum(r["runs_for"] == r["runs_against"] for r in g),
                 ],
-            },
-            "detail": (
-                f"League-stage averages (2023–2026): champions outpace eliminated teams by "
-                f"{death_gap:.2f} RPO at the death ({champ['avg_death_diff']:+.2f} vs {elim['avg_death_diff']:+.2f})."
-            ),
-            "period": "League Stage · 2023–2026",
-            "scope_label": "Women's Premier League",
-            "text": t2,
-            "page": 2,
-        },
-        {
-            "title": "Balance over one-note power",
-            "value": f"{champ['avg_bat_rr']:.2f} / {champ['avg_bowl_econ']:.2f}",
-            "unit": "champion avg bat RR vs bowl economy",
-            "detail": (
-                f"Champions averaged +{champ['avg_nrr']:.2f} NRR and {champ['avg_league_win_pct']:.1f}% league wins. "
-                "With just 4 seasons played, treat this as directional — T20 knockouts stay volatile."
-            ),
-            "period": "n = 4 seasons",
-            "scope_label": "Beyond the Scorecard",
-            "text": t3,
-            "page": 3,
-        },
-    ]
-    return {
-        "name": "Table-Toppers Won 1 of 4 WPL Finals: What Makes a Champion?",
-        "competition": "WPL · Beyond the Scorecard",
-        "date": ctx["last_date"],
-        "slides": slides,
-        "posts": posts,
-        "instagram": _ig_caption(
-            [t1, t2, t3],
-            f"WPL league-stage profiles 2023–2026 ({n_matches} matches, {ctx['first_date']} to {ctx['last_date']}).",
-        ),
-        "selection": {
-            "automatic": False,
-            "format": "thread",
-            "reason": "League-stage WPL championship characteristics with 4-season seed strip and Champion vs Eliminated phase bars.",
-        },
-        "wpl_draft": {
-            "deck_id": "champions",
-            "as_of": as_of,
-            "matches": n_matches,
-            "first_date": ctx["first_date"],
-            "last_date": ctx["last_date"],
-        },
-        "evidence": [
-            {
-                "story": {"id": "wpl2027-v2-champions", "deck": "champions", "matches": n_matches},
-                "date_range": f"{ctx['first_date']} to {ctx['last_date']}",
-                "matches": n_matches,
-            }
-        ],
-    }
-
-
-_PROFILE_META = {
-    "profile_rcb": {
-        "team": "Royal Challengers Bengaluru",
-        "short": "RCB",
-        "hook": "From 25% to two titles",
-        "identity": "Fastest batting in WPL ({bat_rr:.2f} RPO) and {recovery_win_pct:.1f}% wins after losing 2+ powerplay wickets.",
-        "question": "Can their 2027 middle order close the -0.16 middle-over gap?",
-    },
-    "profile_mi": {
-        "team": "Mumbai Indians",
-        "short": "MI",
-        "hook": "WPL's highest win rate",
-        "identity": "Best chasers in the league ({chase_win_pct:.1f}% win rate) with elite middle ({mid_diff:+.2f}) and death ({death_diff:+.2f}) control.",
-        "question": "Can their revamped top order fix a -0.53 powerplay drag?",
-    },
-    "profile_dc": {
-        "team": "Delhi Capitals",
-        "short": "DC",
-        "hook": "Four Finals. Zero titles.",
-        "identity": "Powerplay juggernauts ({pp_diff:+.2f} net RPO, {avg_opening:.1f} avg opening stand) and #1 bowling economy ({bowl_econ:.2f}).",
-        "question": "Can DC turn league-stage dominance into a first trophy?",
-    },
-    "profile_gg": {
-        "team": "Gujarat Giants",
-        "short": "GG",
-        "hook": "Climbing, but leaking late",
-        "identity": "Death overs have been the Achilles heel ({death_diff:+.2f} net RPO; {death_bowl_rr:.2f} conceded at the death).",
-        "question": "Can 3 targeted additions plug WPL's leakiest death bowling?",
-    },
-    "profile_upw": {
-        "team": "UP Warriorz",
-        "short": "UPW",
-        "hook": "The biggest 2027 rebuild",
-        "identity": "High dot-ball rate ({dot_pct:.1f}%) and a {death_diff:+.2f} death-over deficit pulled them to {win_pct:.1f}% overall.",
-        "question": "Can 8 incoming additions spark a turnaround from 2026?",
-    },
-}
-
-
-def _build_franchise_profile(deck_id: str, ctx: dict, as_of: str) -> dict:
-    meta = _PROFILE_META[deck_id]
-    team_name = meta["team"]
-    short = meta["short"]
-    t = ctx["teams"][team_name]
-    champ = ctx["champ_profiles"]["Champion"]
-    n_matches = ctx["matches"]
-    team_seasons = sorted(
-        (r for r in ctx["by_season"] if r["team"] == team_name),
-        key=lambda r: r["year"],
+                "games",
+                effect=abs(chase / len(g) - 0.5) * 2,
+                relationship="categories",
+                minimum=5,
+                numerator=chase,
+                denominator=len(g),
+            )
+            pool.append(f)
+            cards.append(
+                slide(
+                    f,
+                    f"Chasing at {name}",
+                    "successful chases",
+                    "Regulation results only. This sample cannot isolate the effect of the toss.",
+                    hero=f"{chase} / {len(g)}",
+                    context=f"Teams defending successfully averaged {sum(defended) / len(defended):.1f} runs in {plural(len(defended), 'win')}. That describes past wins only."
+                    if defended
+                    else "No successful defences in this sample.",
+                )
+            )
+        if len(cards) > 1 and not empty:
+            priority = {x["id"]: i for i, x in enumerate(sf.ranked(pool))}
+            cards.sort(key=lambda c: priority[c["finding"]])
+        return pool, cards, "Ground history"
+    cards = []
+    if deck == "champions":
+        pool = list(sf.championship(rows, aliases))
+        f = pool[0]
+        n = f["denominator"]
+        cards.append(
+            slide(
+                f,
+                "Did league leaders win the title?",
+                "league leaders who won the title",
+                f"Just {n} seasons. League leaders in order — {', '.join(f['leaders'])}.",
+                hero=f"{f['numerator']} / {n}",
+                context=f"Only {plural(n, 'season')} are available. The comparison describes these editions alone.",
+            )
+        )
+        cards.append(
+            slide(
+                f,
+                "Where champions finished",
+                "League position before the playoffs",
+                f"The champions came from {len(set(f['values']))} distinct league positions.",
+                timeline=[[y, "#" + str(v)] for y, v in zip(f["scope"], f["values"])],
+                context="League positions count Super Over wins and full allocations for all-out innings.",
+            )
+        )
+        topic = "The route to the title"
+    else:
+        ta, tb = first["teams"]
+        a, b = aliases[ta], aliases[tb]
+        topic = f"{a} v {b} · {first['date']}"
+        pool = list(
+            sf.contrasts(*([r for r in rows if r["team"] == t] for t in (ta, tb)), a, b)
+        )
+        games = [r for r in rows if r["team"] == ta and r["opponent"] == tb]
+        if games:
+            c = sf.results(games)
+            pool.append(
+                sf.finding(
+                    games,
+                    topic,
+                    "Head to head",
+                    "rivalry",
+                    [a, b],
+                    [c["wins"], c["losses"]],
+                    "wins",
+                    effect=1 - abs(c["wins"] - c["losses"]) / len(games),
+                    relationship="categories",
+                    counts=c,
+                )
+            )
+    phases = [x for x in pool if "bat" in x]
+    if len(phases) != len(sf.PHASES):
+        raise ValueError("Incomplete phase contrasts")
+    gap = max(abs(x["difference"]) for x in phases)
+    best = [x for x in phases if abs(x["difference"]) == gap]
+    f = best[0]
+    a, b = f["comparison_group"]
+    label = f["metric"]
+    title = (
+        (
+            "Where champions pulled ahead"
+            if deck == "champions" and f["values"][0] > f["values"][1]
+            else f"The biggest gap came in the {label.lower()} overs"
+        )
+        if len(best) == 1
+        else "The widest gaps are tied"
     )
-    squad_info = ctx["registry"]["squads"][team_name]
-    additions = [p["name"] for p in squad_info if p.get("status") in ("addition", "trade")]
-    top_adds = ", ".join(additions[:4]) + ("..." if len(additions) > 4 else "")
-    yr_seq = " → ".join(f"{r['win_pct']:.0f}% ({r['year']})" for r in team_seasons)
-    identity_line = meta["identity"].format(**t)
-
-    t1 = (
-        f"{team_name} WPL 2027 Blueprint: {t['wins']}–{t['matches'] - t['wins']} ({t['win_pct']:.1f}%) "
-        f"across 2023–2026 with {t['titles']} {'title' if t['titles'] == 1 else 'titles'}. "
-        f"League win % by year: {yr_seq}."
-    )
-    t2 = (
-        f"{short} vs WPL Champion blueprint: PP {t['pp_diff']:+.2f}, Middle {t['mid_diff']:+.2f}, "
-        f"Death {t['death_diff']:+.2f} net RPO. {identity_line}"
-    )
-    t3 = (
-        f"2027 refresh: {len(additions)} incoming additions/trades ({top_adds}). "
-        f"{meta['question']} Lineups confirmed at the toss."
-    )
-    posts = _x_posts([t1, t2, t3])
-    slides = [
-        {
-            "title": meta["hook"],
-            "value": f"{t['win_pct']:.1f}%",
-            "unit": f"{t['wins']}–{t['matches'] - t['wins']} overall · {t['titles']} titles · {t['finals']} Finals",
-            "sparkline": {
-                "unit": f"{short} league win % by season (2023–2026)",
-                "fmt": "{:.0f}%",
-                "points": [{"label": r["year"], "value": r["win_pct"]} for r in team_seasons],
-            },
-            "detail": (
-                f"2023–2026 rates: #{t['rank_bat_rr']} batting ({t['bat_rr']:.2f} RPO) "
-                f"and #{t['rank_bowl_econ']} bowling economy ({t['bowl_econ']:.2f})."
+    context = "Net runs per over compares scoring and conceding rates. Short chases can change the death-over sample."
+    if deck == "champions":
+        context += " Only league matches count. Eliminated teams missed the playoffs."
+    cards.append(
+        slide(
+            f,
+            title,
+            label + " overs · net runs per over",
+            f"{gap:.2f} runs per over separated them. "
+            + (
+                "League games only."
+                if deck == "champions"
+                else "All opponents included."
             ),
-            "period": "2023–2026",
-            "scope_label": team_name,
-            "text": t1,
-            "page": 1,
-        },
-        {
-            "title": f"{short} vs. Champion blueprint",
-            "value": "",
-            "unit": "",
-            "diverging_phases": {
-                "left_name": f"{short} (Net RPO)",
-                "right_name": "Champs Avg",
-                "phases": [
-                    {"label": "Powerplay", "left": t["pp_diff"], "right": champ["avg_pp_diff"]},
-                    {"label": "Middle", "left": t["mid_diff"], "right": champ["avg_mid_diff"]},
-                    {"label": "Death", "left": t["death_diff"], "right": champ["avg_death_diff"]},
-                ],
-            },
-            "detail": identity_line,
-            "period": "2023–2026",
-            "scope_label": team_name,
-            "text": t2,
-            "page": 2,
-        },
-        {
-            "title": f"2027 question for {short}",
-            "value": f"{len(additions)} additions",
-            "unit": top_adds,
-            "detail": (
-                f"{meta['question']} "
-                "Historical record covers 2023–2026; 2027 playing XIs confirmed at the toss."
-            ),
-            "period": "WPL 2027 Squad",
-            "scope_label": team_name,
-            "text": t3,
-            "page": 3,
-        },
-    ]
-    return {
-        "name": f"{team_name} WPL 2027 Blueprint: {meta['hook']}",
-        "competition": f"WPL 2027 · {short} Profile",
-        "date": ctx["last_date"],
-        "slides": slides,
-        "posts": posts,
-        "instagram": _ig_caption(
-            [t1, t2, t3],
-            f"{team_name} · WPL 2023–2026 ({n_matches} matches, {ctx['first_date']} to {ctx['last_date']}).",
-        ),
-        "selection": {
-            "automatic": False,
-            "format": "thread",
-            "reason": f"{team_name} WPL 2027 blueprint with 4-season win-% curve, Champion-benchmark phase bars, and verified 2027 additions.",
-        },
-        "wpl_draft": {
-            "deck_id": deck_id,
-            "as_of": as_of,
-            "matches": n_matches,
-            "first_date": ctx["first_date"],
-            "last_date": ctx["last_date"],
-        },
-        "evidence": [
-            {
-                "story": {"id": f"wpl2027-v2-{deck_id.replace('_', '-')}", "deck": deck_id, "matches": n_matches},
-                "date_range": f"{ctx['first_date']} to {ctx['last_date']}",
-                "matches": n_matches,
-            }
-        ],
-    }
+            context=context,
+        )
+    )
+    if deck != "champions":
+        cards.append(
+            slide(
+                f,
+                "How the gap formed",
+                label + " overs · team runs per over",
+                "Scoring rate first, then runs conceded per over.",
+                pairs=[f["bat"], f["against"]],
+                context=f"{first['date']} at {first['venue']}. Rates cover {a} and {b} against all teams.",
+            )
+        )
+        other = [x for x in phases if x != f]
+        x = min(other, key=lambda x: abs(x["difference"]))
+        if abs(x["difference"]) < gap:
+            cards.append(
+                slide(
+                    x,
+                    "Where they were closest",
+                    x["metric"] + " overs · net runs per over",
+                    f"Only {abs(x['difference']):.2f} runs per over separated {a} and {b} here.",
+                    context="Recorded rates include both league games and playoffs.",
+                )
+            )
+        rivalry = next((x for x in pool if x["kind"] == "rivalry"), None)
+        if rivalry:
+            cards.append(
+                slide(
+                    rivalry,
+                    "When they met",
+                    "Head-to-head wins",
+                    f"{plural(rivalry['sample'], 'meeting')} before the opener at {first['venue'].split(',')[0]}.",
+                    context="Head-to-head results cover only meetings between these sides.",
+                )
+            )
+        for c in cards:
+            if c["chart"] == "diverging":
+                c["scale"] = max(abs(v) for p in phases for v in p["values"])
+        # In a close phase comparison, a well-sampled rivalry can lead instead.
+        if (
+            rivalry
+            and rivalry["sample"] >= 5
+            and rivalry["score"] > f["score"]
+            and gap < 0.5
+        ):
+            cards.insert(0, cards.pop())
+        if gap == 0:
+            cards = [c for c in cards if c["chart"] != "pairs"]
+    elif len(set(pool[0]["values"])) == 1:
+        # Constant league positions add nothing to a second timeline.
+        cards.pop(1)
+        if f["score"] > pool[0]["score"]:
+            cards.reverse()
+    return pool, cards, topic
 
 
-BUILDERS = {
-    "intro": _build_intro,
-    "evolution": _build_evolution,
-    "venues": _build_venues,
-    "opener_rcb_mi": _build_opener_rcb_mi,
-    "champions": _build_champions,
-    "profile_rcb": lambda ctx, day: _build_franchise_profile("profile_rcb", ctx, day),
-    "profile_mi": lambda ctx, day: _build_franchise_profile("profile_mi", ctx, day),
-    "profile_dc": lambda ctx, day: _build_franchise_profile("profile_dc", ctx, day),
-    "profile_gg": lambda ctx, day: _build_franchise_profile("profile_gg", ctx, day),
-    "profile_upw": lambda ctx, day: _build_franchise_profile("profile_upw", ctx, day),
-}
-
-
-def compose(deck_id: str, root: Path = Path("data"), *, as_of: str | None = None) -> dict:
-    if deck_id not in BUILDERS:
-        raise ValueError(f"Unknown WPL deck_id {deck_id!r}. Choose from {DECK_SLUGS}")
-    ctx = _load_wpl_context(root)
+def compose(deck_id, root=Path("data"), *, as_of=None, engine=4):
+    if deck_id not in DECK_SLUGS:
+        raise ValueError(deck_id)
+    rows, reg, fixtures, digest = load(root)
     day = as_of or india_today().isoformat()
-    data = BUILDERS[deck_id](ctx, day)
+    first, last = rows[0]["date"], rows[-1]["date"]
+    if not last < day < fixtures[0]["date"] or reg["retrieved"][:10] > day:
+        raise ValueError("Outside preseason evidence window")
+    pool, cards, topic = make(rows, reg, fixtures, deck_id)
+    if not cards:
+        raise ValueError("No eligible angles")
+    comp = reg["provider"]
+    campaign = f"{comp} {fixtures[0]['date'][:4]}"
+    period = f"{first[:4]}–{last[:4]}"
+    aliases_topic = wr.TEAM_SHORT.get(topic, topic)
+    posts = []
+    for i, c in enumerate(cards, 1):
+        c.update(page=i)
+        post = f"{i}/{len(cards)}  {aliases_topic} · {comp} {period}\n{c['title']}. {c['copy']}\nCricsheet.org · ODC-By 1.0"
+        post = post.replace("?.", "?")
+        if c["chart"] == "stack" or deck_id == "venues":
+            post += f" + {comp} registry"
+        if sum(1 + (ord(ch) > 127) for ch in post) > 280:
+            raise ValueError(post)
+        posts.append(post)
+    cfg = {
+        "deck_id": deck_id,
+        "as_of": day,
+        "first_date": first,
+        "last_date": last,
+        "engine": 4,
+        "registry_sha256": digest,
+        "retrieved": reg["retrieved"],
+        "sources": [reg["source"], *reg["sources"]],
+    }
+    intro = (
+        cards[0]["copy"]
+        if cards[0]["chart"] in ("hero", "bars", "diverging")
+        else cards[0]["detail"]
+    )
+    instagram = (
+        f"{campaign}  /  {topic}\n\n"
+        + cards[0]["title"].rstrip("?")
+        + ("?" if cards[0]["title"].endswith("?") else ".")
+        + " "
+        + intro
+        + "\n\n"
+        + " ".join(dict.fromkeys(c["context"] for c in cards))
+        + f"\n\n{first} to {last} · Cricsheet.org (ODC-By 1.0). Fixtures and squads from {comp}, checked {reg['retrieved'][:10]}."
+    )
+    data = {
+        "name": cards[0]["title"],
+        "campaign": campaign,
+        "competition": comp,
+        "period": period,
+        "topic": topic,
+        "date": last,
+        "slides": cards,
+        "posts": posts,
+        "instagram": instagram,
+        "wpl_draft": cfg,
+        "selection": {
+            "automatic": True,
+            "format": "thread" if len(cards) > 1 else "graphic",
+            "reason": topic,
+            "ranked": [x["id"] for x in sf.ranked(pool)],
+        },
+        "findings": pool,
+        "revisions": {r["match_id"]: r["sha256"] for r in rows},
+        "evidence": [
+            {
+                "story": {
+                    "id": f"wpl2027-v2-{deck_id.replace('_', '-')}",
+                    "deck": deck_id,
+                }
+            }
+        ],
+    }
+    if engine in (5, "5.1"):
+        from .story_v5 import revise
+        data=revise(data,rows,root)
+    if engine == "5.1":
+        from .story_refinement import refine
+        refine(data, rows)
     validate_slides(data)
+    if len(data["instagram"]) > 2200:
+        raise ValueError("Instagram length")
     return data
 
 
 def export_decks(
-    deck_ids: list[str] | tuple[str, ...] = DECK_SLUGS,
+    deck_ids=DECK_SLUGS,
     *,
-    root: Path = Path("data"),
-    social_dir: Path | None = None,
-    channel: str = "msedge",
-    brand_dir: Path | None = None,
-    prefix: str = "a2-wpl2027-v2",
-    as_of: str | None = None,
-) -> list[Path]:
-    out_root = social_dir or (root / "social")
-    out_root.mkdir(parents=True, exist_ok=True)
-    exported: list[Path] = []
-    for deck_id in deck_ids:
-        idx = DECK_SLUGS.index(deck_id) + 1
-        data = compose(deck_id, root=root, as_of=as_of)
-        slug = deck_id.replace("_", "-")
-        folder = out_root / f"{prefix}-{idx:02d}-{slug}"
-        render_series(data, folder, channel, brand_dir=brand_dir)
-        exported.append(folder)
-    return exported
+    root=Path("data"),
+    social_dir=None,
+    channel="msedge",
+    brand_dir=None,
+    prefix=PREFIX,
+    as_of=None,
+):
+    if not brand.local_theme(brand_dir):
+        raise ValueError("A2.2 brand pack required")
+    folders = []
+    for deck in deck_ids:
+        data = compose(deck, root, as_of=as_of)
+        out = (
+            social_dir or root / "social"
+        ) / f"{prefix}-{DECK_SLUGS.index(deck) + 1:02}-{deck.replace('_', '-')}"
+        export(data, out, channel, brand_dir=brand_dir)
+        folders.append(out)
+    return folders
 
 
-def main(argv: list[str] | None = None) -> int:
+def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data-root", type=Path, default=Path("data"))
-    parser.add_argument("--social-dir", type=Path, default=None)
-    parser.add_argument("--decks", nargs="+", default=list(DECK_SLUGS), choices=list(DECK_SLUGS))
+    parser.add_argument("--social-dir", type=Path)
+    parser.add_argument("--decks", nargs="+", default=DECK_SLUGS, choices=DECK_SLUGS)
     parser.add_argument("--channel", default="msedge")
-    parser.add_argument("--prefix", default="a2-wpl2027-v2")
+    parser.add_argument("--prefix", default=PREFIX)
     brand.option(parser)
-    args = parser.parse_args(argv)
-    folders = export_decks(
-        args.decks,
-        root=args.data_root,
-        social_dir=args.social_dir,
-        channel=args.channel,
-        brand_dir=args.brand_dir,
-        prefix=args.prefix,
+    args = parser.parse_args()
+    print(
+        export_decks(
+            args.decks,
+            root=args.data_root,
+            social_dir=args.social_dir,
+            channel=args.channel,
+            brand_dir=args.brand_dir,
+            prefix=args.prefix,
+        )
     )
-    print(json.dumps({"exported": [str(f) for f in folders]}, indent=2))
-    return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    main()

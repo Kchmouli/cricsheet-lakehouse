@@ -1,0 +1,86 @@
+<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>WPL 2027 · Editorial library</title>
+<style>
+body{background:#edf2f3;color:#10283a;font:16px/1.5 system-ui;margin:auto;max-width:1060px;padding:14px;overflow-wrap:anywhere}
+article,nav{background:white;padding:clamp(12px,3vw,32px);border-radius:14px;margin-bottom:18px}
+nav{display:flex;gap:10px;flex-wrap:wrap;align-items:center;background:#10283a;color:white}
+input,select{font:inherit;max-width:100%;min-width:0}select,input[type=search]{padding:6px;border-radius:6px}
+article label{display:block;color:#076658;font-weight:700;margin-bottom:10px}
+h1,h2{line-height:1.15}h3,summary{margin-bottom:4px}pre{font:inherit;white-space:pre-wrap;margin:0}details{margin:18px 0}
+summary,label{cursor:pointer}a,b,.passed{color:#056457}.blocked,.warning{color:#98390f;font-weight:600}
+.media{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,290px),1fr));gap:10px}
+img{width:100%;max-width:360px;display:block}
+button{font:inherit;margin:6px 0;padding:7px;cursor:pointer}
+</style>
+<b>CRICBYNUMBERS / PRIVATE REVIEW</b><h1>WPL 2027 · Preseason stories</h1>
+<p>Shortlists save in this browser where available. Export a copy before moving files. Selections never record a decision. Owner approval is required on each platform. Tap a mobile preview to open the full graphic.</p>
+{{intro}}
+<p><button id="save">Export shortlist</button> <label>Import shortlist <input type="file" accept=".json" id="load"></label> <button id="reset">Restore initial selection</button></p>
+<p id="status" role="status"></p>
+<nav><select id="kind" aria-label="Dependency"><option value="">All dependencies</option><option>Historical</option><option>Fixture</option><option>Squad</option></select>
+<select id="series" aria-label="Series"><option value="">All series</option>{{options}}</select>
+<input type="search" placeholder="Team or keyword" aria-label="Search">
+<label><input id="only" type="checkbox"> Shortlist only</label><output></output></nav>
+<p><select id="group" aria-label="Team or topic"><option value="">All teams and topics</option></select> <button id="all">Show all alternatives</button></p>
+<main>{{body}}</main>
+<script>
+const find=s=>document.querySelector(s), rows=[...document.querySelectorAll('article')];
+const key='cbn-wpl-2027-'+(find('#only').defaultChecked?'production':'library');
+const ids=()=>rows.filter(r=>r.querySelector('input').checked).map(r=>r.dataset.id);
+const initial=ids(), known=new Set(rows.map(r=>r.dataset.id));
+const group=find('#group'),statusLine=find('#status');
+for(const name of [...new Set(rows.map(r=>r.dataset.group))].sort())group.add(new Option(name,name));
+let related=null;
+function restore(list){
+ if(!Array.isArray(list)||list.some(id=>!known.has(id))||new Set(list).size!==list.length)throw Error('Unknown or duplicate story ID');
+ for(const r of rows)r.querySelector('input').checked=list.includes(r.dataset.id);
+}
+function store(){
+ try{localStorage.setItem(key,JSON.stringify(ids()));statusLine.textContent='Shortlist saved locally.'}
+ catch{statusLine.textContent='Browser storage unavailable. Export your shortlist before leaving.'}
+}
+try{restore(JSON.parse(localStorage.getItem(key)??'null')??initial)}
+catch{statusLine.textContent='Could not restore browser storage. Use shortlist import.'}
+find('#save').onclick=()=>{
+ const a=document.createElement('a');a.download='wpl-2027-shortlist.json';
+ a.href=URL.createObjectURL(new Blob([JSON.stringify({campaign:'WPL 2027',ids:ids()},null,2)],{type:'application/json'}));
+ a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+};
+find('#load').onchange=async e=>{
+ try{
+ const data=JSON.parse(await e.target.files[0].text());
+ if(data.campaign!=='WPL 2027')throw Error('Wrong campaign');
+ restore(data.ids);store();update();
+ }catch{statusLine.textContent='Import rejected. Use a WPL 2027 shortlist with valid IDs.'}
+ e.target.value='';
+};
+function clearFilters(){
+ related=null;group.value=find('#series').value=find('#kind').value=find('[type=search]').value='';
+ find('#only').checked=false;
+}
+find('#all').onclick=()=>{clearFilters();update()};
+for(const a of document.querySelectorAll('a[href^="#r"]'))a.onclick=()=>{
+ if(find(a.hash).hidden){clearFilters();update()}
+};
+find('#reset').onclick=()=>{restore(initial);clearFilters();find('#only').checked=find('#only').defaultChecked;store();update()};
+for(const r of rows){
+ r.querySelector('input').onchange=store;
+ r.querySelector('.related').onclick=()=>{
+ clearFilters();
+ related=new Set([r.id,...r.dataset.related.split(',').map(n=>'r'+n),...rows.filter(x=>x.dataset.group===r.dataset.group).map(x=>x.id)]);
+ update();find('nav').scrollIntoView();
+ };
+}
+function update(){
+let shown=0, picked=0;
+for(const r of rows){
+const on=r.querySelector('input').checked;
+picked+=Number(on);
+r.hidden=(find('#only').checked&&!on)||['kind','series'].some(k=>find('#'+k).value&&r.dataset[k]!==find('#'+k).value)||![...r.querySelectorAll('b,h2,pre:first-of-type')].some(x=>x.textContent.toLowerCase().includes(find('[type=search]').value.trim().toLowerCase()));
+r.hidden ||= (group.value&&group.value!==r.dataset.group)||(related&&!related.has(r.id));
+if(!r.hidden)shown++;
+}
+find('output').textContent=shown+' shown · '+picked+' selected';
+}
+document.addEventListener('input',update);update();
+</script></html>

@@ -1,8 +1,8 @@
 """Optional private A2.2 brand pack for the local Playwright exporters."""
 
 import base64
-import json
 import hashlib
+import json
 import re
 from html import escape
 from pathlib import Path
@@ -368,6 +368,19 @@ class Brand:
         )
 
     def slide(self, data, f, index):
+        if data.get("wpl_draft", {}).get("engine")==6:
+            from .strategy_views import frame
+            topic = data["topic"]
+            if "production" in data:
+                topic = "WPL 2027 preview · " + topic.split(" · ")[0]
+            return frame(self,data["competition"],data["scope"],topic,data["slides"],index-1)
+        if "layout" in f and data.get("wpl_draft", {}).get("engine") == "5.1":
+            from .story_layout import frame
+            return frame(self, data, f, index)
+        if "finding" in f:
+            from .story_graphics import frame
+
+            return frame(self, data, f, index)
         bars = f.get("bars")
         value = f["value"]
         title = f["title"] if f["title"] != data["competition"] else f["unit"]
@@ -440,7 +453,7 @@ def show(page, html):
         await Promise.all([...document.images].map(i=>i.decode()));
         if(![...document.fonts].every(f=>f.status==='loaded'))return false;
         const card=document.querySelector('.card');
-        const fits=()=>[card,...card.querySelectorAll('*')].every(e=>{
+        const fits=()=>[...card.querySelectorAll(".plot b,.plot span")].every(el=>el.getClientRects().length===1 && el.getBoundingClientRect().height<65) && [card,...card.querySelectorAll('*')].every(e=>{
             const r=e.getBoundingClientRect();
             return r.right<=innerWidth+1 && r.bottom<=innerHeight+1 &&
               e.scrollWidth<=e.clientWidth+2 && e.scrollHeight<=e.clientHeight+2;

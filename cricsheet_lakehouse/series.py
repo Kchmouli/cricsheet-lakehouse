@@ -291,21 +291,27 @@ def slide(data, f, index):
 
 
 def validate_slides(data):
-    """Block export if slide count mismatches posts or any page number is missing/duplicated."""
+    """Validate ordered media coverage and page numbers before export."""
     slides = data.get("slides")
     posts = data.get("posts")
     if not isinstance(slides, list) or not slides:
         raise ValueError("Story export requires at least one slide")
-    if not isinstance(posts, list) or len(slides) != len(posts):
+    if data.get("wpl_draft", {}).get("engine") in ("5.1", 6):
+        groups = data.get("x_media")
+        if (not isinstance(posts, list) or not isinstance(groups, list)
+                or len(groups) != len(posts)
+                or any(not isinstance(g, list) or not 1 <= len(g) <= 4
+                       or any(type(i) is not int for i in g) for g in groups)
+                or [i for group in groups for i in group] != list(range(1, len(slides)+1))):
+            raise ValueError("Invalid X media mapping")
+    elif not isinstance(posts, list) or len(slides) != len(posts):
         raise ValueError("Slide count must match post count")
     expected = list(range(1, len(slides) + 1))
     if any(isinstance(s, dict) and ("page" in s or "card" in s) for s in slides):
         pages = []
         for idx, s in enumerate(slides, 1):
-            if not isinstance(s, dict):
-                raise ValueError(f"Slide {idx} is missing a page number")
-            p = s.get("page", s.get("card"))
-            if not isinstance(p, int) or isinstance(p, bool):
+            p = s.get("page", s.get("card")) if isinstance(s, dict) else None
+            if type(p) is not int or p < 1:
                 raise ValueError(f"Slide {idx} has a missing or invalid page number")
             pages.append(p)
         if len(set(pages)) != len(pages):
@@ -316,7 +322,9 @@ def validate_slides(data):
             )
 
 
-def export(data, out, channel, *, brand_dir=None):
+def export(data, out, channel, *, brand_dir=None, browser=None):
+    from contextlib import nullcontext
+    owned = browser is None
     validate_slides(data)
     theme = brand.local_theme(brand_dir)
     from playwright.sync_api import sync_playwright
@@ -326,13 +334,16 @@ def export(data, out, channel, *, brand_dir=None):
     seen_hashes = {}
     seen_stamps = set()
     try:
-        with sync_playwright() as driver:
-            browser = driver.chromium.launch(channel=channel)
+        with (sync_playwright() if owned else nullcontext()) as driver:
+            if owned:
+                browser = driver.chromium.launch(channel=channel)
             page = browser.new_page(viewport={"width": 1080, "height": 1350})
             total = len(data["slides"])
-            for i, (fact, post) in enumerate(
-                zip(data["slides"], data["posts"], strict=True), 1
-            ):
+            groups = data.get("x_media") or [[i+1] for i in range(total)]
+            captions = {group[0]: (j, post) for j, (group, post) in
+                        enumerate(zip(groups, data["posts"], strict=True), 1)}
+            for i, fact in enumerate(data["slides"], 1):
+                j, post = captions.get(i, (None, ""))
                 stamp = f"{i:02} / {total:02}"
                 if stamp in seen_stamps:
                     raise ValueError(f"Duplicate slide stamp {stamp}")
@@ -353,11 +364,15 @@ def export(data, out, channel, *, brand_dir=None):
                         f"Duplicate slide image detected: slide {i:02} matches slide {seen_hashes[digest]:02}"
                     )
                 seen_hashes[digest] = i
-                (out / f"x-{i:02}.txt").write_text(post, encoding="utf-8")
+                if j is not None:
+                    (out / f"x-{j:02}.txt").write_text(post, encoding="utf-8")
                 links.append(
-                    f'<article><img alt="{escape(fact["title"])}" src="{i:02}.png"><p>{escape(post)}</p></article>'
+                    f'<article><img alt="{escape(fact.get("alt",fact["title"]))}" src="{i:02}.png"><p>{escape(post)}</p></article>'
                 )
-            browser.close()
+            if owned:
+                browser.close()
+            else:
+                page.close()
     except Exception:
         shutil.rmtree(out, ignore_errors=True)
         raise

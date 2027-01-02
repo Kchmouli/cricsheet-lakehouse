@@ -1,5 +1,58 @@
 # Project status
 
+**2 January 2027 | Repository checkpoint.** Included the production
+examples in source distributions and restored the page validation diagnostic.
+Campaign assets remain local. The editorial freeze and approval holds continue.
+
+**31 December 2026 | Final WPL production export.**
+Open `data/wpl-2027/wpl-production-standalone.html` or extract
+`data/wpl-2027/wpl-production.zip`. Both passed offline checks for all
+92 graphics. The proposed calendar uses historical backups on 10 and
+13 January. Two fixture drafts and one squad draft remain blocked.
+Owner review is pending. Development is frozen.
+
+**31 December 2026 | [Production review](CAMPAIGN_LIBRARY.md).**
+Open `data/social/wpl-production.html` or extract `data/wpl-2027/wpl-production.zip`.
+11 historical selections passed both checks. Two official previews remain
+on publication hold. Owner decisions on seven launch conflicts are pending.
+Production paused for review.
+
+**31 December 2026 | [WPL editorial library](CAMPAIGN_LIBRARY.md).**
+Development frozen for owner review. Open `data/social/wpl-library.html`
+for 56 ranked stories and 92 graphics. Both platform checks passed for
+53 historical stories. Two fixture and one squad draft remain blocked.
+The main dashboard is refreshed. All 65 targeted tests passed.
+
+**31 December 2026 | [Player comparisons](EDITORIAL_VALIDATION.md).**
+Private WPL and IPL reports in `data/editorial-reports` compare players
+with teammates over full and matched samples. The owner review dashboard
+still contains V5.1.
+
+**31 December 2026 | [Cross-phase and player research](PHASE_REVIEW.md).**
+Private WPL and IPL reports under `data/phase-strategy` compare prior
+and revised leads, with player evidence and league graphics. V5.1 remains
+in owner review.
+
+**31 December 2026 | [Strategy validation](STRATEGY_VALIDATION.md).**
+Private WPL and IPL reports under `data/strategy-review` include four
+seasons of league comparisons. The owner dashboard retains V5.1.
+
+**31 December 2026 | [WPL V5.1](WPL_V51.md).** The refreshed
+`data/social/review.html` includes all four editions. Ten V5.1 decks,
+22 cards and 20 platform versions await owner review. Offline copies
+are in `data/wpl-2027/v5.1-review.zip`.
+
+**31 December 2026 | [WPL V5 proofs](WPL_V5.md).** Ten decks and 24 cards
+await owner review in `data/wpl-2027/v5-review/index.html`. The sibling ZIP
+includes captions and evidence. V2 and V4 remain available for comparison.
+
+**31 December 2026 | [WPL campaign redesign](WPL_VISUALS.md).** Ten v4 decks
+and 27 A2.2 cards are ready for owner review in `data/social/review.html`.
+The revised campaign recomputes league wins and rankings separately from
+the historical proxy tables. All 20 platform checks passed and remain pending.
+See `data/social/wpl-2027-comparison.html` for covers and comparisons.
+Recheck squads and fixtures before release. Original exports remain intact.
+
 **31 December 2026 | WPL 2027 Pre-Tournament A2.2 Card Engine & Visual Primitives ([cards](cricsheet_lakehouse/wpl_cards.py), [brand](cricsheet_lakehouse/brand.py)).**
 Added reusable CricByNumbers A2.2 editorial visual primitives (`title_strip`, `split_bar`, 4-point `sparkline` with 2026 red accent, `versus_split`, and `diverging_phases`) and live-replayed pre-tournament card decks wired into [preflight.py](cricsheet_lakehouse/preflight.py):
 - **10 Pre-Tournament WPL 2027 Decks (`31` portrait PNG cards)**: Batch 1 (`intro`, `evolution`, `venues`, `opener_rcb_mi`) + Batch 2 (`champions`, `profile_rcb`, `profile_mi`, `profile_dc`, `profile_gg`, `profile_upw`) rendered under `data/social/a2-wpl2027-v2-*` and indexed in `data/social/review.html` (all `Pending`, nothing approved/scheduled/published).

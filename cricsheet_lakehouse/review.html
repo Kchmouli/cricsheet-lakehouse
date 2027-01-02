@@ -128,6 +128,25 @@ header{flex-wrap:wrap}
 textarea{display:block;margin-top:6px;width:100%;padding:12px;border:1px solid var(--line);border-radius:6px;font:inherit;resize:vertical}
 #copyRequest{color:white;background:var(--ink)}#feedback{display:block;margin-top:8px}
 #requestType{max-width:100%}
+.thumbs,#contact,#proofImages{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.thumbs button,#contact button{padding:0;border:1px solid var(--line)}
+.thumbs img{width:68px;display:block}
+#contact img{width:144px;display:block}
+#proof{width:98vw;max-width:1550px;max-height:96vh;overflow:auto}
+#proof::backdrop{background:#131110bb}
+#proofImages{justify-content:center;align-items:flex-start}
+#proofImages img{max-width:100%;width:auto;max-height:78vh}
+#proofImages.phone img{width:360px;max-height:none}
+#proofImages.paired{display:grid;grid-template-columns:1fr 1fr}
+#proofImages.paired img{width:100%;max-height:none;display:block;margin:8px 0}
+#proofImages.native img{max-width:none;max-height:none}
+#proof:fullscreen{width:100vw;max-width:none;height:100vh;max-height:none}
+#proofImages.native{justify-content:flex-start;overflow:auto}
+#proofImages.native img{margin:auto}
+#proofImages h3{margin:8px 0}
+#proofImages.all img{width:200px;max-height:none}
+#campaignInfo{margin:8px 0;display:block}
+#campaignInfo,.fresh{font-size:13px}
 </style>
 <header><h1 class="brand">Cric<i>By</i>Numbers</h1><div class="switch" aria-label="Platform"><button id="x" aria-pressed="true">X</button><button id="instagram" aria-pressed="false">Instagram</button></div></header>
 <div class="wrap">
@@ -144,12 +163,17 @@ textarea{display:block;margin-top:6px;width:100%;padding:12px;border:1px solid v
 <button id="copyRequest">Copy request</button>
 <small id="feedback" aria-live="polite">Paste the request into this chat or send it to Dot. This page does not submit requests or record decisions.</small>
 <textarea id="fallback" hidden readonly aria-label="Request to copy" rows="4"></textarea></dialog>
+<dialog id="proof"><div class="row"><button id="exitProof">Close</button><button id="large">Full screen</button><button id="phone">360 px</button><button id="pair">Compare decks</button></div><div id="proofImages"></div><label id="notes">Slide feedback · local to this browser<textarea id="slideNote"></textarea></label></dialog>
 <div id="draftArea"><div id="plan" hidden>{{plan}}</div>
 <div class="layout">
 <aside><nav>
 <input id="search" type="search" aria-label="Search drafts" placeholder="Search players, teams or captions">
 <div class="row"><select id="bucket" aria-label="Queue"><option value="review">To review</option><option value="blocked">Blocked</option><option value="approved">Approved</option><option value="archive">Older artwork</option><option value="all">All drafts</option></select><button id="reset">Reset filters</button></div>
+<select id="campaign" aria-label="Campaign"><option value="">All campaigns</option></select>
+<small id="campaignInfo"></small>
+<button id="overview" hidden>Campaign contact sheet</button>
 <details id="filters"><summary>More filters</summary>
+<label>Competition<select id="comp"><option value="">All competitions</option></select></label>
 <label>Collection<select id="collection"><option value="">All collections</option></select></label>
 <label>Decision<select id="state"><option value="">All decisions</option>{{options}}</select></label>
 <label>Check<select id="checks"><option value="">All checks</option><option value="blocked">Blocked</option><option value="warning">Review warning</option><option value="passed">Passed</option><option value="unchecked">Not checked</option></select></label></details>
@@ -324,6 +348,62 @@ const group=c=>{
  if(c.dataset[platform]==='approve')return 'approved';
  return ['pending','changed','changes'].includes(c.dataset[platform])?'review':'other';
 };
+for(const id of ['campaign','comp']){
+ for(const key of [...new Set(cards.map(c=>c.dataset[id]).filter(Boolean))].sort())$(id).add(new Option(key,key));
+ $(id).onchange=()=>{bucket.value='all';filter()};
+}
+const proof=$('proof'),pics=$('proofImages');
+const imagesOf=c=>[...c.querySelectorAll('.images img')];
+function displayImages(images,mode){
+ pics.className=mode;pics.replaceChildren(...images.map(i=>{const copy=i.cloneNode();copy.loading='eager';return copy}));
+ if(!proof.open)proof.showModal();
+}
+$('exitProof').onclick=()=>proof.close();
+proof.onclose=()=>{if(document.fullscreenElement===document.documentElement)document.exitFullscreen()};
+$('overview').onclick=()=>{
+ $('notes').hidden=true;
+ for(const k of ['pair','phone','large'])$(k).hidden=true;
+ displayImages(cards.filter(c=>c.dataset.campaign===$('campaign').value).flatMap(c=>imagesOf(c).slice(0,2)),'all');
+};
+for(const c of cards.filter(c=>c.dataset.campaign)){
+ const box=c.querySelector('.thumbs');if(!box)continue;
+ const fresh=c.querySelector('.fresh');
+ function warn(txt){const el=document.createElement('p');el.className='warn';el.textContent=txt;box.after(el)}
+ if(!fresh||Date.now()-Date.parse(fresh.dataset.time)>7*86400000)warn('Recheck schedule and squads before use.');
+ if(c.dataset.art!=='A2.2')warn('Missing or modified artwork. Recheck files.');
+ const images=imagesOf(c);
+ if(new Set(images.map(img=>img.alt.split(/\. |\? /)[0])).size<images.length)warn('Repeated slide opening. Review the sequence.');
+ for(const [i,img] of images.entries()){
+  const btn=document.createElement('button');btn.append(img.cloneNode());box.append(btn);
+  img.addEventListener('error',()=>warn('Missing image '+(i+1)));
+  btn.onclick=()=>{
+   const version=x=>Number(x.dataset.campaign.split(' · v').pop());
+   const previous=cards.filter(x=>x.dataset.deck===c.dataset.deck&&version(x)<version(c)).sort((a,b)=>version(b)-version(a))[0];
+   $('pair').hidden=!previous;
+   $('notes').hidden=$('large').hidden=$('phone').hidden=false;
+   const key=['cbn-note',c.dataset.version,platform,i].join('.');
+   const note=$('slideNote');note.value='';
+   try{note.value=localStorage.getItem(key)||''}catch{}
+   note.oninput=()=>{try{localStorage.setItem(key,note.value)}catch{note.title='Browser storage unavailable'}};
+   $('phone').onclick=()=>{$('notes').hidden=false;displayImages([img],'phone')};
+   $('large').onclick=()=>{
+    $('notes').hidden=false;displayImages([img],'native');
+    if(!document.fullscreenElement)document.documentElement.requestFullscreen?.().catch(()=>{});
+   };
+   $('pair').onclick=()=>{
+    pics.className='paired';pics.replaceChildren();
+    for(const deck of [previous,c]){
+     const col=document.createElement('div'),title=document.createElement('h3');
+     title.textContent=deck.dataset.campaign;col.append(title);
+     for(const item of imagesOf(deck)){const copy=item.cloneNode();copy.loading='eager';col.append(copy)}
+     pics.append(col);
+    }
+    $('notes').hidden=true;
+   };
+   displayImages([img],'phone');
+  };
+ }
+}
 for(const name of [...new Set(cards.map(c=>c.dataset.group))].sort())$('collection').add(new Option(name,name));
 for(const c of cards){
  const button=document.createElement('button');button.className='pick';c.pick=button;
@@ -365,6 +445,8 @@ function filter(keep=false){
   const section=pane(c),kind=group(c);if(kind!=='other')counts[kind]++;
   for(const k of ['x','instagram'])c.querySelector('.'+k).hidden=k!==platform;
   const match=(bucket.value==='all'||bucket.value===kind)&&
+   (!$('campaign').value||$('campaign').value===c.dataset.campaign)&&
+   (!$('comp').value||$('comp').value===c.dataset.comp)&&
    (!$('collection').value||$('collection').value===c.dataset.group)&&
    (!$('state').value||$('state').value===c.dataset[platform])&&
    (!$('checks').value||$('checks').value===section.dataset.check)&&
@@ -374,6 +456,13 @@ function filter(keep=false){
   if(match)visible.push(c);
  }
  for(const [i,o] of [...bucket.options].entries())o.text=options[i]+' ('+counts[o.value]+')';
+ const groupCards=cards.filter(c=>c.dataset.campaign===$('campaign').value);
+ $('overview').hidden=!$('campaign').value;
+ const passed=groupCards.filter(c=>pane(c).dataset.check==='passed').length;
+ const issues=groupCards.filter(c=>c.dataset.art!=='A2.2'||c.querySelector('.warn')).length;
+ const expected=new Set(cards.filter(c=>c.dataset.comp===groupCards[0]?.dataset.comp&&c.dataset.campaign.split(' · ')[0]===$('campaign').value.split(' · ')[0]).map(c=>c.dataset.deck));
+ const missing=[...expected].filter(d=>!groupCards.some(c=>c.dataset.deck===d));
+ $('campaignInfo').textContent=$('campaign').value?passed+'/'+(groupCards.length+missing.length)+' passed checks · '+issues+' flagged · '+platform+(missing.length?' · Missing or blocked '+missing.join(', '):''):'';
  blank.hidden=!!visible.length;
  blank.querySelector('b').textContent=bucket.value==='review'&&!counts.review?'No current drafts to review':'No matching drafts';
  blank.querySelector('button').hidden=!cards.length;
@@ -385,7 +474,7 @@ function filter(keep=false){
  show(visible.includes(selected)?selected:visible[0]);
 }
 function reset(value='review'){
- $('search').value=$('collection').value=$('state').value=$('checks').value='';
+ $('campaign').value=$('comp').value=$('search').value=$('collection').value=$('state').value=$('checks').value='';
  $('filters').open=false;bucket.value=value;filter()
 }
 $('reset').onclick=()=>reset('review');

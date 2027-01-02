@@ -8,5 +8,8 @@ include INDEPENDENT_VALIDATION.md examples/benchmark_plan.py examples/independen
 include examples/benchmark_results.py examples/blind_review.py examples/blind_review.html
 include examples/audit_models.py examples/audit_pools.py examples/check_recommendations.py examples/validate_deliveries.py
 include examples/audit_rules.py examples/followup_review.py
+include examples/campaign_library.html examples/campaign_library.py examples/league_abbreviations.json
+include examples/phase_review.py examples/strategy_review.py examples/strategy_verify.py
+include examples/wpl_evidence.py examples/wpl_production.py examples/wpl_v5.py
 include tests/*.py tests/scorecards.json
 include tests/dhoni_fielding.csv tests/ipl_panel.csv tests/ipl_standings.csv tests/kohli_ipl.csv

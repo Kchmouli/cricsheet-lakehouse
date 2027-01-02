@@ -10,10 +10,10 @@ from html import escape
 from pathlib import Path
 from urllib.parse import quote
 
+from .approval import REVIEW_ERRORS, check, claim_keys, snapshot, status
 from .brand import has_brand
 from .context import METRICS
 from .eligibility import aggregate_restriction
-from .approval import REVIEW_ERRORS, check, claim_keys, snapshot, status
 
 LABELS = {
     "pending": "Pending",
@@ -65,13 +65,15 @@ def validation(folder, platform, ledger, version, state):
 
 def restricted_story(entry):
     scope = entry.get("coverage") or entry.get("scope") or {}
+    if isinstance(scope, str) and entry.get("wpl_draft", {}).get("engine") == 6:
+        scope = {}
     story = entry.get("story") or {}
     return scope.get("research_only") or (
         story.get("topic") in METRICS and aggregate_restriction(scope)
     )
 
 
-def tile(root, folder, day, db, inventory, verify_log=None):
+def tile(root, folder, day, db, inventory, verify_log=None, results=None):
     label = folder.relative_to(root).as_posix()
     url = quote(label)
     group = escape(label.partition("/")[0])
@@ -137,6 +139,8 @@ def tile(root, folder, day, db, inventory, verify_log=None):
             checks[platform] = ("blocked", ["Over text budget", *notes])
         elif level == "blocked" and states[platform] == "approve":
             eligible[platform] = "blocked"
+    if results is not None:
+        results[folder] = checks
     if all(level == "blocked" for level, _ in checks.values()) and not any(
         "changed during review" in note for _, notes in checks.values() for note in notes
     ):
@@ -158,20 +162,45 @@ def tile(root, folder, day, db, inventory, verify_log=None):
         if story.get("player") and not story.get("headline"):
             title = f"{story['player']} / {story.get('topic', '').replace('_', ' ').title()}"
         subtitle = ("Planned for " + day) if day else data.get("competition") or data.get("date") or label.partition("/")[0]
-    parts = [
-        f'<article hidden data-art="{artwork}" data-modified="{modified}" data-version="{version[:12]}" data-folder="{escape(label)}" data-group="{group}" data-x="{states["x"]}" data-instagram="{states["instagram"]}">'
+    cfg = data.get("wpl_draft", {})
+    if not isinstance(cfg, dict):
+        return ""
+    campaign = str(data.get("campaign", ""))
+    edition = campaign + " · v" + str(cfg.get("engine", "")) if campaign else ""
+    competition = str(data.get("competition", "")).split(" · ")[0]
+    if cfg and not edition:
+        edition = "WPL 2027 · v2"
+        competition = "WPL"
+    parts = [(
+        f'<article hidden data-campaign="{escape(edition)}" data-comp="{escape(competition)}" data-deck="{escape(str(cfg.get("deck_id", "")))}" data-art="{artwork}" data-modified="{modified}" data-version="{version[:12]}" data-folder="{escape(label)}" data-group="{group}" data-x="{states["x"]}" data-instagram="{states["instagram"]}">'
         f'<small class="meta">{escape(str(subtitle))}</small><h2>{escape(str(title))}</h2><div class="spread"><section>'
-    ]
+    )]
     if images:
         label_art = "CricByNumbers A2.2" if artwork == "A2.2" else "Older or unverified artwork"
         parts.append(f'<div class="art">{label_art} &middot; Image modified {modified}</div>')
         parts.append('<div class="images">')
-        for img in images:
+        for index, img in enumerate(images):
+            slides = data.get("slides", [])
+            alt = slides[index].get("alt", img.name) if index < len(slides) and isinstance(slides[index], dict) else img.name
             link = f"{url}/{quote(img.name)}"
             parts.append(
-                f'<a href="{link}" target="_blank" rel="noopener"><img loading="lazy" alt="{escape(img.name)}" src="{link}"></a>'
+                f'<a href="{link}" target="_blank" rel="noopener"><img loading="lazy" alt="{escape(alt)}" src="{link}"></a>'
             )
         parts.append("</div>")
+        if data.get("x_media"):
+            mapping = " · ".join(f"Post {i} uses slides {', '.join(map(str, g))}" for i, g in enumerate(data["x_media"], 1))
+            parts.append(f"<small>X media · {escape(mapping)}</small>")
+        if edition:
+            parts.append('<div class="thumbs"></div>')
+        if cfg.get("engine") and isinstance(cfg.get("retrieved"), str) and isinstance(data.get("findings"), list):
+            parts.append(f'<small class="fresh" data-time="{escape(cfg["retrieved"])}">Registry checked {escape(cfg["retrieved"][:10])}</small>')
+            parts.append("<details><summary>Findings and samples</summary>")
+            for f in data["findings"]:
+                if not isinstance(f, dict) or not all(k in f for k in ("id", "unit", "sample", "kind", "uncertainty", "comparison_group", "values")):
+                    parts.append("<p>Incomplete finding. Check the source export.</p>")
+                    continue
+                parts.append(f'<p><b>{escape(f["id"])}</b> · {escape(f["kind"])} · {escape(str(f["sample"]))} matches · {escape(f["uncertainty"])}</p><small>{escape(str(f["comparison_group"]))} · {escape(str([round(x, 3) if x is not None else None for x in f["values"]]))} {escape(f["unit"])}</small>')
+            parts.append("</details>")
     else:
         parts.append("<p>Render complete graphics and captions before review.</p>")
     parts.append('</section><section class="copy">')
@@ -254,7 +283,8 @@ def readiness(plan, inventory):
 
 def ideas_panel(report):
     from .daily import pick_html
-    from .editorial_rank import SERIES, VIEWS, series as item_series
+    from .editorial_rank import SERIES, VIEWS
+    from .editorial_rank import series as item_series
     from .eligibility import team_key
     from .storycraft import MARKS, fingerprint
 
@@ -270,8 +300,8 @@ def ideas_panel(report):
     items = picks + report.get("research_library", [])
     parts = [
         '<section id="ideas" hidden>',
-        f'<div class="deskHeader"><span>Research · {escape(str(report["posting_day"]))} IST</span>'
-        f"<span>Catalog through {escape(str(report['latest_catalog_date']))}</span>",
+        (f'<div class="deskHeader"><span>Research · {escape(str(report["posting_day"]))} IST</span>'
+        f"<span>Catalog through {escape(str(report['latest_catalog_date']))}</span>"),
     ]
     if lag is None or lag > 1:
         warning = f"{lag} days behind" if lag is not None else "Coverage unknown"
@@ -475,7 +505,7 @@ def ideas_panel(report):
     return "".join(parts) + "</section>"
 
 
-def build(root, ledger=Path("data/owner-decisions.sqlite"), *, verify=False, ideas=None):
+def build(root, ledger=Path("data/owner-decisions.sqlite"), *, verify=False, ideas=None, results=None):
     out = root / "review.html"
     if out.is_symlink() or (
         out.exists() and not out.read_text(encoding="utf-8").startswith(MARKER)
@@ -490,7 +520,7 @@ def build(root, ledger=Path("data/owner-decisions.sqlite"), *, verify=False, ide
             db.execute("BEGIN")
         inventory = {}
         cards = [
-            tile(root, folder, day, db, inventory, ledger if verify else None)
+            tile(root, folder, day, db, inventory, ledger if verify else None, results)
             for folder, day in folders(root)
         ]
     options = "".join(
@@ -504,6 +534,8 @@ def build(root, ledger=Path("data/owner-decisions.sqlite"), *, verify=False, ide
         else ""
     )
     template = Path(__file__).with_name("review.html").read_text(encoding="utf-8")
+    if (root / "wpl-library.html").is_file() or results is not None:
+        panel = '<p><a href="wpl-library.html">WPL 2027 editorial library</a></p>' + panel
     before, after = template.split("{{cards}}")
     before = before.replace("{{options}}", options).replace("{{plan}}", panel)
     before = before.replace("{{ideas}}", ideas_panel(ideas) if ideas is not None else "")

@@ -24,17 +24,20 @@ def snapshot(folder, platform):
     if "story.json" in names:
         story = json.loads((folder / "story.json").read_text(encoding="utf-8"))
         count = len(story["slides"])
-        if not count or count != len(story["posts"]):
+        if story.get("wpl_draft", {}).get("engine") in ("5.1", 6):
+            from .series import validate_slides
+            validate_slides(story)
+        elif not count or count != len(story["posts"]):
             raise ValueError("Incomplete series")
         required = (
             {"story.json", "instagram.txt"}
             | {f"{i:02}.png" for i in range(1, count + 1)}
-            | {f"x-{i:02}.txt" for i in range(1, count + 1)}
+            | {f"x-{i:02}.txt" for i in range(1, len(story["posts"]) + 1)}
         )
         captions = (
             ["instagram.txt"]
             if platform == "instagram"
-            else [f"x-{i:02}.txt" for i in range(1, count + 1)]
+            else [f"x-{i:02}.txt" for i in range(1, len(story["posts"]) + 1)]
         )
     else:
         captions = [p.name for p in files if p.suffix == ".txt"]
